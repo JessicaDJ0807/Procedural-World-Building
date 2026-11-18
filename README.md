@@ -98,7 +98,8 @@ the same table every change is checked against, and its goals scored.
 ![The Inhabitants studio's mind panel: the state machine as a graph, Idle to Resting just taken and highlighted; beside it the four goals scored — Rest 0.12 chosen, with its reasons — and controls to change the season, its nature and its needs](docs/images/inhabitants-mind.png)
 
 Worlds can be saved and reopened, signed in, as state rather than a picture —
-a loaded world carries on growing exactly as it would have.
+a loaded world carries on growing as the same simulation, the same every time
+it's loaded.
 
 ## How it works
 
@@ -125,7 +126,7 @@ the player places to the living architecture the plants grow, and back:
 | **Inhabitants** | Walkable graph · flood-fill regions · A* · utility AI · state machine | They walk only on growth and mature structures; regions split by flood fill, routes by A*. A utility system picks a goal from needs, nature and weather; a state machine — one table, also drawn on the page — carries it out. |
 | **Landscape** | Masked, warped Perlin terrain · ridged landforms · a carved stream · A*-routed paths · seeded scatter | A clearing in a shallow hollow, rolling hills and a ridge beyond — none of it touching the town's ground (a smooth mask, zero within 3 units of the grid); elevation, moisture and fertility colour the land and decide where grass, shrubs, ferns, saplings, rocks and flowers grow; a stream cut into the land at the ridge's foot and footpaths routed in from the forest to each building (never between them); a meadow of ground-cover patches, wildflower drifts and a few accents — a fallen log, mossy stones, mushrooms, a flowering shrub; a forest round a small irregular clearing, in mixed groves of six tree families — each grove led by one family with companions, conifers likelier up the ridge but found all round — and a middle layer of saplings, young trees and tall shrubs at its edge; saved as a seed and density, regenerated exactly. |
 | **Rendering** | GPU instancing · age shaders · fBm · render on demand | Instanced leaves and stems that a shader opens with age; fBm clouds; nothing drawn while nothing moves. |
-| **Saving** | State, not scene | The town, structures, Drapers and every plant layer (22 bytes each); loading rebuilds the rest, and the world carries on identically. |
+| **Saving** | State, not scene | The town, structures, Drapers, rescues and every plant layer (22 bytes each); loading rebuilds the rest, and a save plays out the same every time it's loaded. |
 
 The full account, with every formula and constant, is
 [`docs/project/how-it-works.md`](docs/project/how-it-works.md); in the app,
@@ -164,7 +165,10 @@ The project is the app's **Project** section, nine pages:
 - **Inhabitants** — a studio for the creatures: a portrait, six test scenes
   run by the same agents as Play, what each wants and why (its goals scored),
   its state machine drawn from the code, and experiments with the weather,
-  its nature and its needs.
+  its nature and its needs. Five **rescue experiments**: one has fallen onto
+  bare lawn, where it can't walk; give it a plant, and a Spreader grows across
+  the lawn — by the game's own rules, and not always far enough — to make it a
+  way home.
   [`inhabitants.md`](docs/project/inhabitants.md)
 - **Site** — Wildform's environment logic at campus scale: Cornell Tech on
   Roosevelt Island from NYC Open Data, lit by the real sun through a simulated
@@ -451,6 +455,7 @@ src/
 │   ├── groundCover.ts        Ground spread from wall feet, roots and Draper roots
 │   ├── sky.ts                The clear-day sky
 │   ├── seasonFx.ts           The seasons made visible: leaf tint, lawn, sky, light, weather particles
+│   ├── rescue.ts             A rescue's ground: the record, the lawn route, the patch, the pull
 │   ├── debugLayer.ts         Play's Debug overlays: the simulation's own data, drawn over the scene
 │   ├── game.ts               One game, carried through every edit; the goal; seeds planted
 │   ├── worldState.ts         A world as data: what is saved, read back and checked
@@ -475,6 +480,8 @@ src/
 │   ├── population.ts         Play's and the Lab's inhabitants
 │   ├── visibility.ts         Show Inhabitants, a stored display preference
 │   ├── scenarios.ts          The studio's test scenes, each a real game
+│   ├── rescue.ts             Rescue: planning a plant for a fallen one, its status read off the world, tending
+│   ├── RescuePanel.tsx       The rescue card: stranded, Give Plant, its plant's progress
 │   ├── StudioViewport.tsx    The studio's stage: scenes, overlays, click to send
 │   ├── StateGraph.tsx        The state machine, drawn from that table
 │   ├── MindPanel.tsx         Goals scored with their reasons; experiments; history
@@ -590,6 +597,7 @@ public/
 tests/
 ├── landscape.test.ts         The land: seeded, the town's ground untouched, gentle hills, a mixed forest, the stream in its banks, paths, saving
 ├── inhabitants.test.ts       Goals and states: rest, shelter in rain, natures, replanning when growth withers, only listed transitions
+├── rescue.test.ts            Rescue: A–E, bare lawn never walkable, touching isn't joining, save and load, untouched without one
 ├── debug.test.ts             The Debug layer reads the game's own answers and changes nothing
 ├── seeds.test.ts             Seed counting: planting, refusals, growth, undo, save and load (npm test)
 ├── agents.test.ts            Topic 9: determinism, no agent in a wall, states, evaporation, emergence, blocks, saved shape

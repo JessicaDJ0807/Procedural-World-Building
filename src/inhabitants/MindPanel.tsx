@@ -27,8 +27,9 @@ export function GoalCard({ a, place }: { a: Inhabitant; place: string }) {
     <div className="mind-goal">
       <div>
         <span className="mind-kicker">Wants to</span>
-        <strong>{a.sent ? 'Go where it was sent' : a.goal ? GOAL_NAMES[a.goal] : 'Decide'}</strong>
-        <span className="mind-sub">{a.sent ? 'The studio sent it' : a.reason || 'Hasn’t chosen yet'}</span>
+        {/* Fallen, it has no goal to weigh: it wants to get back, and can only wait for a way. */}
+        <strong>{a.fallen ? 'Get back' : a.sent ? 'Go where it was sent' : a.goal ? GOAL_NAMES[a.goal] : 'Decide'}</strong>
+        <span className="mind-sub">{a.fallen ? 'It fell: no goal it can weigh until growth joins it to the building' : a.sent ? 'The studio sent it' : a.reason || 'Hasn’t chosen yet'}</span>
       </div>
       <div>
         <span className="mind-kicker">Is</span>

@@ -10,8 +10,11 @@ import { WildVegetation } from '../wildform/wildVegetation'
 import { BEHAVIOR_NAMES } from './agent'
 import { InhabitantsView, inhabitantModel, type Pose } from './inhabitantMesh'
 import type { StudioSim } from './scenarios'
+import { SURFACE } from '../build/surfaces'
+import { RESCUE_COLOURS, type Plan } from './rescue'
 
-export type Overlays = { labels: boolean; path: boolean; walkable: boolean }
+export type Overlays = { labels: boolean; path: boolean; walkable: boolean; rescue?: boolean }
+
 
 type Props = {
   /** The scenario running, or null for the portrait: one inhabitant on a plinth. */
@@ -23,6 +26,8 @@ type Props = {
   /** Keep the camera on the selected inhabitant: they're Play-sized, small in a whole scene. */
   follow: boolean
   resetToken: number
+  /** The Give Plant plan for the selected inhabitant, if it is fallen: its targets and why, for the rescue overlay. */
+  plan?: Plan | null
   /** A click in the scene: the walkable cell under it, or −1 where nothing grows. */
   onPick: (cell: number) => void
   /** A few times a second while running, so the inspector reads fresh state. */
@@ -116,6 +121,8 @@ export function StudioViewport(props: Props) {
       marker: THREE.Group
       labels: Map<number, HTMLDivElement>
       bounds: THREE.Box3
+      /** The rescue overlay: ground cells, ground–building joins, and the landing, seed and target markers. */
+      rescue: { cells: THREE.Points; joins: THREE.LineSegments; marks: THREE.Points; dots: THREE.Points; key: string }
     }
     let shown: Shown | null = null
 
@@ -123,6 +130,21 @@ export function StudioViewport(props: Props) {
     const pointsMat = new THREE.PointsMaterial({ size: 0.14, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false })
     const markerMat = new THREE.MeshBasicMaterial({ color: '#d0832f', depthTest: false, transparent: true })
     const markerBad = new THREE.MeshBasicMaterial({ color: '#c0584a', depthTest: false, transparent: true })
+    const rescueCellMat = new THREE.PointsMaterial({ size: 0.11, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false })
+    const rescueJoinMat = new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true })
+    // Round markers: a disc drawn once, cut out by alphaTest (points are square otherwise).
+    const disc = (() => {
+      const c = document.createElement('canvas')
+      c.width = c.height = 64
+      const g = c.getContext('2d')!
+      g.fillStyle = '#fff'
+      g.beginPath()
+      g.arc(32, 32, 28, 0, Math.PI * 2)
+      g.fill()
+      return new THREE.CanvasTexture(c)
+    })()
+    const rescueMarkMat = new THREE.PointsMaterial({ size: 0.34, vertexColors: true, depthTest: false, transparent: true, map: disc, alphaTest: 0.5 })
+    const rescueDotMat = new THREE.PointsMaterial({ size: 0.12, vertexColors: true, depthTest: false, transparent: true, map: disc, alphaTest: 0.5 })
 
     const clearScene = () => {
       if (!shown) return
@@ -134,6 +156,10 @@ export function StudioViewport(props: Props) {
       shown.view.dispose()
       shown.walkable.geometry.dispose()
       shown.route.geometry.dispose()
+      shown.rescue.cells.geometry.dispose()
+      shown.rescue.joins.geometry.dispose()
+      shown.rescue.marks.geometry.dispose()
+      shown.rescue.dots.geometry.dispose()
       shown.marker.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose())
       for (const el of shown.labels.values()) el.remove()
       shown = null
@@ -194,12 +220,23 @@ export function StudioViewport(props: Props) {
         pin.position.y = 0.6
         marker.add(ring, pin)
         marker.renderOrder = 7
-        grown.add(walkable, route, marker)
+        const rescue = {
+          cells: new THREE.Points(new THREE.BufferGeometry(), rescueCellMat),
+          joins: new THREE.LineSegments(new THREE.BufferGeometry(), rescueJoinMat),
+          marks: new THREE.Points(new THREE.BufferGeometry(), rescueMarkMat),
+          dots: new THREE.Points(new THREE.BufferGeometry(), rescueDotMat),
+          key: '',
+        }
+        rescue.cells.renderOrder = 5
+        rescue.joins.renderOrder = 6
+        rescue.marks.renderOrder = 8
+        rescue.dots.renderOrder = 7
+        grown.add(walkable, route, marker, rescue.cells, rescue.joins, rescue.marks, rescue.dots)
         root.add(town, grown)
         scene.add(root)
         root.updateMatrixWorld(true)
         const bounds = new THREE.Box3().setFromObject(town)
-        shown = { sim, root, town, grown, vegetation, vegetationFor: sim.game.building, drawn: -1, living: new Map(), view, walkable, walkableFor: '', route, marker, labels: new Map(), bounds }
+        shown = { sim, root, town, grown, vegetation, vegetationFor: sim.game.building, drawn: -1, living: new Map(), view, walkable, walkableFor: '', route, marker, labels: new Map(), bounds, rescue }
         syncWorld(shown)
         view.sync(sim.agents, 0)
       }
@@ -218,6 +255,9 @@ export function StudioViewport(props: Props) {
         centre = new THREE.Vector3(0, 0.75, 0)
         radius = 1.2
       }
+      // A rescue scene's lawn is the game's (slightly below the buildings' base, by noise): the
+      // studio floor goes under it, or the mat and the fallen inhabitant are hidden in the floor.
+      floor.position.y = shown?.sim.scenario.rescue ? -0.12 : -0.01
       const dir = new THREE.Vector3(0.55, shown ? 0.5 : 0.25, 0.9).normalize()
       const fit = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * (camera.aspect < 1 ? 1.3 / camera.aspect : 1.05)
       const pos = centre.clone().addScaledVector(dir, fit)
@@ -280,6 +320,71 @@ export function StudioViewport(props: Props) {
         const bad = agent.behavior === 'no-route'
         for (const m of s.marker.children as THREE.Mesh[]) m.material = bad ? markerBad : markerMat
         s.marker.children[0].rotation.x = Math.PI / 2
+      }
+      // The rescue overlay: the rescues' ground (bare, grown, walkable mat), each join between it and
+      // the building (blue: both ends walkable, a real way; red: touching, but not a way), the
+      // landing points, seeds and targets — and, for a stranded one, every target Give Plant
+      // considered (blue) and the growth too high up to reach (orange).
+      const on = !!overlays.rescue && !!s.sim.scenario.rescue
+      s.rescue.cells.visible = s.rescue.joins.visible = s.rescue.marks.visible = s.rescue.dots.visible = on
+      const plan = latest.current.plan
+      const rkey = `${s.sim.rebuilds}:${s.sim.game.sim.step >> 3}:${s.sim.game.rescues.length}:${selected}:${plan ? (plan.ok ? 'ok' : plan.reason) : '-'}`
+      if (on && rkey !== s.rescue.key) {
+        s.rescue.key = rkey
+        const game = s.sim.game
+        const b = nav.building
+        const g = game.sim.growth
+        const cp: number[] = []
+        const cc: number[] = []
+        const jp: number[] = []
+        const jc: number[] = []
+        const col = new THREE.Color()
+        for (const cell of game.groundCells.values()) {
+          cp.push(b.px[cell], b.py[cell] + 0.06, b.pz[cell])
+          col.set(nav.walkable[cell] ? RESCUE_COLOURS.walkable : g.depth[cell] ? RESCUE_COLOURS.grown : RESCUE_COLOURS.bare)
+          cc.push(col.r, col.g, col.b)
+          for (let k = 0; k < 8; k++) {
+            const n = b.neighbours[cell * 8 + k]
+            if (n < 0 || game.surface.kind[n] === SURFACE.ground) continue
+            jp.push(b.px[cell], b.py[cell] + 0.06, b.pz[cell], b.px[n], b.py[n], b.pz[n])
+            col.set(nav.walkable[cell] && nav.walkable[n] ? RESCUE_COLOURS.join : RESCUE_COLOURS.noJoin)
+            jc.push(col.r, col.g, col.b, col.r, col.g, col.b)
+          }
+        }
+        const mp: number[] = []
+        const mc: number[] = []
+        const dp: number[] = []
+        const dc: number[] = []
+        const mark = (p: number[], c: string, lift = 0.25) => {
+          mp.push(p[0], p[1] + lift, p[2])
+          col.set(c)
+          mc.push(col.r, col.g, col.b)
+        }
+        const dot = (p: number[], c: string) => {
+          dp.push(p[0], p[1] + 0.1, p[2])
+          col.set(c)
+          dc.push(col.r, col.g, col.b)
+        }
+        for (const r of game.rescues) {
+          mark(r.origin, RESCUE_COLOURS.landing)
+          mark(r.seed, RESCUE_COLOURS.seed, 0.12)
+          mark(r.target, RESCUE_COLOURS.target, 0.4)
+        }
+        for (const a of s.sim.agents) if (a.fallen && a.rescue < 0) mark(a.pos, RESCUE_COLOURS.landing)
+        if (plan) {
+          for (const p of plan.candidates) dot(p, RESCUE_COLOURS.candidate)
+          if (!plan.ok) for (const p of plan.elevated) dot(p, RESCUE_COLOURS.elevated)
+        }
+        const set = (o: THREE.Points | THREE.LineSegments, p: number[], c: number[]) => {
+          o.geometry.dispose()
+          o.geometry = new THREE.BufferGeometry()
+          o.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3))
+          o.geometry.setAttribute('color', new THREE.Float32BufferAttribute(c, 3))
+        }
+        set(s.rescue.cells, cp, cc)
+        set(s.rescue.joins, jp, jc)
+        set(s.rescue.marks, mp, mc)
+        set(s.rescue.dots, dp, dc)
       }
       // Labels: each inhabitant's behavior, over its head.
       const w = container.clientWidth
@@ -407,7 +512,8 @@ export function StudioViewport(props: Props) {
       controls.dispose()
       renderer.domElement.removeEventListener('pointerdown', onDown)
       renderer.domElement.removeEventListener('pointerup', onUp)
-      for (const m of [townMaterial, routeMat, pointsMat, markerMat, markerBad, floor.material as THREE.Material, plinth.material as THREE.Material]) m.dispose()
+      for (const m of [townMaterial, routeMat, pointsMat, markerMat, markerBad, rescueCellMat, rescueJoinMat, rescueMarkMat, rescueDotMat, floor.material as THREE.Material, plinth.material as THREE.Material]) m.dispose()
+      disc.dispose()
       floor.geometry.dispose()
       plinth.geometry.dispose()
       renderer.dispose()
@@ -415,7 +521,7 @@ export function StudioViewport(props: Props) {
     }
   }, [])
 
-  const { sim, resetToken, playing, overlays, selected, portrait, follow } = props
+  const { sim, resetToken, playing, overlays, selected, portrait, follow, plan } = props
   useEffect(() => {
     api.current?.show(sim)
   }, [sim])
@@ -425,7 +531,7 @@ export function StudioViewport(props: Props) {
   }, [resetToken])
   useEffect(() => {
     api.current?.wake()
-  }, [playing, overlays, selected, portrait, follow])
+  }, [playing, overlays, selected, portrait, follow, plan])
 
   return (
     <div className="studio-viewport" ref={containerRef}>

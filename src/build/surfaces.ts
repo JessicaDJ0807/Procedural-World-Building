@@ -46,6 +46,8 @@ export const SURFACE = {
   underside: 8,
   support: 9,
   junction: 10,
+  /** The lawn, where a rescue planted a Spreader (inhabitants/rescue.ts): the only ground the growth knows. */
+  ground: 11,
 } as const
 export type SurfaceKind = (typeof SURFACE)[keyof typeof SURFACE]
 
@@ -61,10 +63,11 @@ export const SURFACE_NAMES: Record<SurfaceKind, string> = {
   8: 'underside',
   9: 'support',
   10: 'junction',
+  11: 'ground',
 }
 
 /** Where a surface came from. */
-export type SurfaceSource = 'block' | 'roof' | 'living'
+export type SurfaceSource = 'block' | 'roof' | 'living' | 'ground'
 
 export type SurfaceInfo = {
   /** Cells of the town's own building; the rest are patches. */
@@ -139,6 +142,10 @@ export function affinityOf(kind: SurfaceKind, slope: number, attachment: number)
       return [0.5, 0.25]
     case SURFACE.junction:
       return [1, 0.9]
+    // A rescue's ground is the Spreader's alone (a ground-rooted mat); the game then weights each
+    // cell toward the rescue's target (build/rescue.ts), so this is only the base.
+    case SURFACE.ground:
+      return [0, 0.85]
   }
   return [1, 1]
 }
@@ -161,16 +168,18 @@ function draperOf(kind: SurfaceKind, slope: number): number {
     case SURFACE.roofFlat:
     case SURFACE.deckTop:
       return 0.1 + 0.15 * smooth(20, 60, slope)
+    case SURFACE.ground:
+      return 0
   }
   return 0.15
 }
 
 // --- patches ---
 
-type PatchCell = { p: V3; n: V3; a: V3; u: V3; kind: SurfaceKind; attachment?: number }
+export type PatchCell = { p: V3; n: V3; a: V3; u: V3; kind: SurfaceKind; attachment?: number }
 
 /** A grid of cells on one surface; `at` returns null where the grid falls outside it. */
-type Patch = {
+export type Patch = {
   cols: number
   rows: number
   at: (i: number, j: number) => PatchCell | null
@@ -665,6 +674,11 @@ export function surfaceOverlay(info: SurfaceInfo): SurfaceOverlay {
           case SURFACE.junction:
             // Water gathers where a structure meets what holds it.
             raw = rain * 0.6 * 1.1
+            break
+          case SURFACE.ground:
+            // The lawn soaks up the rain and what runs off the walls: kept as a flat roof's, it was as
+            // dry as one (0.24 at spring's rain), when the soil is the dampest place there is.
+            raw = rain * 0.9
             break
           default:
             raw = rain * 0.6 * keep

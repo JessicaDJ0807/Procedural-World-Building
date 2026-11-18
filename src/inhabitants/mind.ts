@@ -12,14 +12,20 @@ import type { NavGraph } from './nav'
  * Nothing here moves an inhabitant or changes the world.
  */
 
-export type Goal = 'explore' | 'rest' | 'shelter' | 'observe'
+/**
+ * The goals. The first four are scored against each other (GOALS, `decide`); `return` is a
+ * recovery goal — never scored, taken up only when a rescue's plant has joined a fallen
+ * inhabitant back to the building (agent.ts, rescue.ts) and nothing could be more urgent.
+ */
+export type Goal = 'explore' | 'rest' | 'shelter' | 'observe' | 'return'
 export const GOALS: Goal[] = ['explore', 'rest', 'shelter', 'observe']
-export const GOAL_NAMES: Record<Goal, string> = { explore: 'Explore', rest: 'Rest', shelter: 'Seek shelter', observe: 'Observe' }
+export const GOAL_NAMES: Record<Goal, string> = { explore: 'Explore', rest: 'Rest', shelter: 'Seek shelter', observe: 'Observe', return: 'Return' }
 export const GOAL_TEXT: Record<Goal, string> = {
   explore: 'Go somewhere unfamiliar — above all a structure it hasn’t seen.',
   rest: 'Find a comfortable place it can reach, and stay until its energy is back.',
   shelter: 'Get somewhere more comfortable than here — under cover in rain or cold, out of the sun in summer.',
   observe: 'Climb to a lookout and stay a while, looking round.',
+  return: 'Fallen, and given a plant: walk back over it to where it was. Not scored — it is the only way home.',
 }
 
 /** Needs: they change all the time. 0–1. */
@@ -211,6 +217,7 @@ export function placeName(nav: NavGraph, cell: number): string {
     const k = nav.kinds.get(s)
     return k === 'pod' ? 'the hanging pod' : k === 'walkway' ? 'the suspended walkway' : k === 'column' ? 'the root column' : k ? `the ${k}` : 'living architecture'
   }
+  if (nav.ground?.[cell]) return 'the mat on the lawn'
   const ny = nav.building.ny[cell]
   if (ny > 0.5) return 'a roof'
   if (ny < -0.5) return 'an overhang'
@@ -365,8 +372,8 @@ export function decide(self: Self, nav: NavGraph, c: Conditions): Decision {
   // Choosing afresh, the goal it has just finished is a little less appealing — without this, a
   // balanced inhabitant looked out from the same balcony 69% of the time and never explored.
   if (!self.goal && self.recent && self.recent !== 'rest') {
-    const o = options.find((x) => x.goal === self.recent)!
-    o.factors.push({ label: 'Just did that', value: -0.15 })
+    // (Not after returning home: that isn't one of the goals it weighs.)
+    options.find((x) => x.goal === self.recent)?.factors.push({ label: 'Just did that', value: -0.15 })
   }
   for (const o of options) o.score = o.available ? o.factors.reduce((s, f) => s + f.value, 0) : 0
   const pick = options

@@ -15,8 +15,9 @@ import { BEHAVIORS, BEHAVIOR_NAMES, TRANSITIONS, type Behavior, type Transition 
 
 type Pos = { x: number; y: number }
 const W = 660
-const H = 360
-const NODE_W = 112
+// A fourth row for falling and rescue (rescue.ts) below the rest.
+const H = 470
+const NODE_W = 128
 const NODE_H = 34
 const ANY = 'any' as const
 
@@ -30,6 +31,9 @@ const LAYOUT: Record<Behavior | typeof ANY, Pos> = {
   observing: { x: 470, y: 320 },
   'no-route': { x: 110, y: 320 },
   stranded: { x: 300, y: 320 },
+  recovering: { x: 110, y: 430 },
+  planting: { x: 350, y: 430 },
+  waiting: { x: 575, y: 430 },
   any: { x: 96, y: 196 },
 }
 
@@ -81,13 +85,13 @@ export function StateGraph({
   const lastRow = last ? (TRANSITIONS.find((t) => t.from === last.from && t.to === last.to) ?? TRANSITIONS.find((t) => t.from === '*' && t.to === last.to)) : undefined
   const involved = (t: Transition) => !selected || t.to === selected || t.from === selected
   return (
-    <svg className="fsm" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="The inhabitants' state machine: states and the transitions between them">
+    <svg className="inh-fsm" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="The inhabitants' state machine: states and the transitions between them">
       <defs>
-        <marker id="fsm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" className="fsm-arrowhead" />
+        <marker id="inh-fsm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" className="inh-fsm-arrowhead" />
         </marker>
-        <marker id="fsm-arrow-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" className="fsm-arrowhead is-hot" />
+        <marker id="inh-fsm-arrow-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" className="inh-fsm-arrowhead is-hot" />
         </marker>
       </defs>
       {TRANSITIONS.map((t) => {
@@ -98,14 +102,14 @@ export function StateGraph({
           <path
             key={hot ? `${key(t)}#${lastKey}` : key(t)}
             d={d}
-            className={`fsm-edge${t.command ? ' is-command' : ''}${t.from === '*' ? ' is-any' : ''}${involved(t) ? '' : ' is-faded'}${hot ? ' is-hot' : ''}`}
-            markerEnd={hot ? 'url(#fsm-arrow-hot)' : 'url(#fsm-arrow)'}
+            className={`inh-fsm-edge${t.command ? ' is-command' : ''}${t.from === '*' ? ' is-any' : ''}${involved(t) ? '' : ' is-faded'}${hot ? ' is-hot' : ''}`}
+            markerEnd={hot ? 'url(#inh-fsm-arrow-hot)' : 'url(#inh-fsm-arrow)'}
           >
             <title>{`${t.from === '*' ? 'Any state' : BEHAVIOR_NAMES[t.from]} → ${BEHAVIOR_NAMES[t.to]}: ${t.when}`}</title>
           </path>
         )
       })}
-      <g className="fsm-node is-any" transform={`translate(${LAYOUT.any.x},${LAYOUT.any.y})`}>
+      <g className="inh-fsm-node is-any" transform={`translate(${LAYOUT.any.x},${LAYOUT.any.y})`}>
         <rect x={-48} y={-14} width={96} height={28} rx={14} />
         <text y={4}>any state</text>
       </g>
@@ -114,7 +118,7 @@ export function StateGraph({
         return (
           <g
             key={b}
-            className={`fsm-node${current === b ? ' is-current' : ''}${selected === b ? ' is-selected' : ''}${b === 'no-route' || b === 'stranded' ? ' is-trouble' : ''}`}
+            className={`inh-fsm-node${current === b ? ' is-current' : ''}${selected === b ? ' is-selected' : ''}${b === 'no-route' || b === 'stranded' ? ' is-trouble' : ''}`}
             transform={`translate(${p.x},${p.y})`}
             role="button"
             tabIndex={0}

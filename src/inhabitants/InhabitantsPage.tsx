@@ -9,12 +9,15 @@ import { SEASONS } from '../game/seasons'
 import { StateGraph } from './StateGraph'
 import { GoalCard, History, NeedsAndNature, Utilities } from './MindPanel'
 import { POSES, POSE_NAMES, HEIGHT, type Pose } from './inhabitantMesh'
-import { SCENARIOS, StudioSim } from './scenarios'
+import { RESCUES, SCENARIOS, StudioSim } from './scenarios'
 import { StudioViewport, type Overlays } from './StudioViewport'
+import { RescueCard } from './RescuePanel'
+import { RESCUE_COLOURS, giveCheck } from './rescue'
 import './inhabitants.css'
 
 type Plate = { id: string; name: string; blurb: string }
-const PLATES: Plate[] = [{ id: 'portrait', name: 'Portrait', blurb: 'One inhabitant on a plinth: its proportions, colours and every animation.' }, ...SCENARIOS]
+const PLATES: Plate[] = [{ id: 'portrait', name: 'Portrait', blurb: 'One inhabitant on a plinth: its proportions, colours and every animation.' }, ...SCENARIOS, ...RESCUES]
+const ALL_SCENES = [...SCENARIOS, ...RESCUES]
 
 /** Natures to try on the selected inhabitant: the studio's comparison. */
 const NATURES = [
@@ -47,7 +50,7 @@ function buildingNames(sim: StudioSim): Map<number, string> {
 
 /**
  * Inhabitants: a studio for the creatures that live on the green. A
- * portrait, and four test scenes run with the same agents, navigation and
+ * portrait, six test scenes and five rescue experiments, run with the same agents, navigation and
  * models as Play (scenarios.ts) — inspected live, and sent about by
  * clicking. Nothing here touches a saved world.
  */
@@ -56,7 +59,7 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
   const [epoch, setEpoch] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [selected, setSelected] = useState(1)
-  const [overlays, setOverlays] = useState<Overlays>({ labels: false, path: false, walkable: false })
+  const [overlays, setOverlays] = useState<Overlays>({ labels: false, path: false, walkable: false, rescue: true })
   const [coat, setCoat] = useState(0)
   const [pose, setPose] = useState<Pose>('idle')
   const [resetToken, setResetToken] = useState(0)
@@ -68,12 +71,20 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
   const plate = PLATES.find((p) => p.id === plateId)!
   // A fresh game for each scenario and each reset: never saved, never shared with Play.
   const sim = useMemo(() => {
-    const sc = SCENARIOS.find((s) => s.id === plateId)
+    const sc = ALL_SCENES.find((s) => s.id === plateId)
     return sc ? new StudioSim(sc) : null
     // epoch: a reset builds the scenario again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plateId, epoch])
   const agent = sim?.agents.find((a) => a.id === selected) ?? sim?.agents[0]
+  // Give Plant's plan for a fallen one: planned again when the graph or its state changes.
+  const planKey = sim && agent?.fallen ? `${sim.rebuilds}:${agent.id}:${agent.behavior}:${sim.game.rescues.length}` : ''
+  const plan = useMemo(
+    () => (sim && agent?.fallen ? giveCheck(sim.game, sim.nav, agent) : null),
+    // The key says when it changes; the objects are mutated in place.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [planKey],
+  )
   const names = useMemo(() => (sim ? buildingNames(sim) : new Map<number, string>()), [sim])
 
   const choose = (id: string) => {
@@ -91,6 +102,9 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
       return kind ? `crossing a ${KIND_NAMES[kind].replace('living ', '')}` : 'on living architecture'
     }
     if (s.mass >= 0) return `on ${names.get(s.mass) ?? 'a building'}`
+    if (a.fallen) return 'on the lawn, where it landed'
+    const c = a.next >= 0 && a.t > 0.5 ? a.next : a.cell
+    if (c >= 0 && sim.nav.ground?.[c]) return 'on the rescue mat, on the lawn'
     return 'nowhere walkable'
   }
   const placeOfCell = (cell: number) => {
@@ -151,6 +165,7 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
               playing={playing}
               selected={agent?.id ?? 1}
               overlays={overlays}
+              plan={plan}
               follow={follow && !!sim}
               resetToken={resetToken}
               onPick={(cell) => {
@@ -172,12 +187,26 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                     ['labels', 'Labels'],
                     ['path', 'Route'],
                     ['walkable', 'Walkable'],
+                    ...(sim.scenario.rescue ? ([['rescue', 'Rescue']] as const) : []),
                   ] as const
                 ).map(([k, label]) => (
                   <button key={k} type="button" aria-pressed={overlays[k]} className={overlays[k] ? 'is-active' : ''} onClick={() => toggle(k)}>
                     {label}
                   </button>
                 ))}
+              </div>
+            )}
+            {overlays.rescue && sim?.scenario.rescue && (
+              <div className="studio-legend">
+                <span><i style={{ background: RESCUE_COLOURS.bare }} />Rescue ground, bare</span>
+                <span><i style={{ background: RESCUE_COLOURS.grown }} />Grown, not yet walkable</span>
+                <span><i style={{ background: RESCUE_COLOURS.walkable }} />Walkable mat</span>
+                <span><i style={{ background: RESCUE_COLOURS.join }} />Join to the building: a way</span>
+                <span><i style={{ background: RESCUE_COLOURS.noJoin }} />Touching, not a way</span>
+                <span><i style={{ background: RESCUE_COLOURS.landing }} />Landed</span>
+                <span><i style={{ background: RESCUE_COLOURS.seed }} />Seed</span>
+                <span><i style={{ background: RESCUE_COLOURS.target }} />Target, and targets considered</span>
+                <span><i style={{ background: RESCUE_COLOURS.elevated }} />Growth too high to reach</span>
               </div>
             )}
             {overlays.walkable && sim && (
@@ -219,7 +248,12 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                       Decides for itself
                     </label>
                   )}
-                  {sim.scenario.growth && (
+                  {sim.scenario.rescue && (
+                    <span className="studio-step">
+                      Step {sim.game.sim.step} · {sim.season === 3 ? 'winter' : sim.season === 2 ? 'autumn' : sim.season === 1 ? 'summer' : 'spring'} · growing {sim.scenario.growth?.rate} steps a second
+                    </span>
+                  )}
+                  {sim.scenario.growth && !sim.scenario.rescue && (
                     <span className="studio-step">
                       Step {sim.game.sim.step} · {sim.game.living.some((l) => l.matured) ? 'the bridge has matured' : sim.game.living.length ? 'a bridge is growing — matures 300 steps after it forms' : 'no structure yet'}
                     </span>
@@ -258,6 +292,7 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                   <i style={{ background: COATS[agent.coat].body }} />
                   Inhabitant #{agent.id} <span>· {COATS[agent.coat].name}</span>
                 </p>
+                {sim.scenario.rescue && <RescueCard sim={sim} a={agent} plan={plan} onChange={tick} />}
                 <GoalCard a={agent} place={agent.destination >= 0 && agent.behavior !== 'no-route' ? placeName(sim.nav, agent.destination) : ''} />
                 <NeedsAndNature a={agent} />
                 <dl className="studio-facts">
@@ -339,7 +374,7 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                   against. Its current state is filled; the way it last came flashes. Pick a state to read it.
                 </p>
               </header>
-              <div className="fsm-scroll">
+              <div className="inh-fsm-scroll">
                 <StateGraph current={agent.behavior} last={agent.last} lastKey={agent.last?.at ?? 0} selected={state} onSelect={setState} />
               </div>
               {story && state ? (
@@ -449,6 +484,18 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
             </p>
           </div>
           <div>
+            <h3>When one falls</h3>
+            <p>
+              If one lands on the bare lawn, it can’t walk home: nothing grows there. A help bubble appears, and you can
+              give it a plant. It plants a Spreader where it stands, and the Spreader grows across the lawn toward the
+              building’s growth — really grows, by the same rules as every plant, and only along a strip of lawn toward
+              the building. When the mat is mature and touches growth at the foot of the wall, it’s a way home, and it walks
+              back over it. It may not get there: in shade or winter cold it can stall, and if the building’s growth starts
+              higher up the wall, there’s nothing for a lawn plant to reach. The mat stays, and others can use it. Falling
+              itself isn’t simulated yet: the Rescue experiments (A–E) put them on the lawn.
+            </p>
+          </div>
+          <div>
             <h3>Relationship with Wildform</h3>
             <p>
               They make the consequences of growth visible: two buildings are separate worlds to them until the plants
@@ -460,8 +507,9 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
             <h3>Not built yet</h3>
             <p>
               Ideas, not features: inhabitants that seek each other out (each already has a sociability, which nothing
-              uses yet), that favour certain plants, or that help seed new growth. They don’t eat, talk or work, and
-              they aren’t saved: a reloaded world has the same characters, with fresh needs.
+              uses yet), that favour certain plants, or that fall for real — and a Climber or Draper to rescue them up a
+              wall. They don’t eat, talk or work, and they aren’t saved: a reloaded world has the same characters, with
+              fresh needs — and the ones still waiting on a rescue are put back by their plants.
             </p>
           </div>
         </div>
@@ -472,7 +520,8 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
         <p>
           Every scene is a real game of Wildform, set up from a recipe like the Architecture page’s — two of them are its
           bridge recipes — and grown, then walked by the same agents, navigation and models that live in Play. Nothing is
-          scripted: whether an inhabitant can cross is whether the graph joins the two sides. Each scene’s game is its own,
+          scripted: whether an inhabitant can cross is whether the graph joins the two sides — and whether a rescue gets
+          one home is whether its plant grows there. Each scene’s game is its own,
           made fresh on every reset and never saved, so nothing here reaches your worlds.
         </p>
         <div className="project-actions">

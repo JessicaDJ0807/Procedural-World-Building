@@ -4,11 +4,12 @@ import { SPECIES_NAMES } from '../wildform/names'
 import { BUDGET, EAST, Town, WEST } from './town'
 import { Drapers, type Draper, type DraperEvent, type Edge } from './draper'
 import type { GrowthState } from '../wildform/growth'
-import { appendSurfaces, livingPatches, roofPatches, surfaceOverlay, type SurfaceInfo } from './surfaces'
+import { SURFACE, appendSurfaces, livingPatches, roofPatches, surfaceOverlay, type SurfaceInfo } from './surfaces'
 import { townToBuilding } from './townBuilding'
 import { COMBOS, COMBO_NAMES, KIND_TITLES, MATURE_AT, connects, findNode, livingSupport, livingVolumes, nodeCandidates, planLiving, type Combo, type Living, type NodeCandidate, type NodeSurfaces } from './living'
 import { findDraperLiving } from './draperLiving'
 import type { Density, LandscapeSettings, PathSettings, StreamSettings } from './landscape'
+import { GUIDE, groundKey, groundPatch, progress, type RescueRecord } from './rescue'
 
 /**
  * The Build page's game: the town the player builds, the plants growing on
@@ -74,6 +75,8 @@ export type LoadableWorld = {
   simEvents: GameEvent[]
   /** The land round the town (landscape.ts). Absent in worlds saved before it existed. */
   landscape?: LandscapeSettings
+  /** Rescues given to stranded inhabitants (rescue.ts). Absent in worlds saved before rescues existed: none. */
+  rescues?: RescueRecord[]
 }
 
 const TITLE = KIND_TITLES
@@ -138,6 +141,16 @@ export class BuildGame {
    * read back would undercount without saying so.
    */
   seedsComplete = true
+  /**
+   * Rescues the player has given (rescue.ts): each is one Spreader seed, planted on the lawn for a
+   * stranded inhabitant. Counted here and not in `seeds` — those are the player's own plantings,
+   * and the win card's count — so a rescue is never counted twice, or as a planting.
+   */
+  rescues: RescueRecord[] = []
+  /** The ground cells of the rescues' patch, by lattice key: for the studio's overlays and the rescue's own checks. */
+  groundCells = new Map<string, number>()
+  /** Each rescue's own ground cells (its footprint), by rescue id. */
+  rescueCells = new Map<number, number[]>()
   private goalMet = false
   private connected = 0
   private wasJoined = false
@@ -166,6 +179,7 @@ export class BuildGame {
     this.declined = new Set()
     this.seeds = [0, 0, 0]
     this.seedsComplete = true
+    this.rescues = []
     this.rebuild(false)
   }
 
@@ -184,7 +198,16 @@ export class BuildGame {
     // Pitched roofs, and every mature structure, become surfaces too: grown
     // on, and so grown into more architecture.
     const mature = this.living.filter((l) => l.matured)
-    const { building, info } = appendSurfaces(blocks, [...roofPatches(this.town), ...mature.flatMap(livingPatches)])
+    // The rescues' lawn, last: kept clear of the blocks and of the structures standing on the
+    // ground. None without a rescue, so a world without one builds exactly as it always did.
+    const ground = groundPatch(this.rescues, [...blocks.volumes, ...mature.flatMap(livingVolumes)])
+    const { building, info } = appendSurfaces(blocks, [...roofPatches(this.town), ...mature.flatMap(livingPatches), ...(ground ? [ground.patch] : [])])
+    this.groundCells = new Map()
+    this.rescueCells = new Map()
+    if (ground) {
+      for (let i = info.baseCount; i < building.count; i++) if (info.kind[i] === SURFACE.ground) this.groundCells.set(groundKey(building.px[i], building.pz[i]), i)
+      for (const [id, keys] of ground.footprints) this.rescueCells.set(id, [...keys].map((k) => this.groundCells.get(k)).filter((c): c is number => c !== undefined))
+    }
     this.convertMs = ms
     this.building = building
     this.surface = info
@@ -202,6 +225,16 @@ export class BuildGame {
       sim.events = old.events
     }
     sim.growth.warmth = this.warmth
+    if (this.groundCells.size) {
+      const mask = new Uint8Array(building.count)
+      for (const cell of this.groundCells.values()) mask[cell] = 1
+      sim.growth.ground = mask
+      // How far along toward its target each ground cell is: what leans the mat's shoots.
+      const pull = new Float32Array(building.count)
+      for (const [cell, p] of progress(this.rescues, this.groundCells)) pull[cell] = p
+      sim.growth.groundPull = pull
+      sim.growth.groundPick = GUIDE.pick
+    }
     this.sim = sim
     this.revision++
     // Drapers find their edges again on the new town; one whose edge is gone falls.
@@ -261,6 +294,8 @@ export class BuildGame {
     this.lastNodeCheck = w.counters.lastNodeCheck
     this.declined = new Set(w.counters.declined)
     this.seeds = w.counters.seeds ? [...w.counters.seeds] : [0, 0, 0]
+    // Before the rebuild: the rescues' ground has to be there for the growth on it to be put back.
+    this.rescues = w.rescues ? w.rescues.map((r) => ({ ...r })) : []
     this.seedsComplete = !!w.counters.seeds && !w.counters.seedsPartial
     this.rebuild(false)
     this.sim.growth.restoreState(w.growth, this.sim.world, this.seed)
@@ -331,6 +366,26 @@ export class BuildGame {
     this.changes++
     this.town.clear()
     this.rebuild()
+  }
+
+  /**
+   * A rescue (inhabitants/rescue.ts plans it): its ground joins the building, and a Spreader
+   * seed goes in at its seed point. One record, one seed, whatever happens after; false — and
+   * nothing kept — if the seed can't go in (its ground was taken).
+   */
+  giveRescue(r: Omit<RescueRecord, 'id' | 'plantedAt'>): RescueRecord | null {
+    const record: RescueRecord = { ...r, id: (this.rescues[this.rescues.length - 1]?.id ?? 0) + 1, plantedAt: this.sim.step }
+    this.rescues = [...this.rescues, record]
+    this.rebuild()
+    const cell = this.groundCells.get(groundKey(record.seed[0], record.seed[2])) ?? -1
+    if (cell < 0 || !this.sim.plant(1, cell)) {
+      this.rescues = this.rescues.filter((x) => x !== record)
+      this.rebuild()
+      return null
+    }
+    this.changes++
+    this.log('A Spreader planted on the lawn, for a stranded inhabitant')
+    return record
   }
 
   plant(species: number, cell: number): boolean {

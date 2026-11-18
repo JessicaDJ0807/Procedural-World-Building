@@ -25,8 +25,8 @@ import { DEFAULT_CONDITIONS, GOAL_NAMES, coldLevel, comfortAt, decide, exposedCo
  * world and their number) and fresh needs.
  */
 
-export type Behavior = 'idle' | 'exploring' | 'discovering' | 'travelling' | 'resting' | 'observing' | 'no-route' | 'stranded'
-export const BEHAVIORS: Behavior[] = ['idle', 'exploring', 'discovering', 'travelling', 'resting', 'observing', 'no-route', 'stranded']
+export type Behavior = 'idle' | 'exploring' | 'discovering' | 'travelling' | 'resting' | 'observing' | 'no-route' | 'stranded' | 'recovering' | 'planting' | 'waiting'
+export const BEHAVIORS: Behavior[] = ['idle', 'exploring', 'discovering', 'travelling', 'resting', 'observing', 'no-route', 'stranded', 'recovering', 'planting', 'waiting']
 
 export const BEHAVIOR_NAMES: Record<Behavior, string> = {
   idle: 'Idle',
@@ -37,6 +37,9 @@ export const BEHAVIOR_NAMES: Record<Behavior, string> = {
   observing: 'Observing',
   'no-route': 'No route',
   stranded: 'Stranded',
+  recovering: 'Recovering',
+  planting: 'Planting',
+  waiting: 'Waiting for growth',
 }
 
 /** What each state means, in a line. */
@@ -48,7 +51,10 @@ export const BEHAVIOR_TEXT: Record<Behavior, string> = {
   resting: 'Staying put while its energy, or its comfort, comes back.',
   observing: 'Standing at a lookout, looking round.',
   'no-route': 'Sent somewhere it can’t reach — another region, or bare wall.',
-  stranded: 'The growth under it withered, and nothing walkable is near.',
+  stranded: 'Nothing walkable underfoot or near: the growth under it withered, or it fell onto bare lawn. Fallen, it can be given a plant.',
+  recovering: 'Getting up after landing on the lawn, and seeing whether any growth is in reach.',
+  planting: 'Putting the plant it was given into the lawn.',
+  waiting: 'Staying by its plant while it grows toward the building, watching it.',
 }
 
 /** One transition the machine allows, and when it happens. `*`: from any state. */
@@ -71,6 +77,14 @@ export const TRANSITIONS: Transition[] = [
   { from: 'no-route', to: 'idle', when: 'Gave up on that destination' },
   { from: 'stranded', to: 'idle', when: 'Found walkable ground again' },
   { from: '*', to: 'stranded', when: 'The growth under it withered' },
+  { from: '*', to: 'recovering', when: 'It fell and landed on the lawn (the studio places it: falling isn’t simulated yet)', command: true },
+  { from: 'recovering', to: 'travelling', when: 'Got up with walkable growth within a step: connected, it walks back', goals: ['return'] },
+  { from: 'recovering', to: 'stranded', when: 'Got up on bare lawn, nothing walkable within a step' },
+  { from: 'stranded', to: 'planting', when: 'The player gave it a plant (Give Plant)', command: true },
+  { from: 'planting', to: 'waiting', when: 'Planted' },
+  { from: 'waiting', to: 'travelling', when: 'Its plant became a walkable way to the building', goals: ['return'] },
+  { from: 'waiting', to: 'stranded', when: 'Its plant stopped short of the building, or died back' },
+  { from: 'stranded', to: 'travelling', when: 'Someone else’s plant became a walkable way to the building under it', goals: ['return'] },
   { from: '*', to: 'travelling', when: 'Sent somewhere it can reach (the studio)', command: true },
   { from: '*', to: 'no-route', when: 'Sent somewhere it can’t reach (the studio)', command: true },
 ]
@@ -102,7 +116,10 @@ export const COATS = [
 /** Walking speed, growth units a second: a block (3 units) in about four seconds. */
 export const WALK_SPEED = 0.75
 /** How far a stranded inhabitant will step to reach walkable ground, units. */
-const STEP_OFF = 1.0
+export const STEP_OFF = 1.0
+/** Getting up after a landing; putting a plant in, seconds. */
+export const RECOVER_SECONDS = 1.6
+const PLANT_SECONDS = 1.8
 const NO_ROUTE_SECONDS = 2.5
 /** While resting or walking, it looks again at what it wants this often, seconds. */
 const RECHECK_SECONDS = 1.5
@@ -172,6 +189,12 @@ export type Inhabitant = {
   /** Seconds it has lived; and until its next look at what it wants, while busy. */
   clock: number
   recheck: number
+
+  // --- a fall (rescue.ts) ---
+  /** Set while it is on the lawn after a fall: where it had been (the region it wants back to). */
+  fallen: { home: V3 | null } | null
+  /** The rescue it was given, while that plant is its way home; −1 otherwise. */
+  rescue: number
 }
 
 /** A small seeded random stream (mulberry32): the same seed, the same wandering. */
@@ -247,6 +270,8 @@ export function spawn(id: number, nav: NavGraph, cell: number, seed: number, nat
     log: [],
     clock: 0,
     recheck: RECHECK_SECONDS,
+    fallen: null,
+    rescue: -1,
   }
   a.visits.set(bucket(a.pos), 4)
   return a
@@ -318,18 +343,90 @@ export function sendTo(a: Inhabitant, nav: NavGraph, cell: number) {
   if (walkTo(a, nav, cell)) enter(a, 'travelling', 'Sent there')
 }
 
+// --- falling, and being rescued (rescue.ts drives these) ---
+
+/**
+ * It has landed on the lawn at `p` (growth units, on the ground), having been
+ * at `home`. Falling itself isn't simulated: the studio puts it here. It is
+ * off the graph — bare lawn has no cells — until it gets up.
+ */
+export function land(a: Inhabitant, p: V3, home: V3 | null) {
+  stop(a)
+  a.cell = -1
+  a.next = -1
+  a.t = 0
+  a.pos = [...p]
+  a.up = [0, 1, 0]
+  a.goal = null
+  a.sent = false
+  a.fallen = { home }
+  a.rescue = -1
+  enter(a, 'recovering', 'Landed on the lawn')
+}
+
+/** A walkable cell within a step of where it stands that joins the building's network (more than a patch of lawn), or −1. */
+export function footing(a: Inhabitant, nav: NavGraph, joined: (cell: number) => boolean): number {
+  const here = nav.nearest(a.pos, STEP_OFF)
+  return here >= 0 && joined(here) ? here : -1
+}
+
+/** The player gave it a plant: rescue.ts has planted it. */
+export function startPlanting(a: Inhabitant, rescue: number, toward: V3) {
+  a.rescue = rescue
+  const d: V3 = [toward[0] - a.pos[0], 0, toward[2] - a.pos[2]]
+  if (len(d) > 1e-3) a.heading = norm(d)
+  enter(a, 'planting', 'Given a Spreader seed')
+}
+
+/** Its plant can't get it home (stopped short, died back, its target gone): stranded again, and can be helped again. */
+export function rescueFailed(a: Inhabitant, why: string) {
+  a.rescue = -1
+  enter(a, 'stranded', why)
+}
+
+/**
+ * A walkable way home now runs under it: it steps onto it and walks back to
+ * where it had been (or, if that's gone, onto the building it joins).
+ */
+export function returnHome(a: Inhabitant, nav: NavGraph, at: number, why: string): boolean {
+  const home = a.fallen?.home ?? null
+  a.cell = at
+  a.next = -1
+  a.t = 0
+  a.pos = nav.pos(at)
+  a.up = nav.normal(at)
+  let to = home ? nav.nearest(home, 1.5, nav.region[at]) : -1
+  if (to < 0 || to === at) to = -1
+  a.fallen = null
+  a.goal = 'return'
+  a.reason = why
+  a.sent = false
+  note(a, 'goal', `Goal: Return — ${why.charAt(0).toLowerCase()}${why.slice(1)}`)
+  if (to >= 0 && walkTo(a, nav, to)) {
+    enter(a, 'travelling', why)
+    return true
+  }
+  // Nowhere to go back to: it is on the network, and that's home enough.
+  enter(a, 'travelling', why)
+  return false
+}
+
 /**
  * The graph was rebuilt — growth spread or withered, a block was placed, a
  * structure matured: find its cells again by position, and check the route.
  */
 export function rehome(a: Inhabitant, nav: NavGraph) {
+  // Fallen, it is off the graph on purpose: rescue.ts looks for its way home.
+  if (a.fallen) return
   const here = nav.nearest(a.pos, STEP_OFF)
   a.next = -1
   a.t = 0
   if (here < 0) {
     a.cell = -1
     stop(a)
-    if (a.behavior !== 'stranded') enter(a, 'stranded', 'The growth under it withered')
+    // On the lawn — its way home, a rescue's mat, died back under it — it is fallen again, and can be helped again.
+    if (a.pos[1] < 0.5) a.fallen = { home: a.destinationPos ?? null }
+    if (a.behavior !== 'stranded') enter(a, 'stranded', a.fallen ? 'The growth under it on the lawn withered' : 'The growth under it withered')
     return
   }
   a.cell = here
@@ -444,6 +541,12 @@ export function consider(a: Inhabitant, nav: NavGraph, c: Conditions = DEFAULT_C
 export function step(a: Inhabitant, nav: NavGraph, dt: number, c: Conditions = DEFAULT_CONDITIONS) {
   a.age += dt
   a.clock += dt
+  if (a.fallen) {
+    // On the lawn: getting up, planting, waiting. Whether it is connected — and when its plant
+    // fails or brings it home — is rescue.ts's to say (`tendRescues`): it reads the game.
+    if (a.behavior === 'planting' && a.age > PLANT_SECONDS) enter(a, 'waiting', 'Planted: waiting for it to grow')
+    return
+  }
   if (a.cell < 0) {
     // Stranded: look again now and then for walkable ground underfoot.
     if (a.age > 1) rehome(a, nav)

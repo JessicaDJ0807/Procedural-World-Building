@@ -157,7 +157,8 @@ const STAGES: Stage[] = [
       'The walkable graph is the growth cells with something growing on them, plus mature structure surfaces.',
       'A flood fill splits it into regions; two buildings are separate until growth or a structure joins them. Routes are A* within a region.',
       'What it wants: a utility system scores four goals — explore, rest, seek shelter, observe — from its needs (energy, comfort, curiosity), its nature (curious, cautious) and the game’s weather, over places it can reach: cover from the building’s own surfaces, sunlight from the growth model, height, and what each structure is for.',
-      'How it goes about it: a state machine — idle, exploring, discovering, travelling, resting, observing, no route, stranded — whose transitions are one table every change is checked against, and the Inhabitants page draws its graph from.',
+      'How it goes about it: a state machine — idle, exploring, discovering, travelling, resting, observing, no route, stranded, and after a fall recovering, planting, waiting for growth — whose transitions are one table every change is checked against, and the Inhabitants page draws its graph from.',
+      'Rescue: one that lands on bare lawn can be given a plant. A strip of lawn along an A* route (round obstacles, shade costing 4×, at most 12 units) joins the cell graph like any patch; a Spreader grows on it by the ordinary rules, and its mature mat becomes a way home only where it meets growth at the wall’s foot. Falling itself isn’t simulated: the Inhabitants page’s experiments place them.',
     ],
     numbers: ['graph rebuild 1–2 ms', 'a decision ~0.03 ms', 'curious 47% exploring, cautious 0%', 'one per 120 walkable cells, up to 6'],
     code: ['src/inhabitants/nav.ts', 'src/inhabitants/mind.ts', 'src/inhabitants/agent.ts', 'src/inhabitants/population.ts'],
@@ -202,10 +203,10 @@ const STAGES: Stage[] = [
     summary: 'A world is saved as its state and rebuilt on load through the same path an edit takes.',
     how: [
       'Saved: the town, the structures as planned, the Drapers, every plant layer (22 bytes each) and tip, the weather, seed and step. No meshes, no cells.',
-      'Loading runs town → building rules → cells → fields → growth laid back by position, so the loaded world is the same simulation: its next 400 steps match the original’s.',
+      'Loading runs town → building rules → cells → fields → growth laid back by position, so the loaded world is the same simulation — and the same save always plays out the same. It matches the original exactly only if saved straight after an edit: like every rebuild, loading restarts the growth’s random stream at seed + step.',
       'Stored in Firestore in 800,000-character chunks; a new snapshot is written before the world points at it, so a failed save never breaks a world.',
     ],
-    numbers: ['22 bytes a layer', '800,000-character chunks', 'identical for 400 steps after a reload'],
+    numbers: ['22 bytes a layer', '800,000-character chunks', 'one save, the same every load'],
     code: ['src/build/worldState.ts', 'src/firebase/worlds.ts'],
   },
 ]

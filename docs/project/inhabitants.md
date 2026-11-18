@@ -7,7 +7,7 @@ what the plants have grown, and discover new paths as living structures
 emerge — in Play and the Lab, and in a studio of their own.*
 
 **Project → Inhabitants** is the studio: a portrait of the creature, six test
-scenes, a live inspector of what each one wants and why, its state machine
+scenes, five rescue experiments, a live inspector of what each one wants and why, its state machine
 drawn from the code, and experiments with the weather, its nature and its
 needs. In **Play** and the
 **Lab** they live in the world itself, and **Show Inhabitants** hides them.
@@ -28,6 +28,7 @@ needs. In **Play** and the
 - [Appearance](#appearance)
 - [In Play and the Lab](#in-play-and-the-lab)
 - [The studio](#the-studio)
+- [Player-Assisted Rescue and Ground Vegetation](#player-assisted-rescue-and-ground-vegetation)
 - [Code](#code)
 - [Measured](#measured)
 - [Limitations](#limitations)
@@ -112,7 +113,8 @@ The states fall into four groups, and the whole graph is really
 | Thinking | Idle | standing still, deciding |
 | Walking somewhere | Exploring, Discovering, Travelling | somewhere unfamiliar; to a new structure; to a chosen spot to rest, shelter or look out |
 | Staying put | Resting, Observing | until its energy is back, or the weather clears; looking round from up high |
-| Something went wrong | No route, Stranded | it can't reach where it wanted; the plants under it died |
+| Something went wrong | No route, Stranded | it can't reach where it wanted; the plants under it died, or it fell onto bare lawn |
+| After a fall | Recovering, Planting, Waiting for growth | getting up; putting in the plant it was given; waiting for it to grow ([rescue](#player-assisted-rescue-and-ground-vegetation)) |
 
 **How it picks a goal.** Whenever it's at Idle, it gives each of the four
 goals a score — a few reasons for and against, added up — and picks the
@@ -285,9 +287,13 @@ graph is drawn from the same table, so it can't drift from the code.
 | Resting | staying put while energy, or comfort, comes back |
 | Observing | standing at a lookout, looking round (4–7 s) |
 | No route | sent somewhere it can't reach |
-| Stranded | the growth under it withered, nothing walkable near |
+| Stranded | nothing walkable underfoot or near: the growth under it withered, or it fell onto bare lawn |
+| Recovering | getting up after a landing (1.6 s) |
+| Planting | putting the plant it was given into the lawn (1.8 s) |
+| Waiting for growth | by its plant while it grows toward the building |
 
-Resting and observing are new; the rest are the old machine's. Discovering is
+The last three, and the *Return* goal, are the rescue's — see
+[E. State machine](#e-state-machine). Resting and observing are new; the rest are the old machine's. Discovering is
 now a decision — a curious inhabitant goes to see a new structure, a cautious
 one may not — where before every inhabitant broke off whatever it was doing.
 *Crossing* is still a fact read off where it stands, not a state.
@@ -395,7 +401,8 @@ The Architecture page's layout, warmer: Fredoka names, rounder plates.
 
 - **Portrait:** one inhabitant on a plinth, to orbit and zoom; every coat and
   every animation.
-- **Six scenes,** each a real Build game set up from a recipe in the
+- **Six scenes** and **five rescue experiments**
+  ([I](#i-on-the-inhabitants-page)), each a real Build game set up from a recipe in the
   Architecture page's form — through the same `recipeGame` — and grown:
 
   | Scene | What it tests |
@@ -421,7 +428,7 @@ The Architecture page's layout, warmer: Fredoka names, rounder plates.
 - **What it wants and what it's doing**, side by side: its goal and the
   reason, its state and where it's going — the distinction the page is built
   round. Then its needs (bars that move) against its nature (that don't).
-  ![The studio's lower band in the Shelter scene: the state machine drawn from the code with Resting current and selected, the transition from Idle highlighted, Resting's entries and exits read out from the table, the recent history; beside it the four goals scored — Rest chosen, Seek shelter not possible because it is already comfortable — with Rest's factors; and the experiment controls for season, downpour, nature and needs](../images/inhabitants-mind.png)
+  ![The studio's lower band in rescue experiment A: the state machine drawn from the code, with its recovery row — Recovering, Planting, Waiting for growth — Travelling current and the move from Waiting for growth highlighted; the recent history from landing on the lawn through planting to the Return goal; beside it the goal scores, and the experiment controls for season, downpour, nature and needs](../images/inhabitants-mind.png)
 
 - **How it goes about it:** the state machine, drawn from `TRANSITIONS`. Its
   current state is filled, the transition it last made flashes, and picking a
@@ -446,6 +453,355 @@ Each scene's game is its own, made fresh on every reset and never saved, and
 the studio ignores Show Inhabitants: nothing done here reaches a player's
 worlds or settings.
 
+## Player-Assisted Rescue and Ground Vegetation
+
+*An inhabitant that lands on bare lawn can't walk home. The player can give it
+a plant: a Spreader grows across the lawn by Wildform's own growth rules, and
+if it reaches growth at the foot of the building, it becomes a way home. The
+mat stays in the world.*
+
+    fall → recover → stranded → Give Plant → ground growth → a walkable join → return
+
+<p><img src="../images/inhabitants-rescue.png" width="100%" alt="Rescue experiment A in the studio: Lichen walking home across a Spreader mat it planted on the lawn, the rescue overlay showing the landing point and seed, the mat's walkable cells, and the blue joins where the mat meets the growth at the tower's foot; the inspector's rescue card reads 'Lichen is heading home', its plant joined to the building, 213 of 244 cells of its strip grown"></p>
+
+**What is built, and what isn't.** Built: the stranded state, the Give Plant
+action, ground-rooted Spreader growth on a rescue's strip of lawn, the walkable
+join to the building, the walk home, failure and retry, saving, five studio
+experiments with debug overlays, and tests. **Not built: falling itself.** No
+physics exists in the game yet, so nothing makes an inhabitant fall; the
+experiments place each one on the lawn as if it had fallen (`land` in
+`agent.ts`). **Play has no rescue UI** for the same reason — nothing there
+falls — though everything underneath is the game's own and would carry over.
+
+### A. Why
+
+- **Why it can be stranded.** Inhabitants walk only on growth and mature
+  structures ([The premise](#the-premise-they-live-on-the-green)). The lawn
+  has no cells at all: the growth model knows walls, roofs and living
+  architecture, nothing else. An inhabitant on the lawn is off the graph.
+- **Why bare ground stays out of bounds.** It is the rule that makes the
+  plants matter: two buildings are separate worlds until growth joins them.
+  Letting a fallen one stroll home across the lawn would quietly break it; a
+  teleport would break it loudly. So the only way home is the rule's own way:
+  growth.
+- **Why the player helps.** Planting is the player's verb, and a plant the
+  player gives grows by the same rules as any other — so a rescue is a small,
+  local version of the whole game: choose where something grows, then let it
+  grow. It can fail, and the strip it grows stays, so an accident leaves a
+  mark on the world: a path other inhabitants can use.
+
+### B. System architecture
+
+```mermaid
+flowchart TD
+    L[Landed on the lawn<br/><i>land — the studio places it</i>] --> R[Recovering<br/>1.6 s]
+    R -->|walkable growth within a step| H[Travelling · goal: Return]
+    R -->|none| S[Stranded<br/>help bubble]
+    S -->|Give Plant| P{planRescue<br/>target · route · reasons}
+    P -->|refused, with the reason| S
+    P -->|plan| G[game.giveRescue<br/>record saved]
+    G --> PATCH[ground patch appended<br/>and stitched — surfaces.ts]
+    PATCH --> GROW[Spreader grows on it<br/>wildform/growth.ts]
+    G --> PL[Planting → Waiting]
+    GROW --> NAV[navFromGame<br/>mature mat is walkable]
+    NAV --> T{tendRescues<br/>rescueStatus}
+    T -->|a mat under it joins a network| H
+    T -->|stalled · died back · seed didn't take| S
+    T -->|growing| PL
+    H -->|A* over the mat| HOME[Idle — home]
+```
+
+| Piece | Where | Role |
+| --- | --- | --- |
+| The record | `build/rescue.ts` `RescueRecord`, `BuildGame.rescues` | origin, seed, target, home, the route, the step it was planted. Saved. |
+| The ground | `build/rescue.ts` `groundPatch`; `surfaces.ts` `SURFACE.ground` | the lawn cells along each rescue's route, appended to the building like a pitched roof's patch, stitched to the walls |
+| The growth | `wildform/growth.ts` (`ground`, `groundPull`) | the ordinary Spreader, with three ground rules (below) |
+| Walkability | `inhabitants/nav.ts` `groundWalkable` | a ground cell is walkable only as mature mat |
+| Planning, status, tending | `inhabitants/rescue.ts` | where to plant and aim, or why not; whether it has joined or failed; moving fallen ones on |
+| The states | `inhabitants/agent.ts` | Recovering, Planting, Waiting for growth; `land`, `startPlanting`, `returnHome`, `rescueFailed` |
+| The studio | `scenarios.ts` (`RESCUES`, `StudioSim.give`, `reload`), `RescuePanel.tsx`, `StudioViewport.tsx` | five experiments, the rescue card, the overlay |
+
+The utility AI is untouched: a fallen inhabitant makes no choices (it has no
+goal to weigh until something joins it to the building), and once home it goes
+back to choosing as before. *Return* is a goal, but a recovery goal: it is
+never scored against the others.
+
+### C. Growth algorithm
+
+**Planting point.** The free ground cell under the landing point, on a
+world-aligned 0.25 lattice (the building's own cell size), so every rescue's
+cells fall on the same points and two rescues never put two cells in one place.
+
+**Target.** Every walkable cell on a network worth returning to (a region with
+building or structure cells, of at least 20 cells), within 12 units, whose
+height above the lawn is under 0.5 — low enough that a ground cell can stitch
+to it. A target's ground point is 0.15 out from its wall, along the wall's
+normal. *(Measured, and a bug fixed: a wall cell lies on its face, so the lawn
+cell under it is inside the building. A target on a face at x = −3 was always
+"blocked"; one at z = 0 worked only because it fell on the right side of a
+lattice line.)* The region it fell from is preferred; any other is the
+fallback.
+
+**Route.** A* over the lawn lattice from the seed to any target, eight
+neighbours, a diagonal only where both its sides are free, round anything
+standing on the ground (blocks, a structure's foot), **at most 12 units long**.
+Shaded lawn costs 4× sunlit — the shadow test is the light field's own exact
+ray against every solid. *(Measured: in Scenario C the first plan hugged the
+shaded strip in front of the tower; there the mat's front stood at sunlight 0.20
+and suitability 0.18, against 0.88 and 0.62 behind it, and stalled at 160 of 353
+cells. Through the sun it joins in about 230 steps.)* The route is **saved with
+the rescue**, so a change of season's sun can't re-route a strip that has
+growth on it.
+
+```
+footprint(rescue) = every free lattice cell within 1.25 of its route
+                  ∪ every free lattice cell within 1.0 of its seed
+patch           = ⋃ footprints, appended to the building, stitched (≤ 0.45)
+```
+
+The footprint is the rescue's whole growth budget: a seed can't spread past its
+strip. Its size for the experiments: 244 cells (4.5 units), 310 (6), 359 (C,
+8.5 round a block).
+
+**Growing on it.** The Spreader is the ordinary one — its tips score the eight
+neighbours by suitability, rise, straightness and crowding, enter with chance
+0.05 + 0.95·suitability², branch, and wither under stress. Three rules apply
+only where ground cells exist, so a world without a rescue grows exactly as
+before (its hash is unchanged, 320cd31d):
+
+1. **Growth never steps between ground and anything else.** The mat doesn't
+   climb the wall, and the building's plants don't spread onto the lawn.
+2. **Ground tips have their own budget** (6 at a time), apart from the
+   species' cap — counted with it, a rescue in a world full of Spreader would
+   get none.
+3. **The mat has its own side shoots**, from its own cells. *(Measured: drawn
+   from all of the Spreader's cells, as the species' are, shoots went where its
+   cells are — the walls — and a rescue stopped at 3 cells. And a shoot is
+   placed on the grown cell it comes from, heading for a neighbour: placed on
+   the neighbour, as the species' are, it was dropped whenever that cell wasn't
+   grown, so a one-cell seedling never put out a shoot that lived — one seed in
+   three never grew past its first cell.)*
+
+**The lean toward the target** is in which cells shoot: of two of the mat's
+cells drawn, the one further along toward the target (by distance across the
+patch, which goes round an obstacle) puts out the shoot. *(Measured, and a first
+design rejected: weighting the Spreader's suitability toward the target, as
+surfaces weight theirs, made rescues slower the stronger the pull — tips enter
+with chance ∝ suitability², so the cells away from the target lost their tips.
+Steps to a join, over three seeds:)*
+
+| Pull | 3 units | 4.5 units | 6 units | 9 units |
+| --- | --- | --- | --- | --- |
+| suitability × 0.6 → 1 | 120–400, one seed never | 360–700, one seed never | 540–1,140, one seed never | 1,080–1,520, one seed never |
+| suitability × 0.25 → 1 | 900, two seeds never | 1,160–1,680, one never | never | never |
+| shoots, none (1 cell) | 40–80 | 60–180 | 60–180 | 220–320 |
+| **shoots, best of 2** (used) | 40–80 | 80–120 | 120–200 | 140–200 |
+| shoots, best of 3 | 40–80 | 40–80 | 80–140 | 120–260 |
+
+(The suitability rows are before the shoot fixes; the shoot rows after.) The
+mat still fills 31–89% of its strip — a mat, not a line.
+
+**Water.** The lawn soaks up rain and what runs off the walls: `rain × 0.9`
+before evaporation, against a flat roof's `rain × 0.6 × retention` — at
+spring's rain, moisture 0.34 against 0.24.
+
+**When it stops.** Growth stops where the strip is full, where tips die out
+(shade, drought), or in the cold (winter's warmth idles tips and all but ends
+shoots). Nothing ends it on a timer.
+
+**Connection.** See D.
+
+### D. Navigation integration
+
+| Surface | Walkable when |
+| --- | --- |
+| Bare lawn | never — landing, getting up, planting and waiting happen off the graph |
+| A rescue's ground | its Spreader is **mature mat**: grown at least 30 steps ago, with at least 3 of its 8 neighbours grown |
+| Walls and roofs | as before: anything grows there, not facing down |
+| Living architecture | as before: mature, not an underside |
+
+**A join is an edge, not an overlap.** The ground patch is stitched to the
+cells beside it — wall cells at the foot of a building — through the same
+stitching every patch uses: an edge cell of the patch joins the nearest cells of
+another surface within 0.45 (measured 0.21–0.41 at the tower in Scenario A, 25
+links). Navigation floods regions through those edges. So a mat joins the
+building's network only where **both ends of a stitch are walkable**: the mat
+mature, and growth on the wall cell beside it. A mat lying against a bare wall
+looks joined and is stitched to it, and is still its own region — the test
+lays one against Scenario B's bare plinth and checks that the rescue is
+connected exactly when some stitch has walkable cells at both ends. In the
+overlay, joins are blue when they are a way and red when they only touch.
+
+Elevated growth — growth that starts higher up a wall — has no wall cell at its
+foot with anything on it, so no stitch can be a way. Planning says so instead of
+faking one: *"The growth nearby starts 3.2 units up the wall. A Spreader on the
+lawn can't climb to it."* (Measured from the walls' own cells: counting every
+cell, it first said 0.7 — a pitched-roof patch's cells at the plinth's
+junction, not growth up a wall.)
+
+**Connected** means: within a step (1 unit) of where it landed there is a
+walkable cell on a network worth returning to. Then the inhabitant steps onto
+it and walks home with A* — to the cell nearest where it fell from, in that
+region — at ordinary walking speed over ordinary walkable cells. The graph is
+rebuilt as the growth changes (four times a second in the studio), and
+`tendRescues` reads it after every rebuild.
+
+### E. State machine
+
+Three new execution states, and one recovery goal:
+
+| Phase | Goal | State | Kind |
+| --- | --- | --- | --- |
+| Getting up | — | **Recovering** (1.6 s) | physical: after a landing |
+| Connected | Return | Travelling | the existing state, with a new goal |
+| Stranded / awaiting help | — | Stranded | the existing state, now also "on the lawn"; the help bubble shows |
+| Planting | — | **Planting** (1.8 s) | a bow to the ground |
+| Waiting for growth | — | **Waiting for growth** | stays by its plant, turned toward the target |
+| Returning | **Return** | Travelling | walks home over the mat |
+
+Stranded is reused rather than adding *Awaiting assistance*: it already meant
+"nothing walkable underfoot", and a fallen one is that; the rescue card and
+the help bubble are what's new. Returning is Travelling with a new goal, as
+going to rest or to shelter is. New rows in `TRANSITIONS`, so the studio's graph
+draws them and `enter` checks them (the tests require none outside the table):
+
+| From | To | When |
+| --- | --- | --- |
+| any | Recovering | it fell and landed on the lawn (the studio places it) |
+| Recovering | Travelling | walkable growth within a step: connected, it walks back |
+| Recovering | Stranded | bare lawn, nothing walkable within a step |
+| Stranded | Planting | the player gave it a plant |
+| Planting | Waiting for growth | planted |
+| Waiting for growth | Travelling | its plant became a walkable way to the building |
+| Waiting for growth | Stranded | its plant stopped short, or died back |
+| Stranded | Travelling | someone else's plant became a way, under it |
+
+Falling and recovering are the physical part — `land` sets it down; nothing
+here simulates the fall. Goals and execution states stay separate: Return is
+what it wants, Travelling is how.
+
+### F. Player interaction: Give Plant
+
+- **When it's offered:** the inhabitant is on the lawn after a fall, has got up,
+  and has no plant growing. The card says "Moss is stranded!", the reason, and
+  Give Plant · Spreader; a bubble with a sprout and "!" bobs over its head.
+- **When it isn't, and why** (the button disabled, the reason beside it):
+  still getting up; already has a plant growing; growth nearby starts *n*
+  units up the wall; no growth reaches the ground within 12 units; growth
+  reaches the ground, but there's no way across the lawn within 12 units;
+  landed where nothing can be planted.
+- **Accounting.** Each Give Plant is one rescue record and one Spreader seed,
+  counted in `game.rescues` — **not** in the player's `seeds` (the win card's
+  count), so a rescue is never counted as a planting, or twice. A second press
+  while its plant grows is refused; after a failure it can be given another
+  (another record, another seed; the strips overlap and share cells).
+- **After planting** the card follows the plant, read off the world each time:
+  growing, joined, or stopped and why; how many of its strip's cells have
+  grown; how far it has left.
+- **Feedback** is the card, the bubble, the pose and the mat itself — no
+  popups.
+
+### G. Technical decisions and limitations
+
+**Reused:** the patch-and-stitch mechanism of pitched roofs and matured
+structures (`appendSurfaces`); the Spreader and its growth model; the light
+field's shadow rays; the walkable graph, regions and A*; the save format's
+optional fields; the studio's scenes and overlays. **New rules:** the ground
+surface kind and its water; the three ground growth rules; the ground's walkable
+rule; the shade-weighted lawn route; the recovery states and Return goal.
+
+**Status is never stored.** Whether a rescue has joined or failed is worked out
+from the growth and the graph whenever it's asked (`rescueStatus`): it can't
+disagree with the world, survives saving for free, and can change back — a
+rescue that stalls in winter and grows again in spring is growing again.
+*Failed* means: not connected, and either the seed never took (nothing grown
+30 steps after planting) or no new ground cell for 300 steps.
+
+**Cost**, measured in Node: planning 0.7–1.5 ms; Give Plant (plan, rebuild,
+plant) 17–21 ms; a rebuild with a rescue 13–15 ms; the walkable graph
+0.2–0.6 ms; `tendRescues` 0.01 ms; a growth step 0.05 ms. A rescue adds
+244–359 cells to a building of 3,500–4,300.
+
+**Limitations and edge cases:**
+
+- **Falling isn't simulated**, and so Play has no rescue (above). The
+  experiments' "fall" is a placement; the log shows *Idle → Recovering*.
+- **Elevated growth can't be reached** with a Spreader. Planned, not faked.
+- **Building over a strip** drops the growth on the covered cells (as a block
+  drops the growth on a wall it covers); the rest of the strip stays.
+- **The planting is instant**: the seed goes in when Give Plant is pressed,
+  and the bow is played over the first 1.8 s of its growth.
+- **Shade and cold** can stall a rescue; the route avoids shade where it can,
+  but in front of a tower's shaded face there may be no other way.
+- **A one-unit reach**: a fallen one takes a way home only within a step of
+  where it landed. A mat that grows past it a little further off doesn't count.
+- **Inhabitants aren't saved** (as before). A rescued world reloaded puts back
+  the ones still waiting on a rescue where they landed, replaying a moment of
+  planting; a fallen one that was never given a plant isn't in the save — the
+  studio re-makes its fall.
+
+**Future extensions** (ideas, not built): falling, from a real physics body
+([the collision proposal](#not-built-yet)); a **Climber rescue** for elevated
+growth — it climbs, so it could reach growth that starts up a wall; a
+**Draper rescue** from a roof edge down to the lawn; ground growth spreading on
+its own in Play; inhabitants that plant for each other.
+
+### H. Testing and results
+
+`tests/rescue.test.ts`, 13 tests on the experiments' own games, all passing
+with the rest (113 in all, 8 s):
+
+| Scenario / check | Expected | Result |
+| --- | --- | --- |
+| A · a ground gap, 4.5 units | grows across, joins, walks home | joined 112 steps after planting; home at step 1,185, walking (over 9 units, the test asserts); states recovering → stranded → planting → waiting → travelling → idle |
+| Bare lawn | never walkable | no bare ground cell walkable; every walkable one ≥ 30 steps old with ≥ 3 grown neighbours |
+| Touching isn't joining | a mat against a bare wall is no way | stitched, walkable mat against Scenario B's plinth; connected only when a stitch is walkable at both ends |
+| B · growth starts higher up | refused, with the reason | refused: "starts 3.2 units up the wall" at step 917 (in the browser, a few seconds later, 2.2–2.4: the tower's plants creep onto the plinth while the scene runs) |
+| C · a block in the way | route round it, plant follows | route 8.5 units, never through a block; joined 232 steps after planting; home |
+| Out of reach | refused | 17 units out: "No growth reaches the ground within 12 units" |
+| The mat stays | after the return | 243 of 244 cells grown and still connected 10 s later |
+| E · two stranded, one plant | the mat can bring both | the second walked home on the first one's mat, no seed of its own |
+| E · two plants | two records, one seed each | two records; a second press while growing refused; overlapping strips share cells |
+| D · winter comes | stalls; state responds | failed 687 steps after planting, 136 of 310 grown: "It stopped growing in the cold"; stranded again, Give Plant offered again; in spring it grows again |
+| Save and load | unfinished and finished rescues kept | records, ground and every grown ground cell as saved; the same save loaded twice plays out identically; a waiting one comes back where it landed and still gets home; a finished rescue loads connected; an older save loads with none |
+| No rescue | the world as before | no ground cells, `ground` null; the game regression's hash unchanged (320cd31d) |
+| Building on a rescued world | still works | a block placed, the structures still there |
+| Determinism | the same rescue twice, the same outcome | identical |
+
+All five experiments were also driven in the browser (headless Chrome): A home
+17 s after heading back, C home after about 47 s, D stalled 41 s after planting,
+E's second walked home on the first one's mat — no console errors.
+
+**Remaining issues.** *A save's growth isn't the original's continuation.*
+Found while testing, and not caused by rescues: every rebuild restarts the
+growth's random stream at `seed + step`, and loading is a rebuild — so a loaded
+world plays out the same every time it's loaded, but matches the original only
+if it was saved straight after a rebuild (checked on unmodified code: the lawn
+scenario saved at step 200 diverges within 400 steps; saved just after an edit,
+it doesn't). The rescue tests check what holds: two loads of one save agree.
+[Saving worlds](build.md#saving-worlds) is corrected.
+
+### I. On the Inhabitants page
+
+The page's **When one falls** panel explains it in a paragraph, and the five
+experiments — **A · A ground gap**, **B · Growth starts higher up**, **C ·
+Something in the way**, **D · Winter comes**, **E · Two stranded** — sit after
+the six scenes. Each opens with an inhabitant just landed. Select it, read the
+card, press **Give Plant**, and watch; **Rescue** (on by default in these
+scenes) shows:
+
+| Overlay | |
+| --- | --- |
+| Rescue ground, bare / grown / walkable mat | the strip, cell by cell |
+| Join to the building: a way / touching, not a way | every stitch between the mat and the building |
+| Landed · Seed · Target | where it landed, where its seed went in, what it's aiming for |
+| Targets considered · growth too high to reach | for a stranded one: everything Give Plant weighed |
+
+**Labels** shows each one's state, **Walkable** the regions. The state graph
+draws the recovery row, and **Try it**'s seasons work here too (D's winter can
+be turned back to spring). **Save & reload the world** puts the scene through a
+real save and load.
+
 ## Code
 
 `src/inhabitants/`:
@@ -458,11 +814,15 @@ worlds or settings.
 | `inhabitantMesh.ts` | The model, its animations, and the view that places and animates many |
 | `population.ts` | Play's and the Lab's: when to rebuild the graph, when inhabitants arrive |
 | `visibility.ts` | Show Inhabitants: the shared, stored display preference |
-| `scenarios.ts` | The studio's scenes and their runner |
+| `scenarios.ts` | The studio's scenes, the rescue experiments (`RESCUES`), and their runner (`give`, `reload`) |
+| `rescue.ts` | Rescue: planning (target, route, reasons), status read off the world, `tendRescues`, `restoreFallen` |
+| `RescuePanel.tsx` | The rescue card: stranded, Give Plant, its plant's progress, Save & reload |
 | `StateGraph.tsx`, `MindPanel.tsx` | The studio's state machine drawing, and its goal, needs, utilities and history |
 | `StudioViewport.tsx`, `InhabitantsPage.tsx`, `inhabitants.css` | The studio |
 
-Elsewhere: `BuildViewport` takes `inhabitants`; `WorldMenu` takes `display`
+Elsewhere: `build/rescue.ts` (the record, the lawn lattice and route, the
+ground patch, the pull); `BuildGame.giveRescue` and `rescues`;
+`SURFACE.ground`; the ground rules in `wildform/growth.ts`; `BuildViewport` takes `inhabitants`; `WorldMenu` takes `display`
 options; `architecture/specimens.ts` exports `recipeGame`, which `grow` now
 uses too.
 
@@ -533,6 +893,8 @@ uses too.
   the lawn. The studio has Follow for that; Play doesn't.
 - **At phone width Play hides the world menu, and with it Show Inhabitants.**
 - **They overlap each other**: no avoidance between inhabitants.
+- **Falling isn't simulated** — the rescue experiments place them on the lawn
+  ([G](#g-technical-decisions-and-limitations)).
 - **Headless runs are slow**: in the browser tests the software renderer
   advanced the agents at roughly half real time.
 
@@ -554,5 +916,8 @@ uses too.
 
 Ideas, not features: inhabitants that seek each other out (their sociability
 is stored for this, and nothing uses it yet), that favour particular plants,
-that help seed new growth, or that a player can send in Play. No hunger,
+that fall for real (a physics body, with colliders taken from the model's
+own parts), that a Climber or Draper can rescue from higher up, or that a
+player can send in Play. Planting has begun: a fallen one plants the Spreader
+it is given ([rescue](#player-assisted-rescue-and-ground-vegetation)). No hunger,
 jobs, dialogue or relationships.

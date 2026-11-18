@@ -77,6 +77,15 @@ const STRESS_TOLERANCE = 0.12
 const WITHER_RATE = 0.24
 /** Side shoots per species per step, at most. */
 const SHOOT_CAP = 2
+/**
+ * Tips on ground cells (a rescue's mat, build/rescue.ts), at most, counted apart from the species'
+ * own cap: counted with it, a rescue planted in a world already full of Spreader got no tips —
+ * the player's plants had them all.
+ */
+export const GROUND_TIP_CAP = 6
+/** The ground's own side shoots a step, at most, and its floor (as the species' floor of a quarter). */
+const GROUND_SHOOT_CAP = 2
+const GROUND_SHOOT_FLOOR = 0.5
 
 export type Seed = { species: number; cell: number }
 
@@ -163,6 +172,18 @@ export class WildGrowth {
    * cold slows growth without changing where it goes.
    */
   warmth = 1
+  /**
+   * Which cells are ground (a rescue's lawn patch), or null — the default, and every world without
+   * a rescue — when nothing here changes and no extra check is made. Growth never steps between
+   * ground and anything else: a rescue's Spreader stays a mat on the lawn (it doesn't climb the
+   * wall), and the building's plants don't spread onto the lawn. A ground mat joins the building
+   * only where it lies against growth that is already there — which is a walkable join, not a
+   * growing one (inhabitants/rescue.ts).
+   */
+  ground: Uint8Array | null = null
+  /** Per ground cell, how far along toward its rescue's target, 0–1; and how many cells each shoot is chosen from (1: no lean). */
+  groundPull: Float32Array | null = null
+  groundPick = 2
 
   /**
    * `tipScale` multiplies each species' tip cap. The caps were set for one
@@ -518,10 +539,17 @@ export class WildGrowth {
     counts.fill(0)
     const cellSize = this.b.cell
     const DIAGONAL = cellSize * 1.2
+    const ground = this.ground
+    let groundTips = 0
 
     const push = (cell: number, dx: number, dy: number, dz: number, sp: number) => {
-      if (counts[sp] >= this.caps[sp]) return
-      counts[sp]++
+      if (ground && ground[cell]) {
+        if (groundTips >= GROUND_TIP_CAP) return
+        groundTips++
+      } else {
+        if (counts[sp] >= this.caps[sp]) return
+        counts[sp]++
+      }
       this.nextTips[next] = cell
       this.nextDir[next * 3] = dx
       this.nextDir[next * 3 + 1] = dy
@@ -563,6 +591,7 @@ export class WildGrowth {
       for (let k = 0; k < 8; k++) {
         const n = neighbours[cell * 8 + k]
         if (n < 0 || flags[n] & UNGROWABLE || !this.canEnter(sp, n)) continue
+        if (ground && ground[n] !== ground[cell]) continue
         const suit = suitability[n] * this.substrate(sp, n)
         if (suit <= 0) continue
         const sx = px[n] - px[cell]
@@ -616,6 +645,37 @@ export class WildGrowth {
         if (r() < 0.6 * world.env[sp][cell]) {
           const to = neighbours[cell * 8 + Math.floor(r() * 8)]
           if (to >= 0) toward(cell, to, sp)
+        }
+      }
+    }
+
+    // The ground's own side shoots, from its own cells. Drawn from all of a species' cells, the
+    // shoots went where nearly all its cells are — the building — and a rescue's young mat, a few
+    // cells on the lawn against hundreds on the walls, lost its tips and stopped at three cells.
+    if (ground) {
+      const own = this.cellsOf[1].filter((c) => ground[c])
+      if (own.length) {
+        const wakes = Math.min(GROUND_SHOOT_CAP, Math.floor(GROUND_SHOOT_FLOOR + (own.length / 100) * WILD_SPECIES[1].shoots + r()))
+        const pull = this.groundPull
+        for (let k = 0; k < (this.warmth < 1 ? Math.round(wakes * this.warmth) : wakes); k++) {
+          // Of a few cells drawn, the one furthest along toward the target shoots: the lean.
+          let cell = own[Math.floor(r() * own.length)]
+          for (let p = 1; p < this.groundPick; p++) {
+            const other = own[Math.floor(r() * own.length)]
+            if (pull && pull[other] > pull[cell]) cell = other
+          }
+          if (r() < 0.6 * world.env[1][cell]) {
+            const to = neighbours[cell * 8 + Math.floor(r() * 8)]
+            if (to < 0 || !ground[to]) continue
+            // The tip starts on the grown cell, heading for the neighbour. Put on the neighbour —
+            // as the species' shoots are — it was dropped there whenever that cell wasn't grown,
+            // and a one-cell seedling never put out a shoot that lived.
+            const dx = px[to] - px[cell]
+            const dy = py[to] - py[cell]
+            const dz = pz[to] - pz[cell]
+            const len = Math.hypot(dx, dy, dz) || 1
+            push(cell, dx / len, dy / len, dz / len, 1)
+          }
         }
       }
     }

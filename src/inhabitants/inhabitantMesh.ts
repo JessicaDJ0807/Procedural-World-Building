@@ -23,16 +23,52 @@ import { COATS, type Behavior, type Inhabitant } from './agent'
  * it has no route or is stranded.
  */
 
-export type Pose = 'idle' | 'walk' | 'discover' | 'puzzled'
+export type Pose = 'idle' | 'walk' | 'discover' | 'puzzled' | 'plant'
 
-export const POSES: Pose[] = ['idle', 'walk', 'discover', 'puzzled']
-export const POSE_NAMES: Record<Pose, string> = { idle: 'Idle', walk: 'Walk', discover: 'Discover', puzzled: 'Puzzled' }
+export const POSES: Pose[] = ['idle', 'walk', 'discover', 'puzzled', 'plant']
+export const POSE_NAMES: Record<Pose, string> = { idle: 'Idle', walk: 'Walk', discover: 'Discover', puzzled: 'Puzzled', plant: 'Plant' }
 
-/** The pose a behavior shows: moving behaviors walk, the stuck ones puzzle. */
+/** The pose a behavior shows: moving behaviors walk, the stuck ones puzzle, a planting one bows to the ground. */
 export function poseOf(behavior: Behavior, moving: boolean): Pose {
-  if (behavior === 'no-route' || behavior === 'stranded') return 'puzzled'
+  if (behavior === 'planting') return 'plant'
+  if (behavior === 'no-route' || behavior === 'stranded' || behavior === 'recovering') return 'puzzled'
   if (!moving) return 'idle'
   return behavior === 'discovering' ? 'discover' : 'walk'
+}
+
+/**
+ * The help bubble: a small round badge with a sprout and "!", drawn once to a
+ * canvas and shared. Only made in a browser (a sprite needs a texture).
+ */
+let help: THREE.SpriteMaterial | null = null
+function helpMaterial(): THREE.SpriteMaterial {
+  if (help) return help
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const g = c.getContext('2d')!
+  g.fillStyle = '#fffdf5'
+  g.beginPath()
+  g.arc(64, 60, 48, 0, Math.PI * 2)
+  g.fill()
+  g.beginPath()
+  g.moveTo(52, 104)
+  g.lineTo(64, 124)
+  g.lineTo(76, 104)
+  g.fill()
+  g.strokeStyle = '#6f9a4a'
+  g.lineWidth = 7
+  g.beginPath()
+  g.arc(64, 60, 44, 0, Math.PI * 2)
+  g.stroke()
+  g.fillStyle = '#4f7d33'
+  g.font = 'bold 70px system-ui, sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText('!', 64, 64)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  help = new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true })
+  return help
 }
 
 /** Drawn at this scale: modelled at 0.55 units, shown at 1.1. */
@@ -139,8 +175,11 @@ export function inhabitantModel(coat: number): InhabitantModel {
     const rate = pose === 'discover' ? 13 : 9
     const ph = t * rate
     // Bob and waddle when walking; breathe when not.
-    torso.position.y = walking ? Math.abs(Math.sin(ph)) * (pose === 'discover' ? 0.06 : 0.035) : 0
+    const planting = pose === 'plant'
+    torso.position.y = walking ? Math.abs(Math.sin(ph)) * (pose === 'discover' ? 0.06 : 0.035) : planting ? -0.04 : 0
     torso.rotation.z = walking ? Math.sin(ph) * 0.09 : pose === 'puzzled' ? 0.28 + Math.sin(t * 5) * 0.04 : 0
+    // Planting: a bow forward to the ground and back, twice a second — pressing the seed in.
+    torso.rotation.x = planting ? 0.35 + 0.25 * Math.max(0, Math.sin(t * 12)) : 0
     const breathe = walking ? 1 : 1 + Math.sin(t * 2.2) * 0.025
     body.scale.set(1 / Math.sqrt(breathe), 1.18 * breathe, 0.95 / Math.sqrt(breathe))
     // Glance about when idle; shake the head, puzzled.
@@ -154,7 +193,7 @@ export function inhabitantModel(coat: number): InhabitantModel {
     const blink = (t % 3.7) < 0.12 ? 0.15 : 1.15
     for (const e of eyes) e.scale.y = blink
     // The leaf swings with the step, perks up discovering, droops puzzled.
-    sprout.rotation.x = pose === 'puzzled' ? 0.9 : pose === 'discover' ? -0.25 + Math.sin(ph) * 0.15 : walking ? Math.sin(ph * 0.5) * 0.25 : Math.sin(t * 1.3) * 0.08
+    sprout.rotation.x = planting ? -0.5 : pose === 'puzzled' ? 0.9 : pose === 'discover' ? -0.25 + Math.sin(ph) * 0.15 : walking ? Math.sin(ph * 0.5) * 0.25 : Math.sin(t * 1.3) * 0.08
     sprout.rotation.z = walking ? Math.cos(ph * 0.5) * 0.2 : 0
   }
   animate('idle', 0)
@@ -185,6 +224,8 @@ const vRight = new THREE.Vector3()
 export class InhabitantsView {
   readonly group = new THREE.Group()
   private models = new Map<number, InhabitantModel>()
+  /** The help bubble over each one stranded on the lawn (a fallen one that can be given a plant). */
+  private helps = new Map<number, THREE.Sprite>()
   private time = 0
 
   set visible(v: boolean) {
@@ -205,7 +246,21 @@ export class InhabitantsView {
         this.models.set(a.id, m)
         this.group.add(m.group)
       }
-      m.group.visible = a.cell >= 0 || a.behavior === 'stranded'
+      // Fallen ones are off the graph on purpose — on the lawn, getting up, planting, waiting.
+      m.group.visible = a.cell >= 0 || a.behavior === 'stranded' || !!a.fallen
+      const needsHelp = !!a.fallen && a.behavior === 'stranded'
+      let help = this.helps.get(a.id)
+      if (needsHelp && !help) {
+        help = new THREE.Sprite(helpMaterial())
+        help.scale.setScalar(0.55)
+        this.helps.set(a.id, help)
+        m.group.add(help)
+      }
+      if (help) {
+        help.visible = needsHelp
+        // A gentle bob above its head, in its own up.
+        help.position.set(0, HEIGHT * 1.55 + Math.sin(this.time * 3 + a.id) * 0.06, 0)
+      }
       vUp.set(a.up[0], a.up[1], a.up[2]).normalize()
       vFwd.set(a.heading[0], a.heading[1], a.heading[2])
       vFwd.addScaledVector(vUp, -vFwd.dot(vUp))
@@ -214,15 +269,22 @@ export class InhabitantsView {
       vRight.crossVectors(vUp, vFwd).normalize()
       basis.makeBasis(vRight, vUp, vFwd)
       m.group.quaternion.setFromRotationMatrix(basis)
-      // Stand off the surface, clear of the leaves.
-      m.group.position.set(a.pos[0] + vUp.x * LIFT, a.pos[1] + vUp.y * LIFT, a.pos[2] + vUp.z * LIFT)
+      // Stand off the surface, clear of the leaves — but on bare lawn (fallen, off the graph) on it.
+      const lift = a.fallen && a.cell < 0 ? 0.04 : LIFT
+      m.group.position.set(a.pos[0] + vUp.x * lift, a.pos[1] + vUp.y * lift, a.pos[2] + vUp.z * lift)
       m.animate(poseOf(a.behavior, a.next >= 0), this.time + a.id * 1.7)
     }
     for (const [id, m] of this.models) {
       if (seen.has(id)) continue
       this.group.remove(m.group)
       this.models.delete(id)
+      this.helps.delete(id)
     }
+  }
+
+  /** Whether one's help bubble is showing: it is stranded on the lawn and can be given a plant. */
+  hasHelp(id: number): boolean {
+    return !!this.helps.get(id)?.visible
   }
 
   /** The model of one agent, for the studio's labels and camera. */

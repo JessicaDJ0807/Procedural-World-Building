@@ -2,9 +2,12 @@ import type { BuildGame } from '../build/game'
 import { Town } from '../build/town'
 import { RECIPES, recipeGame, type Recipe } from '../architecture/specimens'
 import { navFromGame, type NavGraph } from './nav'
-import { rehome, seeded, spawn, step, type Inhabitant } from './agent'
+import { land, rehome, seeded, spawn, step, type Inhabitant } from './agent'
 import type { Conditions } from './mind'
 import { SEASONS } from '../game/seasons'
+import { groundY } from '../build/rescue'
+import { deserializeWorld, serializeWorld } from '../build/worldState'
+import { giveRescuePlant, restoreFallen, tendRescues } from './rescue'
 
 /**
  * The Inhabitants studio's test scenes: each a real Build game, set up from
@@ -32,6 +35,22 @@ export type Scenario = {
   /** The season it opens in (index into SEASONS), and whether it pours. Spring, dry, if not given. */
   season?: number
   downpour?: boolean
+  /** A rescue experiment: who has fallen, where to, and from where (inhabitants/rescue.ts). */
+  rescue?: RescueSetup
+}
+
+/**
+ * A rescue experiment's falls. Falling isn't simulated: each inhabitant starts
+ * on the building (`from`: a block x, z and the face's direction dx, dz, at a
+ * height), and is put down on the lawn at `at` (growth units, x and z) as if it
+ * had fallen. `blocks` are added after the growth, before the fall: the way a
+ * scene changes the world without scripting the outcome. `winterAfter`: winter
+ * comes this many steps after the first rescue is planted.
+ */
+export type RescueSetup = {
+  falls: { from: [number, number, number, number]; height: number; at: [number, number] }[]
+  blocks?: [number, number, number][]
+  winterAfter?: number
 }
 
 export const SCENARIOS: Scenario[] = [
@@ -89,6 +108,65 @@ export const SCENARIOS: Scenario[] = [
   },
 ]
 
+/** The rescue experiments (Scenarios A–E): one tower grown over on its south face, and a fall onto the lawn in front of it. */
+const TOWER: Recipe = { kind: 'balcony', label: 'Rescue', columns: [[6, 6, 4]], plant: [[6, 6, 0, 1]], seed: 5, rain: 0.55 }
+/** Its south face is at z = 0, from x −3 to 0; a fall from 6 units up it. */
+const FROM_FACE: [number, number, number, number] = [6, 6, 0, 1]
+
+export const RESCUES: Scenario[] = [
+  {
+    id: 'rescue-gap',
+    name: 'A · A ground gap',
+    blurb: 'It fell from a tower grown over to the ground, and landed 4.5 units out on bare lawn. Give it a plant: the Spreader grows across, joins the growth at the wall’s foot, and it walks home.',
+    recipe: TOWER,
+    growTo: 900,
+    growth: { rate: 10, until: 99999 },
+    starts: [],
+    rescue: { falls: [{ from: FROM_FACE, height: 6, at: [-1.5, 4.5] }] },
+  },
+  {
+    id: 'rescue-elevated',
+    name: 'B · Growth starts higher up',
+    blurb: 'A low plinth was built round the grown tower, so its growth now starts on the tower above it, three units up, and no growth touches the lawn. A Spreader on the lawn can’t climb to it: Give Plant says so, rather than faking a way up.',
+    recipe: TOWER,
+    growTo: 900,
+    growth: { rate: 10, until: 99999 },
+    starts: [],
+    rescue: { falls: [{ from: FROM_FACE, height: 6, at: [-1.5, 6] }], blocks: [[6, 0, 7], [6, 0, 5], [5, 0, 6], [7, 0, 6]] },
+  },
+  {
+    id: 'rescue-obstacle',
+    name: 'C · Something in the way',
+    blurb: 'A bare block stands between where it landed and the tower. The way across the lawn goes round it, and so does the plant.',
+    recipe: TOWER,
+    growTo: 900,
+    growth: { rate: 10, until: 99999 },
+    starts: [],
+    rescue: { falls: [{ from: FROM_FACE, height: 6, at: [-1.5, 7.5] }], blocks: [[6, 0, 8]] },
+  },
+  {
+    id: 'rescue-winter',
+    name: 'D · Winter comes',
+    blurb: 'Autumn, six units out. Shortly after it is given a plant, winter comes: growth all but stops in the cold. Watch whether the plant gets there, stalls, or picks up again.',
+    recipe: TOWER,
+    growTo: 900,
+    growth: { rate: 10, until: 99999 },
+    starts: [],
+    season: 2,
+    rescue: { falls: [{ from: FROM_FACE, height: 6, at: [-1.5, 6] }], winterAfter: 40 },
+  },
+  {
+    id: 'rescue-two',
+    name: 'E · Two stranded',
+    blurb: 'Two fell close together. Each can be given its own plant — or one plant, if its mat grows under the other, can bring both home.',
+    recipe: TOWER,
+    growTo: 900,
+    growth: { rate: 10, until: 99999 },
+    starts: [],
+    rescue: { falls: [{ from: FROM_FACE, height: 6, at: [-2.4, 4.6] }, { from: FROM_FACE, height: 4, at: [-0.9, 5.6] }] },
+  },
+]
+
 /** How often the graph is rebuilt while growth runs, seconds. */
 const REBUILD_SECONDS = 0.25
 
@@ -105,20 +183,97 @@ export class StudioSim {
   private pendingSteps = 0
   private sinceRebuild = 0
   private navStep: number
+  /** Rescue experiments: where each fallen one was on the building, by id; and whether winter has come. */
+  homes = new Map<number, [number, number, number]>()
+  wintered = false
 
   constructor(scenario: Scenario) {
     this.scenario = scenario
     this.game = recipeGame(scenario.recipe)
     this.game.advance(scenario.growTo)
     this.setWeather(scenario.season ?? 0, !!scenario.downpour, false)
+    if (scenario.rescue?.blocks) {
+      for (const [x, y, z] of scenario.rescue.blocks) this.game.edit(x, y, z, 1)
+    }
     this.nav = navFromGame(this.game)
     this.navStep = this.game.sim.step
+    if (scenario.rescue) {
+      this.fall(scenario.rescue)
+      return
+    }
     const masses = this.game.town.masses()
     const rng = seeded(scenario.growTo * 31 + scenario.starts.length)
     scenario.starts.forEach((at, k) => {
       const cell = this.startCell(at ? masses[Town.index(at[0], 0, at[1])] : -1, rng)
       if (cell >= 0) this.agents.push(spawn(k + 1, this.nav, cell, 1000 + k * 97))
     })
+  }
+
+  /** Puts the scene's fallen inhabitants on the lawn: each starts on the face it fell from, then lands. */
+  private fall(setup: RescueSetup, only?: Set<number>) {
+    const b = this.game.building
+    setup.falls.forEach((f, k) => {
+      const id = k + 1
+      if (only && !only.has(id)) return
+      const [bx, bz, dx, dz] = f.from
+      const cx = (bx - 7 + 0.5) * 3 + dx * 1.5
+      const cz = (bz - 7 + 0.5) * 3 + dz * 1.5
+      // The walkable cell on that face nearest the height it fell from; any cell of the face if none.
+      let home = -1
+      let best = Infinity
+      for (let i = 0; i < b.count; i++) {
+        if (Math.round(b.nx[i]) !== dx || Math.round(b.nz[i]) !== dz) continue
+        const d = Math.hypot(b.px[i] - cx, b.py[i] - f.height, b.pz[i] - cz) + (this.nav.walkable[i] ? 0 : 50)
+        if (d < best) {
+          best = d
+          home = i
+        }
+      }
+      const a = spawn(id, this.nav, home, 1000 + k * 97)
+      const homePos = this.nav.pos(home)
+      this.homes.set(id, homePos)
+      land(a, [f.at[0], groundY(f.at[0], f.at[1]), f.at[1]], homePos)
+      this.agents.push(a)
+    })
+    this.agents.sort((p, q) => p.id - q.id)
+  }
+
+  /** Give Plant, for one of the scene's inhabitants: what rescue.ts says, and the graph rebuilt at once. */
+  give(a: Inhabitant): { ok: true } | { ok: false; reason: string } {
+    const res = giveRescuePlant(this.game, this.nav, a)
+    if (!res.ok) return res
+    this.nav = navFromGame(this.game)
+    this.navStep = this.game.sim.step
+    this.rebuilds++
+    return { ok: true }
+  }
+
+  /**
+   * Saves the scene's world and loads it back into a fresh game — what a player's save
+   * and reload does (worldState.ts). Inhabitants aren't saved: the ones whose rescue is
+   * still under way come back where they landed, tending their plants (rescue.ts'
+   * `restoreFallen`); the scene re-makes its other falls.
+   */
+  reload() {
+    const { head, body } = serializeWorld(this.game)
+    const game = recipeGame(this.scenario.recipe)
+    game.load(deserializeWorld(head, body))
+    this.game = game
+    this.nav = navFromGame(game)
+    this.navStep = game.sim.step
+    this.rebuilds++
+    const restored = restoreFallen(game, this.nav, (id) => spawn(id, this.nav, this.nav.nearest(this.homes.get(id) ?? [0, 0, 0], 3), 1000 + (id - 1) * 97))
+    const kept = new Set(this.agents.filter((a) => !a.fallen && a.cell >= 0).map((a) => a.id))
+    const agents: Inhabitant[] = [...restored]
+    // Home already: back on its building (not saved, so re-made there).
+    for (const a of this.agents) {
+      if (!kept.has(a.id) || restored.some((r) => r.id === a.id)) continue
+      const cell = this.nav.nearest(a.pos, 1.5)
+      if (cell >= 0) agents.push(spawn(a.id, this.nav, cell, 1000 + (a.id - 1) * 97))
+    }
+    this.agents = agents
+    const unsaved = new Set(this.scenario.rescue?.falls.map((_, k) => k + 1).filter((id) => !agents.some((a) => a.id === id)))
+    if (this.scenario.rescue && unsaved.size) this.fall(this.scenario.rescue, unsaved)
   }
 
   /** A random walkable cell on a building (or anywhere, for −1), in the biggest region there. */
@@ -175,6 +330,13 @@ export class StudioSim {
         this.pendingSteps -= n
       }
     }
+    // Winter, on cue: some steps after the first rescue went in.
+    const w = this.scenario.rescue?.winterAfter
+    const first = this.game.rescues[0]
+    if (w !== undefined && first && !this.wintered && this.game.sim.step >= first.plantedAt + w) {
+      this.wintered = true
+      this.setWeather(3, false)
+    }
     this.sinceRebuild += dt
     const changed = this.nav.building !== this.game.building || this.game.sim.step !== this.navStep
     if (changed && this.sinceRebuild >= REBUILD_SECONDS) {
@@ -185,6 +347,8 @@ export class StudioSim {
       this.rebuilds++
       for (const a of this.agents) if (rebuilt || a.cell < 0 || !this.nav.walkable[a.cell] || (a.next >= 0 && !this.nav.walkable[a.next])) rehome(a, this.nav)
     }
+    // Fallen ones: got up, connected, failed, home — read off the world as it now is.
+    if (this.scenario.rescue) tendRescues(this.game, this.nav, this.agents)
     const c = this.conditions
     for (const a of this.agents) step(a, this.nav, dt, c)
   }

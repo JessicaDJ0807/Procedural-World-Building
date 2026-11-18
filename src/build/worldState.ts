@@ -3,6 +3,7 @@ import type { Draper } from './draper'
 import type { BuildGame, Counters, Environment, GameEvent, LoadableWorld } from './game'
 import type { Living } from './living'
 import { pathSettings, streamSettings, type LandscapeSettings } from './landscape'
+import type { RescueRecord } from './rescue'
 import { D, H, W } from './town'
 
 /**
@@ -80,6 +81,8 @@ type BodyV1 = {
   simEvents: GameEvent[]
   /** The land's seed and density. Optional: added after v1 worlds were first saved, so they load without it. */
   landscape?: LandscapeSettings
+  /** Rescues (rescue.ts): their records only — the ground, its pull and their outcome are rebuilt from them. Optional, like `landscape`. */
+  rescues?: RescueRecord[]
 }
 
 /** A saved world that can't be read: too new, malformed, or missing pieces. */
@@ -156,6 +159,7 @@ export function serializeWorld(game: BuildGame): { head: WorldHead; body: string
     events: game.events,
     simEvents: game.sim.events,
     landscape: { ...game.landscape },
+    ...(game.rescues.length ? { rescues: game.rescues.map((r) => ({ ...r })) } : {}),
   }
   const head: WorldHead = { version: WORLD_VERSION, scenario: 'lawn', seed: game.seed, step: game.sim.step, env: { ...game.env }, summary: summarize(game) }
   return { head, body: JSON.stringify(body) }
@@ -296,5 +300,24 @@ export function deserializeWorld(rawHead: unknown, bodyText: string): LoadableWo
     events: events(body.events),
     simEvents: events(body.simEvents),
     landscape: landscapeOf(body.landscape),
+    rescues: rescuesOf(body.rescues),
   }
+}
+
+/** Saved rescues, each checked; one that doesn't make sense is dropped rather than failing the world. */
+function rescuesOf(v: unknown): RescueRecord[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const v3 = (p: unknown): [number, number, number] | null => (Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(Number(x))) ? [Number(p[0]), Number(p[1]), Number(p[2])] : null)
+  const out: RescueRecord[] = []
+  for (const r of v) {
+    if (!isObject(r)) continue
+    const origin = v3(r.origin)
+    const seed = v3(r.seed)
+    const target = v3(r.target)
+    const id = Number(r.id)
+    if (!origin || !seed || !target || !Number.isInteger(id)) continue
+    const route = Array.isArray(r.route) ? r.route.filter((c): c is [number, number] => Array.isArray(c) && c.length === 2 && c.every(Number.isInteger)) : []
+    out.push({ id, inhabitant: Number(r.inhabitant) || 0, origin, seed, target, home: v3(r.home), plantedAt: Number(r.plantedAt) || 0, route })
+  }
+  return out
 }

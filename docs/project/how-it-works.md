@@ -349,6 +349,16 @@ mature living architecture**, so what they can reach is the plants' doing.
   page draws its graph from.
 - **Population (Play and the Lab):** one per 120 walkable cells, up to six.
   They only read the game; nothing about them is saved.
+- **Rescue (the studio's experiments):** one that lands on bare lawn is off the
+  graph, and the player can give it a plant. A **ground patch** — lawn cells
+  along an **A\*** route across the lawn round anything standing on it, shade
+  costing 4× sun, at most 12 units — is appended and stitched to the walls like
+  any patch; a **Spreader** grows on it by the ordinary rules plus three of the
+  ground's own (no stepping between ground and wall; its own tip budget; its own
+  side shoots, drawn toward the target). Ground is walkable only as mature mat
+  (30 steps, 3 grown neighbours), so a way home exists only where a stitch is
+  walkable at both ends. Its status is read off the world, never stored.
+  [Details](inhabitants.md#player-assisted-rescue-and-ground-vegetation).
 
 ## 10b. The landscape
 
@@ -447,8 +457,12 @@ a freeze, and a one-step tick. It reads and never decides; see
   22 bytes each) and growing tip, the weather, seed, step, counters and logs.
 - **Loading rebuilds the rest** through the same path an edit takes — town →
   building rules → cells and patches → fields → growth laid back by position —
-  so a loaded world is the same simulation, not a picture of one: its next 400
-  steps match the original's.
+  so a loaded world is the same simulation, not a picture of one, and the same
+  save always plays out the same. It matches the original exactly only if saved
+  just after an edit: like every rebuild, loading restarts the growth's random
+  stream at seed + step (measured; an earlier claim said always).
+- **Rescues** save their records (origin, seed, target, route, step); their
+  ground, its growth and their outcome come back with the world.
 - **Firestore:** a world document under `users/{uid}/worlds`, its body cut
   into 800,000-character chunks; a save writes a new snapshot first and points
   the world at it last, so a failed save never leaves a broken world.

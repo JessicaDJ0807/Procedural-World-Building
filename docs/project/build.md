@@ -1176,8 +1176,18 @@ What is saved is the world's state, not its scene:
 - the seeds the player has planted (see [Seeds planted](#seeds-planted)).
 
 Loading rebuilds the rest through the same path as an edit (`BuildGame.load`).
-So a loaded world is not a picture of the saved one but the same simulation:
-in Node, its next 400 steps were identical to the original's. Stored in
+So a loaded world is not a picture of the saved one but the same simulation —
+with one qualification, measured later. Every rebuild restarts the growth's
+random stream at `seed + step`, and loading is a rebuild: a world saved
+straight after an edit carries on identically (its next 400 steps matched the
+original's — the first measurement here), but one saved mid-growth does not —
+the lawn scenario saved at step 200 diverged from the original within 400
+steps, and a grown tower saved at step 900 came back with 11 fewer layers of
+its 2,524. What does hold for every save: the same save, loaded twice, plays
+out identically. Restoring the stream exactly would mean saving the random
+generator's state; not done.
+*(Found while testing [rescues](inhabitants.md#h-testing-and-results), on code
+without them.)* Stored in
 Firestore under `users/{uid}/worlds`, with the heavy part in chunks so no
 document nears 1 MiB — see [Firebase setup](firebase-setup.md#wildform-worlds).
 

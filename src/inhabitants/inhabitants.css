@@ -563,14 +563,19 @@
   line-height: 1.45;
 }
 
-.fsm {
+/* Prefixed: Topic 9's state diagram (agents/agents.css) has its own .fsm, .fsm-edge and
+   .fsm-node, and every page's CSS is loaded at once — its max-width of 320px shrank this graph
+   to half its card. */
+.inh-fsm {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 380px;
+  /* Scaled with the drawing (StateGraph's H): kept at 380 when the recovery row made it 470
+     tall, the graph shrank to half the card's width to fit. */
+  max-height: 500px;
 }
 
-.fsm-edge {
+.inh-fsm-edge {
   fill: none;
   stroke: var(--text-muted);
   stroke-width: 1.4;
@@ -578,23 +583,23 @@
   transition: opacity 0.2s;
 }
 
-.fsm-edge.is-any,
-.fsm-edge.is-command {
+.inh-fsm-edge.is-any,
+.inh-fsm-edge.is-command {
   stroke-dasharray: 4 4;
 }
 
-.fsm-edge.is-faded {
+.inh-fsm-edge.is-faded {
   opacity: 0.12;
 }
 
-.fsm-edge.is-hot {
+.inh-fsm-edge.is-hot {
   stroke: #f0c46a;
   stroke-width: 2.6;
   opacity: 1;
-  animation: fsm-flash 1.6s ease-out;
+  animation: inh-fsm-flash 1.6s ease-out;
 }
 
-@keyframes fsm-flash {
+@keyframes inh-fsm-flash {
   0% {
     stroke-width: 6;
   }
@@ -603,26 +608,26 @@
   }
 }
 
-.fsm-arrowhead {
+.inh-fsm-arrowhead {
   fill: var(--text-muted);
 }
 
-.fsm-arrowhead.is-hot {
+.inh-fsm-arrowhead.is-hot {
   fill: #f0c46a;
 }
 
-.fsm-node {
+.inh-fsm-node {
   cursor: pointer;
 }
 
-.fsm-node rect {
+.inh-fsm-node rect {
   fill: var(--surface-2, #232724);
   stroke: var(--border-strong);
   stroke-width: 1.2;
   transition: fill 0.25s, stroke 0.25s;
 }
 
-.fsm-node text {
+.inh-fsm-node text {
   fill: var(--text-primary);
   font-family: 'Fredoka', var(--font-sans);
   font-size: 14px;
@@ -630,40 +635,40 @@
   pointer-events: none;
 }
 
-.fsm-node.is-current rect {
+.inh-fsm-node.is-current rect {
   fill: #5c9a4e;
   stroke: #9fd08a;
 }
 
-.fsm-node.is-current.is-trouble rect {
+.inh-fsm-node.is-current.is-trouble rect {
   fill: #a3503f;
   stroke: #e48a7a;
 }
 
-.fsm-node.is-current text {
+.inh-fsm-node.is-current text {
   fill: #fff;
 }
 
-.fsm-node.is-selected rect {
+.inh-fsm-node.is-selected rect {
   stroke: #f0c46a;
   stroke-width: 2.4;
 }
 
-.fsm-node:focus-visible rect {
+.inh-fsm-node:focus-visible rect {
   stroke: var(--accent);
   stroke-width: 2.4;
 }
 
-.fsm-node.is-any {
+.inh-fsm-node.is-any {
   cursor: default;
 }
 
-.fsm-node.is-any rect {
+.inh-fsm-node.is-any rect {
   fill: none;
   stroke-dasharray: 3 3;
 }
 
-.fsm-node.is-any text {
+.inh-fsm-node.is-any text {
   fill: var(--text-muted);
   font-size: 12px;
 }
@@ -887,12 +892,89 @@
 
 /* On a narrow screen the graph keeps a readable size (labels ~12 px) and scrolls sideways in its
    card: scaled to 350 px wide, its labels were 6 px. */
-.fsm-scroll {
+.inh-fsm-scroll {
   overflow-x: auto;
 }
 
 @media (max-width: 720px) {
-  .fsm {
+  .inh-fsm {
     min-width: 560px;
   }
+}
+
+/* The rescue card (RescuePanel.tsx): what a fallen inhabitant needs, and Give Plant. Calm by
+   default; a soft green edge while it is stranded and can be helped — no popup, no alarm. */
+.rescue-card {
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+}
+
+.rescue-card.is-stranded {
+  border-color: #6f9a4a;
+  box-shadow: 0 0 0 1px rgba(111, 154, 74, 0.35) inset;
+}
+
+.studio-inspector .rescue-line {
+  color: var(--text-primary);
+  font-family: 'Fredoka', var(--font-sans);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.studio-inspector .rescue-why,
+.studio-inspector .rescue-note,
+.studio-inspector .rescue-foot {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.rescue-give {
+  margin-top: 10px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #5f9a45;
+  color: #fffdf5;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rescue-give:disabled {
+  background: var(--surface-3, #3a3d42);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.rescue-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  font-size: 12.5px;
+}
+
+.rescue-facts dt {
+  color: var(--text-muted);
+}
+
+.rescue-facts dd {
+  margin: 0;
+}
+
+.rescue-reload {
+  margin-top: 10px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }

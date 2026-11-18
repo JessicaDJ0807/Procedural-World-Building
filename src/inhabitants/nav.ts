@@ -28,6 +28,16 @@ import { Town } from '../build/town'
  */
 
 const FACING_DOWN = 135
+/**
+ * A rescue's ground (build/rescue.ts) is walkable only where its Spreader is
+ * a mat: grown at least GROUND_MATURE steps ago, with at least GROUND_MAT of
+ * its eight neighbours grown too. Bare lawn never is. A newly entered cell, or
+ * a one-cell thread reaching across the lawn, touches the building without
+ * being a way to it — the difference between growth that looks joined and a
+ * route that is.
+ */
+export const GROUND_MATURE = 30
+export const GROUND_MAT = 3
 
 export type Place = {
   /** The building (a mass of blocks in the town) a cell is on, or −1 on living architecture. */
@@ -50,6 +60,8 @@ export class NavGraph {
   sun: Float32Array | null = null
   /** Each living structure's kind, by id. */
   kinds = new Map<number, string>()
+  /** Which cells are a rescue's lawn (build/rescue.ts), for naming where one is; null without a rescue. */
+  ground: Uint8Array | null = null
   private regionCells: number[][] | null = null
   private readonly place: Place[]
   private readonly structureCells = new Map<number, number[]>()
@@ -271,12 +283,27 @@ export function navFromGame(game: BuildGame): NavGraph {
     }
     place[i] = { mass, structure }
     if (structure >= 0) walkable[i] = info.kind[i] === SURFACE.underside ? 0 : 1
+    else if (info.kind[i] === SURFACE.ground) walkable[i] = groundWalkable(game, i) ? 1 : 0
     else walkable[i] = g.depth[i] > 0 && info.slope[i] < FACING_DOWN ? 1 : 0
   }
   const nav = new NavGraph(b, walkable, place)
   nav.sun = game.sim.world.sun
+  nav.ground = game.sim.growth.ground
   for (const l of game.living) nav.kinds.set(l.id, l.kind)
   return nav
+}
+
+/** Whether a ground cell is mature mat (see GROUND_MATURE). */
+export function groundWalkable(game: BuildGame, cell: number): boolean {
+  const g = game.sim.growth
+  if (g.depth[cell] === 0 || game.sim.step - g.bornAt(1, cell) < GROUND_MATURE) return false
+  const nb = game.building.neighbours
+  let grown = 0
+  for (let s = 0; s < 8; s++) {
+    const n = nb[cell * 8 + s]
+    if (n >= 0 && g.depth[n] > 0) grown++
+  }
+  return grown >= GROUND_MAT
 }
 
 /** A structure's kind, by id, for labels. */
