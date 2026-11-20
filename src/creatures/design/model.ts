@@ -1,65 +1,67 @@
 import * as THREE from 'three'
 import { buildCrown, SLOT, SLOT_COUNT, type PartDyn } from './crowns'
-import { ellipsoid, lathe, triangles, tube } from './geometry'
+import { ellipsoid, triangles, tube } from './geometry'
+import { BodySurface, MORPHS, bodyGeometry } from './morphology'
 import { EYE, paletteSet, type ColourSet } from './palettes'
 import { contactShadow, newLook, withLook, type Look } from './look'
-import type { Attach, BodyShape, Design } from './params'
+import type { Attach, Design } from './params'
 
 /**
  * A design, built: the meshes and the joints the animation moves.
  *
  * The species is in this file. Whatever the sliders say, every creature is
- * a torso and a head that overlap (no neck), a pale face and belly, two bead
- * eyes and a small mouth, twig limbs a shade darker than the body, and a
- * crown growing from a collar on the head. Those shared rules are what make
- * eight different silhouettes read as one family.
+ * one continuous body (morphology.ts) with its face on the body's surface, a
+ * pale front from belly to brow, two bead eyes and a small mouth, twig limbs a
+ * shade darker than the body, and a crown growing from a collar on the body's
+ * top, back, brow or side. There is no head: the stacked head-on-a-belly read
+ * as a snowman whatever the overlap.
  *
- * Joint hierarchy:
+ * Joint hierarchy — the two body joints are bones, and the body is skinned to
+ * them, so a look or a nod bends the upper body rather than turning a head:
+ *
  *   root ─ legs (hip pivots, lowered when sitting)
- *        └ torso (pivot at the hips: bob, lean, roll, squash)
- *            ├ arms (shoulder pivots)
- *            └ neck (head turn, nod, tilt)
- *                ├ head, eyes, mouth
+ *        ├ body (a skinned mesh)
+ *        └ torso bone (at the hips: bob, lean, roll, squash)
+ *            ├ arms (shoulder pivots, on the body's surface)
+ *            └ neck bone (at the species' neck line: the upper body turns, nods, tilts)
+ *                ├ eyes, mouth (on the surface, above the neck line)
  *                └ crown (at the socket) ─ parts (each bends on its own)
  *
  * Local axes: +y up, +z forward (the face), +x the creature's left.
  */
 
-const SHAPES: Record<BodyShape, { torso: number; bulge: number; fullness: number; depth: number; headAspect: number; bend: number }> = {
-  //            torso half-width / H, height of the widest point, end roundness, front-to-back, head width / height, forward bend
-  round: { torso: 0.36, bulge: 0.5, fullness: 0.55, depth: 0.92, headAspect: 1.12, bend: 0 },
-  pear: { torso: 0.33, bulge: 0.36, fullness: 0.6, depth: 0.86, headAspect: 1.0, bend: 0 },
-  slender: { torso: 0.22, bulge: 0.46, fullness: 0.5, depth: 0.86, headAspect: 0.94, bend: 0 },
-  squat: { torso: 0.43, bulge: 0.45, fullness: 0.38, depth: 0.8, headAspect: 1.3, bend: 0 },
-  bean: { torso: 0.29, bulge: 0.5, fullness: 0.55, depth: 1.0, headAspect: 1.04, bend: 0.38 },
+/** Where on the body each attachment grows from: a height up the body (v) and an angle round it. */
+const ATTACH_AT: Record<Attach, { v: number; theta: number }> = {
+  top: { v: 1, theta: Math.PI / 2 },
+  back: { v: 0.84, theta: -Math.PI / 2 },
+  brow: { v: 0.9, theta: Math.PI / 2 },
+  side: { v: 0.8, theta: 0 },
 }
 
-const ATTACH_DIR: Record<Attach, THREE.Vector3> = {
-  top: new THREE.Vector3(0, 1, 0),
-  back: new THREE.Vector3(0, Math.cos(0.9), -Math.sin(0.9)),
-  brow: new THREE.Vector3(0, Math.cos(0.55), Math.sin(0.55)),
-  side: new THREE.Vector3(Math.sin(0.75), Math.cos(0.75), 0),
-}
-
-/** The shared height: 1.1 units, as Wildform's inhabitants stand (src/inhabitants/inhabitantMesh.ts). */
+/** The shared height: 1.1 units, as Wildform's inhabitants stand (src/inhabitants/inhabitantMesh.ts). A species' stature scales it. */
 export const NORM_HEIGHT = 1.1
 
 export type Dims = {
+  /** The nominal height (1.1 at 1×): limbs, crowns and motion are scaled by it. */
   H: number
   hipY: number
   legLen: number
   hipX: number
   torsoBottom: number
-  torsoTop: number
+  /** The top of the body, crown excluded: H × the species' stature. */
+  top: number
   shoulder: THREE.Vector3
   armLen: number
+  /** The neck bone: where the upper body starts to turn. */
   neck: THREE.Vector3
-  head: THREE.Vector3
-  headR: THREE.Vector3
+  /** The middle of the face, on the surface. */
+  face: THREE.Vector3
   /** Widest the creature gets, crown excluded: for spacing a gallery. */
   halfWidth: number
-  /** How far the arms hang out from the body at rest, radians: enough to clear the torso below the shoulder. */
+  /** How far the arms hang out from the body at rest, radians: enough to clear the body below the shoulder. */
   armSplay: number
+  /** The share of a head-turn the upper body takes. */
+  mobility: number
 }
 
 export type BendPart = {
@@ -81,9 +83,13 @@ export type BendPart = {
 export type CreatureModel = {
   design: Design
   dims: Dims
+  /** The body's surface, for placing anything on it. */
+  surface: BodySurface
   root: THREE.Group
-  torso: THREE.Group
-  neck: THREE.Group
+  torso: THREE.Object3D
+  neck: THREE.Object3D
+  /** The one body mesh, skinned to torso and neck. */
+  body: THREE.SkinnedMesh
   legs: THREE.Group[]
   arms: THREE.Group[]
   eyes: THREE.Object3D[]
@@ -102,57 +108,50 @@ export type CreatureModel = {
   dispose: () => void
 }
 
-/** Torso half-width at fraction v of its height. The widest point moves with `bulge`; `fullness` squares the ends off. */
-function torsoProfile(v: number, s: (typeof SHAPES)[BodyShape]) {
-  const gamma = Math.log(0.5) / Math.log(s.bulge)
-  const u = Math.pow(Math.min(Math.max(v, 0), 1), gamma)
-  return Math.pow(Math.sin(Math.PI * u), s.fullness)
-}
-
-export function dimensions(d: Design): Dims {
+export function dimensions(d: Design): { dims: Dims; surface: BodySurface } {
   const b = d.body
-  const s = SHAPES[b.shape]
   const H = NORM_HEIGHT * b.height
-  const legLen = b.legs * 0.2 * H
+  const m = MORPHS[b.shape]
+  const legLen = b.legs * 0.2 * H * m.legs
   const footH = 0.045 * H
   const hipY = footH + legLen + 0.02 * H
   const torsoBottom = hipY - 0.05 * H
-  const Hb = H - torsoBottom
-  const ry = 0.5 * b.head * Hb * 1.18
-  const rx = ry * s.headAspect * (1 + (b.width - 1) * 0.5)
-  const head = new THREE.Vector3(0, H - ry, s.bend * 0.55 * s.torso * H)
-  const torsoTop = head.y + ry * 0.15
-  const Rt = s.torso * H * b.width
-  const torsoH = torsoTop - torsoBottom
-  const vShoulder = 0.72
-  const shoulderY = torsoBottom + vShoulder * torsoH
-  const shoulderR = Rt * torsoProfile(vShoulder, s)
+  const surface = new BodySurface(b, H, torsoBottom, d.seed)
+  const shoulderP = surface.point(m.shoulder, 0)
+  const shoulderY = shoulderP.y
   const armLen = Math.max(0.03 * H, Math.min((0.06 + 0.3 * b.arms) * H, shoulderY - hipY * 0.6 - 0.06 * H))
-  // An arm hanging straight down from the shoulder would pass inside any
-  // body that widens below it (pear, round, bean). Find the widest the torso
-  // gets over the arm's reach and splay the arm just past it.
+  // An arm hanging straight down from the shoulder would pass inside any body that widens below
+  // it (a teardrop, a pod, a root's shoulders). Find the widest the body gets over the arm's reach
+  // on that side and splay the arm just past it.
   let splay = 0.12
   for (let k = 1; k <= 8; k++) {
     const drop = (armLen * k) / 8
-    const v = (shoulderY - drop - torsoBottom) / torsoH
-    if (v <= 0) break
-    const need = Rt * torsoProfile(v, s) + 0.035 * H - shoulderR * 0.9
+    const v = surface.v(shoulderY - drop)
+    if (v <= 0.02) break
+    const need = surface.point(v, 0).x + 0.035 * H - shoulderP.x * 0.95
     if (need > 0) splay = Math.max(splay, Math.atan2(need, drop))
   }
+  let widest = 0
+  for (let k = 0; k <= 20; k++) for (const t of [0, Math.PI]) widest = Math.max(widest, Math.abs(surface.point(k / 20, t).x))
+  const neckV = m.neck
+  const neck = new THREE.Vector3(0, surface.y(neckV), surface.point(neckV, Math.PI / 2).z - surface.halfWidth(neckV) * 0.6)
   return {
-    H,
-    hipY,
-    legLen,
-    hipX: Rt * 0.45 * Math.max(0.7, torsoProfile(0.15, s)),
-    torsoBottom,
-    torsoTop,
-    shoulder: new THREE.Vector3(shoulderR * 0.9, shoulderY, 0),
-    armLen,
-    armSplay: Math.min(0.9, splay),
-    neck: new THREE.Vector3(0, head.y - ry * 0.55, head.z * 0.6),
-    head,
-    headR: new THREE.Vector3(rx, ry, rx * 0.95),
-    halfWidth: Math.max(Rt, rx) + 0.06 * H,
+    surface,
+    dims: {
+      H,
+      hipY,
+      legLen,
+      hipX: Math.min(surface.halfWidth(0.12) * 0.55, 0.16 * H),
+      torsoBottom,
+      top: surface.top,
+      shoulder: new THREE.Vector3(shoulderP.x * 0.95, shoulderY, shoulderP.z),
+      armLen,
+      armSplay: Math.min(0.9, splay),
+      neck,
+      face: surface.point(m.face, Math.PI / 2),
+      halfWidth: widest + 0.06 * H,
+      mobility: m.mobility,
+    },
   }
 }
 
@@ -161,28 +160,10 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-function paint(geo: THREE.BufferGeometry, base: THREE.Color, pale: THREE.Color, weight: (p: THREE.Vector3, n: THREE.Vector3) => number) {
-  const pos = geo.getAttribute('position')
-  const nor = geo.getAttribute('normal')
-  const col = new Float32Array(pos.count * 3)
-  const p = new THREE.Vector3()
-  const n = new THREE.Vector3()
-  const c = new THREE.Color()
-  for (let i = 0; i < pos.count; i++) {
-    p.fromBufferAttribute(pos, i)
-    n.fromBufferAttribute(nor, i)
-    c.copy(base).lerp(pale, weight(p, n))
-    col[i * 3] = c.r
-    col[i * 3 + 1] = c.g
-    col[i * 3 + 2] = c.b
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
-}
-
 export function buildModel(d: Design, colours: ColourSet = 'readable'): CreatureModel {
-  const dims = dimensions(d)
+  const { dims, surface } = dimensions(d)
   const { H } = dims
-  const shape = SHAPES[d.body.shape]
+  const morph = MORPHS[d.body.shape]
   const set = paletteSet(colours)
   const pal = set[d.palette] ?? set[0]
   const look = newLook()
@@ -206,61 +187,79 @@ export function buildModel(d: Design, colours: ColourSet = 'readable'): Creature
   const slotColours = [pal.crown, pal.stem, pal.accent, pal.accent, pal.face, pal.limb]
   const crownMats = slotColours.map((c, i) => own(withLook(new THREE.MeshStandardMaterial({ color: c, roughness: i === SLOT.leaf ? 0.65 : 0.8, side: THREE.DoubleSide }), look)))
   if (crownMats.length !== SLOT_COUNT) throw new Error('crown material slots out of step')
-  const body = new THREE.Color(pal.body)
-  const face = new THREE.Color(pal.face)
+  const bodyColour = new THREE.Color(pal.body)
+  const faceColour = new THREE.Color(pal.face)
 
   const root = new THREE.Group()
-  const torso = new THREE.Group()
+  const torso = new THREE.Bone()
   torso.position.set(0, dims.hipY, 0)
   root.add(torso)
-
-  // Torso: a lathe of the shape's profile, bent forward for a bean, pale down the front.
-  const Rt = shape.torso * H * d.body.width
-  const torsoH = dims.torsoTop - dims.torsoBottom
-  const profile: [number, number][] = []
-  for (let k = 0; k <= 24; k++) {
-    const v = k / 24
-    profile.push([Rt * torsoProfile(v, shape), dims.torsoBottom + v * torsoH - dims.hipY])
-  }
-  const torsoGeo = lathe(profile, 28, shape.depth)
-  if (shape.bend) {
-    const p = torsoGeo.getAttribute('position')
-    for (let i = 0; i < p.count; i++) {
-      const v = (p.getY(i) + dims.hipY - dims.torsoBottom) / torsoH
-      p.setZ(i, p.getZ(i) - shape.bend * Rt * Math.sin(Math.PI * v) + shape.bend * Rt * 0.5)
-    }
-    torsoGeo.computeVertexNormals()
-  }
-  paint(torsoGeo, body, face, (p, n) => {
-    const v = (p.y + dims.hipY - dims.torsoBottom) / torsoH
-    return 0.8 * smooth(0.55, 0.92, n.z) * smooth(0.1, 0.3, v) * (1 - smooth(0.62, 0.85, v))
-  })
-  torso.add(mesh(torsoGeo, skinMat))
-
-  // Head: an ellipsoid on the neck pivot, a pale face mask on the front.
-  const neck = new THREE.Group()
-  neck.position.copy(dims.neck).sub(new THREE.Vector3(0, dims.hipY, 0))
+  const neck = new THREE.Bone()
+  neck.position.copy(dims.neck).sub(torso.position)
   torso.add(neck)
-  const headOff = dims.head.clone().sub(dims.neck)
-  const R = dims.headR
-  const headGeo = ellipsoid(R.x, R.y, R.z, 28, 20)
-  headGeo.translate(headOff.x, headOff.y, headOff.z)
-  paint(headGeo, body, face, (_p, n) => smooth(0.45, 0.85, n.z) * (1 - smooth(0.3, 0.7, n.y)) * 0.92)
-  neck.add(mesh(headGeo, skinMat))
+  /** A point in the creature's frame, as a position under the neck bone (at rest). */
+  const onNeck = (p: THREE.Vector3) => p.clone().sub(dims.neck)
 
-  // Eyes: dark beads on the face, with a glint. Squashed in y to blink.
+  // The body: one surface, skinned — below the neck line to the torso, above it to the neck, with a
+  // soft band between, so a look or a nod bends the upper body and the face goes with it.
+  const { geo: bodyGeo, v: vs } = bodyGeometry(surface)
+  const n = vs.length
+  const skinIndex = new Uint16Array(n * 4)
+  const skinWeight = new Float32Array(n * 4)
+  for (let i = 0; i < n; i++) {
+    const w = smooth(morph.neck - 0.12, morph.neck + 0.1, vs[i])
+    skinIndex[i * 4] = 0
+    skinIndex[i * 4 + 1] = 1
+    skinWeight[i * 4] = 1 - w
+    skinWeight[i * 4 + 1] = w
+  }
+  bodyGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4))
+  bodyGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4))
+  // The pale front: belly up to just over the eyes, facing forward.
+  const nor = bodyGeo.getAttribute('normal')
+  const col = new Float32Array(n * 3)
+  const c = new THREE.Color()
+  const B = morph.bulbs
+  for (let i = 0; i < n; i++) {
+    const nz = nor.getZ(i)
+    let w: number
+    if (B) {
+      // A head and a belly: one pale front, the face mask on the head running down into the belly
+      // patch and narrowing at the waist rather than breaking there. With body colour between the
+      // two (the first creatures' way) the band at the waist read as the join of two balls.
+      const t = surface.headShare(vs[i])
+      const face = smooth(0.45, 0.85, nz) * (1 - smooth(0.3, 0.7, nor.getY(i))) * 0.92 * smooth(0.4, 0.75, t)
+      const u = vs[i] / (2 * B.belly.share)
+      const belly = 0.8 * smooth(0.55, 0.92, nz) * smooth(0.1, 0.3, u) * (1 - smooth(0.75, 1.05, u))
+      const waist = 0.75 * smooth(0.6, 0.95, nz) * smooth(0.25, 0.4, t) * (1 - smooth(0.6, 0.8, t))
+      w = Math.max(face, belly, waist)
+    } else w = 0.85 * smooth(0.42, 0.88, nz) * smooth(0.06, 0.24, vs[i]) * (1 - smooth(morph.face + 0.08, morph.face + 0.2, vs[i]))
+    c.copy(bodyColour).lerp(faceColour, w).toArray(col, i * 3)
+  }
+  bodyGeo.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  const body = new THREE.SkinnedMesh(own(bodyGeo), skinMat)
+  body.castShadow = true
+  // Its bounds move with the bones; never culled by a stale sphere.
+  body.frustumCulled = false
+  meshes.push(body)
+  root.add(body)
+
+  // Eyes: dark beads on the surface, either side of the face's middle, sized to the face — the
+  // body's girth there, within limits, so a trunk's eyes don't vanish and a pod's don't swamp it.
   const eyes: THREE.Object3D[] = []
-  const eyeR = 0.17 * Math.min(R.x, R.y) * d.body.eyeSize
-  const az = (34 * Math.PI) / 180 * d.body.eyeSpacing
-  const el = -0.06
+  const faceR = Math.min(0.3 * H, Math.max(0.17 * H, surface.halfWidth(morph.face)))
+  const eyeR = 0.17 * faceR * d.body.eyeSize
+  // On a head the eyes sit as they first did, 34° × spacing either side; on a narrower or wider
+  // body the angle is scaled so they stay as far apart.
+  const az = ((34 * Math.PI) / 180) * d.body.eyeSpacing * (B ? 1 : Math.min(1.25, (0.22 * H) / surface.halfWidth(morph.face)))
   const eyeGeo = own(new THREE.SphereGeometry(eyeR, 14, 10))
   const glintGeo = own(new THREE.SphereGeometry(eyeR * 0.28, 8, 6))
   for (const sgn of [1, -1]) {
-    const dir = new THREE.Vector3(Math.sin(az * sgn) * Math.cos(el), Math.sin(el), Math.cos(az * sgn) * Math.cos(el))
-    const p = new THREE.Vector3(dir.x * R.x, dir.y * R.y, dir.z * R.z).add(headOff)
-    const nrm = new THREE.Vector3(dir.x / R.x, dir.y / R.y, dir.z / R.z).normalize()
+    const theta = Math.PI / 2 - sgn * az
+    const p = surface.point(morph.face, theta)
+    const nrm = surface.normal(morph.face, theta)
     const pivot = new THREE.Group()
-    pivot.position.copy(p).addScaledVector(nrm, -eyeR * 0.35)
+    pivot.position.copy(onNeck(p)).addScaledVector(nrm, -eyeR * 0.35)
     pivot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nrm)
     const eye = new THREE.Mesh(eyeGeo, eyeMat)
     eye.scale.set(1, 1.12, 0.6)
@@ -273,13 +272,16 @@ export function buildModel(d: Design, colours: ColourSet = 'readable'): Creature
     eyes.push(pivot)
   }
 
-  // Mouth: a short dark arc under the eyes.
-  const mouthGeo = own(new THREE.TorusGeometry(R.x * 0.11, R.x * 0.022, 4, 10, Math.PI * 0.8))
+  // Mouth: a short dark arc under the eyes, on the surface.
+  // Close under the eyes; on a head-and-belly body, lower fell into the waist and vanished.
+  const mouthV = morph.face - ((B ? 0.06 : 0.085) * H) / (surface.top - surface.bottom)
+  const mouthGeo = own(new THREE.TorusGeometry(faceR * 0.11, faceR * 0.022, 4, 10, Math.PI * 0.8))
   mouthGeo.rotateZ(Math.PI * 1.1)
   const mouth = new THREE.Mesh(mouthGeo, eyeMat)
-  const mdir = new THREE.Vector3(0, Math.sin(-0.42), Math.cos(-0.42))
-  mouth.position.set(0, mdir.y * R.y, mdir.z * R.z).add(headOff)
-  mouth.lookAt(mouth.position.clone().add(new THREE.Vector3(0, mdir.y / R.y, mdir.z / R.z)))
+  const mp = surface.point(mouthV, Math.PI / 2)
+  const mn = surface.normal(mouthV, Math.PI / 2)
+  mouth.position.copy(onNeck(mp)).addScaledVector(mn, 0.004 * H)
+  mouth.lookAt(mouth.position.clone().add(mn))
   neck.add(mouth)
   meshes.push(mouth)
 
@@ -326,11 +328,15 @@ export function buildModel(d: Design, colours: ColourSet = 'readable'): Creature
   // Crown: a collar at the socket, and the parts growing from it.
   const U = H * 0.42 * d.crown.size
   const built = buildCrown(d.crown, U, d.seed)
-  const dir = ATTACH_DIR[d.crown.attach]
-  const sock = new THREE.Vector3(dir.x * R.x, dir.y * R.y, dir.z * R.z).add(headOff)
-  const sockN = new THREE.Vector3(dir.x / R.x, dir.y / R.y, dir.z / R.z).normalize()
+  const at = ATTACH_AT[d.crown.attach]
+  const sock = at.v >= 1 ? surface.pole(true) : surface.point(at.v, at.theta)
+  const sockN = at.v >= 1 ? new THREE.Vector3(0, 1, 0) : surface.normal(at.v, at.theta)
+  sock.copy(onNeck(sock))
   const crown = new THREE.Group()
-  crown.position.copy(sock).addScaledVector(sockN, -0.02 * H)
+  // A cap is grown from the body, not set on it: sunk by its own stalk and a little more, so the
+  // body's rounded top fills the cap from inside and the brim comes down over it. Set on top, the
+  // stalk showed as a gap and the cap read as a lid.
+  crown.position.copy(sock).addScaledVector(sockN, d.crown.type === 'cap' ? -(0.2 * U + 0.07 * H) : -0.02 * H)
   // Crown +y along the socket normal, crown +z toward the back of the head, then the tilt.
   const up = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), sockN)
   const back = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
@@ -372,14 +378,14 @@ export function buildModel(d: Design, colours: ColourSet = 'readable'): Creature
   root.updateMatrixWorld(true)
   const box = new THREE.Box3()
   for (const p of parts) box.expandByObject(p.mesh)
-  const above = box.max.y - (dims.head.y + R.y)
+  const above = box.max.y - dims.top
   if (above > 0.8 * H) crown.scale.setScalar((0.8 * H) / above)
 
   let tris = 0
   for (const m of meshes) tris += triangles(m.geometry)
 
   // The contact shadow, as wide as the body's footprint.
-  const shadow = contactShadow(Math.max(0.5, 2.2 * Rt))
+  const shadow = contactShadow(Math.max(0.5, 2 * (dims.halfWidth - 0.06 * H)))
   own(shadow.geometry)
   own(shadow.material as THREE.Material)
   root.add(shadow)
@@ -387,12 +393,18 @@ export function buildModel(d: Design, colours: ColourSet = 'readable'): Creature
   const originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>()
   for (const m of meshes) originals.set(m, m.material)
 
+  // Bind the body to its two bones in the rest pose.
+  root.updateMatrixWorld(true)
+  body.bind(new THREE.Skeleton([torso, neck]))
+
   return {
     design: d,
     dims,
+    surface,
     root,
     torso,
     neck,
+    body,
     legs,
     arms,
     eyes,

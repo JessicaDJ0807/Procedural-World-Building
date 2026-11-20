@@ -7,7 +7,7 @@ import { ACTIONS, ACTION_LABEL, type Action } from './animate'
 import { DESIGN_EXPLANATIONS } from './explanations'
 import { DesignViewport, type DesignViewportHandle, type Tick } from './DesignViewport'
 import { MASK, WILDFORM_CAMERA } from './views'
-import { PRESETS, PRESET_BLURB, PRESET_LABEL, fromPreset, gallery, regenerate } from './generate'
+import { PRESETS, PRESET_BLURB, PRESET_LABEL, fromPreset, gallery, noriStudy, regenerate, starterSet } from './generate'
 import { paletteSet } from './palettes'
 import { GUISE_NAMES, KINDS, KIND_NAMES, LIFE_NAMES, LIFE_RANGES, READABILITY, READABILITY_NAMES, type Kind, type LifeSettings } from './life'
 import { ZONE_NAMES } from './habitat'
@@ -228,17 +228,20 @@ export function DesignLab({ state: s, update, library, header }: Props) {
 
           {s.section === 'body' && (
             <>
-              <Group title="Shape" info="Five torso profiles from one formula: where the widest point sits, how square the ends are, how deep front to back, and for the bean a forward bend. The head always sits into the torso — no neck — which is part of what makes them one species.">
-                {segmented('Body shape', d.body.shape, BODY_SHAPES.map((x) => [x, SHAPE_LABEL[x]]), (v) => setBody('shape', v))}
+              <Group title="Shape" info="Six body morphologies, each one continuous body with the face on it — no head on a belly. A morphology is seven cross-sections up the body (width, depth, lean, sideways offset), how round its ends are, how knotted and how lopsided, where the face sits and how much of a look the upper body takes: a sprout (Pip), a mushroom stalk (Momo), a crooked trunk (Twig), a teardrop (Nori), a root (Lumi), a flattened pod (Tavi).">
+                <div className="design-shapes">{segmented('Body shape', d.body.shape, BODY_SHAPES.map((x) => [x, SHAPE_LABEL[x]]), (v) => setBody('shape', v))}</div>
                 {slider(BODY_RANGES.height, d.body.height, (v) => setBody('height', v))}
                 {slider(BODY_RANGES.width, d.body.width, (v) => setBody('width', v))}
+                {slider(BODY_RANGES.depth, d.body.depth, (v) => setBody('depth', v))}
                 {slider(BODY_RANGES.head, d.body.head, (v) => setBody('head', v))}
+                {slider(BODY_RANGES.lean, d.body.lean, (v) => setBody('lean', v))}
+                {slider(BODY_RANGES.asymmetry, d.body.asymmetry, (v) => setBody('asymmetry', v))}
               </Group>
               <Group title="Limbs" info="Twigs a shade darker than the body: tapered, with a rounded foot or a nub of a hand. Legs lift the body; arms hang from the shoulders and never reach the ground.">
                 {slider(BODY_RANGES.legs, d.body.legs, (v) => setBody('legs', v))}
                 {slider(BODY_RANGES.arms, d.body.arms, (v) => setBody('arms', v))}
               </Group>
-              <Group title="Face" info="Two dark beads with a glint on a pale face mask, and a small mouth. The face is the same on every creature; only size and spacing move.">
+              <Group title="Face" info="Two dark beads with a glint and a small mouth, placed on the body's surface at the species' face height and turned to face along its normal, on a pale front that runs from the belly to the brow. The face is the same on every creature; only size and spacing move.">
                 {slider(BODY_RANGES.eyeSize, d.body.eyeSize, (v) => setBody('eyeSize', v))}
                 {slider(BODY_RANGES.eyeSpacing, d.body.eyeSpacing, (v) => setBody('eyeSpacing', v))}
               </Group>
@@ -386,6 +389,22 @@ export function DesignLab({ state: s, update, library, header }: Props) {
                   ))}
                 </div>
                 <p className="hint">Click a creature, here or in the view, to edit it in the other sections.</p>
+              </Group>
+              <Group title="Body study" info="Nori on three head-and-belly bodies, side by side: Peanut (head and belly nearly the same size, a soft waist), Mochi (a big head melting into a smaller belly, almost no waist) and Pear-belly (the first Nori's pear proportions, the join softened, the head tipped to one side). Same crown, palette, face and personality on all three; only the body differs. The six again puts the starter creatures back.">
+                <div className="design-keep">
+                  <button type="button" className="reset-button is-primary" onClick={() => {
+                    setComparison(null)
+                    update((c) => ({ ...c, creatures: noriStudy(), selected: 0, view: 'all' }))
+                  }}>
+                    Nori × 3 bodies
+                  </button>
+                  <button type="button" className="reset-button" onClick={() => {
+                    setComparison(null)
+                    update((c) => ({ ...c, creatures: starterSet(), selected: 0, view: 'all' }))
+                  }}>
+                    The six again
+                  </button>
+                </div>
               </Group>
               <Group
                 title="Silhouette comparison"

@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { gallery, starterSet } from '../src/creatures/design/generate'
+import type { Design } from '../src/creatures/design/params'
 import { RADIUS, free, habitat, wallDistance } from '../src/creatures/design/habitat'
 import { KINDS, LIFE_DEFAULTS, Life, PHASE_SECONDS, TRANSITIONS, LIFE_STATES, parseLife, willing, appetite, type LifeSettings } from '../src/creatures/design/life'
 import { ORIGINAL_PALETTES, READABLE_PALETTES } from '../src/creatures/design/palettes'
@@ -17,15 +18,27 @@ const run = (life: Life, seconds: number, s: LifeSettings = LIFE_DEFAULTS, each?
   }
 }
 
-test('the new traits are drawn last: the six starter creatures and every rolled gallery look exactly as before', () => {
-  // A fingerprint of their bodies, crowns, palettes, names and first four traits, taken before
-  // playfulness and sociability existed (the same value came out of the code before and after).
-  const strip = (d: { traits: Record<string, number> }) => ({ ...d, traits: { curiosity: d.traits.curiosity, caution: d.traits.caution, energy: d.traits.energy, comfort: d.traits.comfort } })
+test('the starter six keep everything but their bodies: crowns, palettes, names, traits, proportions', () => {
+  // A fingerprint of the six starter creatures and a rolled gallery — crowns, palettes, names, the
+  // first four traits and every body number — leaving out what was meant to change: the body shape
+  // (six morphologies now), the new body controls, Momo's cap (1.1 → 1.35, to overhang its new body)
+  // and the gallery's sixth body (once a repeat of the first shape, now the new root). The same
+  // value came out of the code before and after the redesign.
+  const strip = (d: Design, i: number) => {
+    const { shape: _s, depth: _d, lean: _l, asymmetry: _a, ...body } = d.body
+    void _s
+    void _d
+    void _l
+    void _a
+    const crown = d.name === 'Momo' ? { ...d.crown, size: 1.1 } : d.crown
+    return { ...d, crown, body: i === 11 ? null : body, traits: { curiosity: d.traits.curiosity, caution: d.traits.caution, energy: d.traits.energy, comfort: d.traits.comfort } }
+  }
   const s = JSON.stringify([...starterSet(), ...gallery(7, 6)].map(strip))
   let h = 2166136261
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0
-  assert.equal(h, 1280262949)
+  assert.equal(h, 2275023609)
   assert.deepEqual(starterSet().map((d) => d.name), ['Pip', 'Momo', 'Twig', 'Nori', 'Lumi', 'Tavi'])
+  assert.deepEqual(starterSet().map((d) => d.body.shape), ['sprout', 'stalk', 'trunk', 'teardrop', 'root', 'pod'])
 })
 
 test('readable palettes: one large part of every figure contrasts with every ground, as measured', () => {

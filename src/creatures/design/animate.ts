@@ -322,7 +322,11 @@ export function applyPose(m: CreatureModel, pose: Pose, a: Animator) {
     const sgn = i === 0 ? 1 : -1
     arm.rotation.set(sgn * pose.armSwing, 0, sgn * Math.max(0.05, d.armSplay + pose.armRaise))
   })
-  m.neck.rotation.set(pose.headPitch, pose.headYaw, pose.headRoll, 'YXZ')
+  // There is no head: a look, a nod or a tilt bends the upper body (the neck bone, which the body
+  // is skinned to above its neck line), by the share its species takes — a slender sprout turns
+  // freely, a heavy pod barely. The face rides on the upper body, so it is never stretched.
+  const mob = d.mobility
+  m.neck.rotation.set(pose.headPitch * mob, pose.headYaw * mob, pose.headRoll * mob, 'YXZ')
   for (const e of m.eyes) {
     e.scale.set(pose.eyeScale, Math.max(0.05, pose.eyeOpen) * pose.eyeScale, pose.eyeScale)
     // The glint is a highlight on an open eye; on a closed one it was a white dot on the eyelid.

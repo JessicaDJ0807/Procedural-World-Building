@@ -544,3 +544,9 @@
   color: var(--text-primary);
   font: inherit;
 }
+
+/* Six body shapes: two rows of three. */
+.design-shapes .segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}

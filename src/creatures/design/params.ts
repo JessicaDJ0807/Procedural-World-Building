@@ -11,9 +11,19 @@
  * editor and the save format, and Wildform could read it without any of them.
  */
 
-export type BodyShape = 'round' | 'pear' | 'slender' | 'squat' | 'bean'
-export const BODY_SHAPES: BodyShape[] = ['round', 'pear', 'slender', 'squat', 'bean']
-export const SHAPE_LABEL: Record<BodyShape, string> = { round: 'Round', pear: 'Pear', slender: 'Slender', squat: 'Squat', bean: 'Bean' }
+/**
+ * Six body morphologies, one continuous body each (morphology.ts). The first five take the places
+ * of the old shapes — round, pear, slender, squat, bean — so the gallery dealer draws its random
+ * numbers as before and every creature it dealt keeps its crown, palette and personality; `root`
+ * is new. A design saved with an old shape name opens with the morphology that replaced it.
+ */
+export type BodyShape = 'stalk' | 'teardrop' | 'trunk' | 'pod' | 'sprout' | 'root' | 'peanut' | 'mochi' | 'pearbelly'
+export const BODY_SHAPES: BodyShape[] = ['stalk', 'teardrop', 'trunk', 'pod', 'sprout', 'root', 'peanut', 'mochi', 'pearbelly']
+/** The three head-and-belly studies (morphology.ts, `blended`), for Nori first. */
+export const SOFT_SHAPES: BodyShape[] = ['peanut', 'mochi', 'pearbelly']
+export const SHAPE_LABEL: Record<BodyShape, string> = { stalk: 'Stalk', teardrop: 'Teardrop', trunk: 'Trunk', pod: 'Pod', sprout: 'Sprout', root: 'Root', peanut: 'Peanut', mochi: 'Mochi', pearbelly: 'Pear-belly' }
+/** What each old shape became. */
+export const LEGACY_SHAPES: Record<string, BodyShape> = { round: 'stalk', pear: 'teardrop', slender: 'trunk', squat: 'pod', bean: 'sprout' }
 
 export type CrownType = 'leaf' | 'tendril' | 'pods' | 'cap' | 'droop' | 'twig'
 export const CROWN_TYPES: CrownType[] = ['leaf', 'tendril', 'pods', 'cap', 'droop', 'twig']
@@ -38,8 +48,17 @@ export type Body = {
   /** Multiplies the shape's own height: 1 is 1.1 units, the height of Wildform's inhabitants. */
   height: number
   width: number
-  /** The head's share of the body's height, legs excluded. */
+  /**
+   * Upper and lower volume: above its middle (0.45) girth moves up the body, below it down. (It
+   * was the head's share of the height, when there was a head; the key is kept so saved designs load.)
+   */
   head: number
+  /** Front-to-back, × the species' own. */
+  depth: number
+  /** Curvature: the body bends forward (+) or back (−), most at the top. */
+  lean: number
+  /** How lopsided, × the species' own: 0 symmetric, 0.5 as the species is, 1 twice that. */
+  asymmetry: number
   legs: number
   arms: number
   eyeSize: number
@@ -102,9 +121,12 @@ const deg = (v: number) => `${Math.round((v * 180) / Math.PI)}°`
  * game distance.
  */
 export const BODY_RANGES: Record<Exclude<keyof Body, 'shape'>, Range> = {
-  height: { min: 0.8, max: 1.3, step: 0.01, label: 'Body height', info: 'Multiplies the shape\'s height. At 1× a creature stands 1.1 units, as Wildform\'s inhabitants do, crown excluded.', format: times },
-  width: { min: 0.75, max: 1.3, step: 0.01, label: 'Body width', info: 'Multiplies the torso\'s girth, and the head\'s by half as much, so a wide body does not get a wide face.', format: times },
-  head: { min: 0.3, max: 0.62, step: 0.01, label: 'Head proportion', info: 'The head\'s share of the body\'s height, legs excluded. A large head reads as young and soft; a small one as long-bodied and watchful.', format: pct },
+  height: { min: 0.8, max: 1.3, step: 0.01, label: 'Body height', info: 'Multiplies the shape\'s height. At 1× a sprout or a trunk stands 1.1 units, as Wildform\'s inhabitants do; a stalk, teardrop and root a little less, a pod about 0.66 — its width is what it has instead.', format: times },
+  width: { min: 0.75, max: 1.3, step: 0.01, label: 'Body width', info: 'Multiplies the body\'s girth all the way up.', format: times },
+  head: { min: 0.3, max: 0.62, step: 0.01, label: 'Upper volume', info: 'Where the body carries its volume: low (bottom-heavy, settled) or high (top-heavy, young and lively). The face stays where it is.', format: pct },
+  depth: { min: 0.75, max: 1.3, step: 0.01, label: 'Body depth', info: 'Front to back, × the species\' own: flatter or rounder seen from the side.', format: times },
+  lean: { min: -1, max: 1, step: 0.01, label: 'Curvature', info: 'Bends the whole body forward or back, most at the top, on top of the species\' own lean.', format: (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}` },
+  asymmetry: { min: 0, max: 1, step: 0.01, label: 'Asymmetry', info: 'How lopsided: 0 is symmetric, the middle is the species\' own, 1 twice that. The seed decides which side bulges.', format: pct },
   legs: { min: 0, max: 1, step: 0.01, label: 'Leg length', info: 'From stubby feet under the body (0) to legs a fifth of the height (100%).', format: pct },
   arms: { min: 0, max: 1, step: 0.01, label: 'Arm length', info: 'From nubs (0) to twig arms that hang to the hips (100%). They never reach the ground.', format: pct },
   eyeSize: { min: 0.6, max: 1.5, step: 0.01, label: 'Eye size', info: 'Repair caps it so the two eyes never touch, however close they sit.', format: times },
@@ -148,7 +170,7 @@ export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > h
  * then the rules between numbers:
  * - a crown has the number of parts its type allows (a single cap, not nine);
  * - eyes are never so large for their spacing that they touch;
- * - a slender body is never wider than it is tall, a squat one never taller.
+ * - a trunk or sprout is never wider than it is tall, a pod never taller.
  */
 export function repair(d: Design): Design {
   const body = { ...d.body }
@@ -156,8 +178,9 @@ export function repair(d: Design): Design {
     const r = BODY_RANGES[k]
     body[k] = clamp(Number.isFinite(body[k]) ? body[k] : (r.min + r.max) / 2, r.min, r.max)
   }
-  if (body.shape === 'slender') body.width = Math.min(body.width, body.height)
-  if (body.shape === 'squat') body.height = Math.min(body.height, body.width)
+  // A trunk or sprout is never wider than tall; a pod never taller than wide.
+  if (body.shape === 'trunk' || body.shape === 'sprout') body.width = Math.min(body.width, body.height)
+  if (body.shape === 'pod') body.height = Math.min(body.height, body.width)
   // The eyes sit eyeSpacing × 34° either side of the face's centre on a head
   // of radius ~1; their radius is ~0.17 × eyeSize. Touching means the chord
   // between centres, 2 sin(34° × spacing), is under two radii.
@@ -208,7 +231,7 @@ export function parseDesign(raw: unknown, fallback: Design, paletteCount: number
     preset: raw.preset === null ? null : pickOf(raw.preset, PRESET_IDS, fb.preset ?? 'wanderer'),
     palette: clamp(Math.round(numOf(raw.palette, fb.palette)), 0, paletteCount - 1),
     body: {
-      shape: pickOf(b.shape, BODY_SHAPES, fb.body.shape),
+      shape: pickOf(typeof b.shape === 'string' ? (LEGACY_SHAPES[b.shape] ?? b.shape) : b.shape, BODY_SHAPES, fb.body.shape),
       height: numOf(b.height, fb.body.height),
       width: numOf(b.width, fb.body.width),
       head: numOf(b.head, fb.body.head),
@@ -216,6 +239,9 @@ export function parseDesign(raw: unknown, fallback: Design, paletteCount: number
       arms: numOf(b.arms, fb.body.arms),
       eyeSize: numOf(b.eyeSize, fb.body.eyeSize),
       eyeSpacing: numOf(b.eyeSpacing, fb.body.eyeSpacing),
+      depth: numOf(b.depth, fb.body.depth ?? 1),
+      lean: numOf(b.lean, fb.body.lean ?? 0),
+      asymmetry: numOf(b.asymmetry, fb.body.asymmetry ?? 0.5),
     },
     crown: {
       type: pickOf(c.type, CROWN_TYPES, fb.crown.type),

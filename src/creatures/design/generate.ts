@@ -2,6 +2,8 @@ import { mulberry32 } from '../../noise'
 import { PALETTES } from './palettes'
 import {
   BODY_SHAPES,
+  SOFT_SHAPES,
+  SHAPE_LABEL,
   CROWN_TERMS,
   CROWN_TYPES,
   NAME_POOL,
@@ -44,25 +46,25 @@ type Preset = Omit<Design, 'name' | 'seed' | 'preset'>
 export const PRESETS: Record<PresetId, Preset> = {
   explorer: {
     palette: 0,
-    body: { shape: 'bean', height: 1, width: 0.95, head: 0.46, legs: 0.62, arms: 0.55, eyeSize: 1.1, eyeSpacing: 0.55 },
+    body: { shape: 'sprout', height: 1, width: 0.95, head: 0.46, legs: 0.62, arms: 0.55, eyeSize: 1.1, eyeSpacing: 0.55, depth: 1, lean: 0, asymmetry: 0.5 },
     crown: { type: 'leaf', attach: 'brow', size: 1.05, count: 2, spread: 0.35, curl: 0.25, tilt: 0.42, asymmetry: 0.15, accent: true },
     traits: { curiosity: 0.9, caution: 0.15, energy: 0.8, comfort: 0.65, playfulness: 0.8, sociability: 0.75 },
   },
   homebody: {
     palette: 3,
-    body: { shape: 'round', height: 0.92, width: 1.12, head: 0.52, legs: 0.15, arms: 0.3, eyeSize: 0.95, eyeSpacing: 0.62 },
-    crown: { type: 'cap', attach: 'top', size: 1.1, count: 1, spread: 0.4, curl: 0.62, tilt: 0.08, asymmetry: 0.2, accent: true },
+    body: { shape: 'stalk', height: 0.92, width: 1.12, head: 0.52, legs: 0.15, arms: 0.3, eyeSize: 0.95, eyeSpacing: 0.62, depth: 1, lean: 0, asymmetry: 0.5 },
+    crown: { type: 'cap', attach: 'top', size: 1.35, count: 1, spread: 0.4, curl: 0.62, tilt: 0.08, asymmetry: 0.2, accent: true },
     traits: { curiosity: 0.3, caution: 0.7, energy: 0.3, comfort: 0.85, playfulness: 0.3, sociability: 0.5 },
   },
   lookout: {
     palette: 2,
-    body: { shape: 'slender', height: 1.24, width: 0.86, head: 0.38, legs: 0.8, arms: 0.7, eyeSize: 1.2, eyeSpacing: 0.45 },
+    body: { shape: 'trunk', height: 1.24, width: 0.86, head: 0.38, legs: 0.8, arms: 0.7, eyeSize: 1.2, eyeSpacing: 0.45, depth: 1, lean: 0, asymmetry: 0.5 },
     crown: { type: 'twig', attach: 'top', size: 1.2, count: 3, spread: 0.55, curl: 0.3, tilt: -0.05, asymmetry: 0.35, accent: true },
     traits: { curiosity: 0.75, caution: 0.45, energy: 0.5, comfort: 0.6, playfulness: 0.4, sociability: 0.3 },
   },
   wanderer: {
     palette: 5,
-    body: { shape: 'pear', height: 1, width: 1, head: 0.45, legs: 0.45, arms: 0.5, eyeSize: 1, eyeSpacing: 0.6 },
+    body: { shape: 'teardrop', height: 1, width: 1, head: 0.45, legs: 0.45, arms: 0.5, eyeSize: 1, eyeSpacing: 0.6, depth: 1, lean: 0, asymmetry: 0.5 },
     crown: { type: 'tendril', attach: 'top', size: 1, count: 2, spread: 0.55, curl: 0.55, tilt: 0.2, asymmetry: 0.3, accent: false },
     traits: { curiosity: 0.55, caution: 0.4, energy: 0.5, comfort: 0.6, playfulness: 0.7, sociability: 0.65 },
   },
@@ -83,12 +85,26 @@ export function defaultDesign(): Design {
 }
 
 /** Shape defaults: what each body shape looks like at its most typical. */
+// The first five are the old shapes' norms, unchanged, so a rolled body comes out as it did.
 const SHAPE_NORM: Record<BodyShape, Pick<Body, 'height' | 'width' | 'head' | 'legs'>> = {
-  round: { height: 0.94, width: 1.1, head: 0.5, legs: 0.2 },
-  pear: { height: 1, width: 1, head: 0.42, legs: 0.4 },
-  slender: { height: 1.2, width: 0.85, head: 0.4, legs: 0.7 },
-  squat: { height: 0.86, width: 1.2, head: 0.44, legs: 0.15 },
-  bean: { height: 1.02, width: 0.95, head: 0.46, legs: 0.5 },
+  stalk: { height: 0.94, width: 1.1, head: 0.5, legs: 0.2 },
+  teardrop: { height: 1, width: 1, head: 0.42, legs: 0.4 },
+  trunk: { height: 1.2, width: 0.85, head: 0.4, legs: 0.7 },
+  pod: { height: 0.86, width: 1.2, head: 0.44, legs: 0.15 },
+  sprout: { height: 1.02, width: 0.95, head: 0.46, legs: 0.5 },
+  root: { height: 0.98, width: 1.05, head: 0.5, legs: 0.35 },
+  peanut: { height: 1, width: 1, head: 0.45, legs: 0.4 },
+  mochi: { height: 0.96, width: 1.05, head: 0.48, legs: 0.35 },
+  pearbelly: { height: 1, width: 1, head: 0.42, legs: 0.4 },
+}
+
+/**
+ * Nori three ways, for comparing bodies side by side: the same Nori — crown, palette, personality,
+ * face — on each of the head-and-belly studies.
+ */
+export function noriStudy(): Design[] {
+  const nori = starterSet()[3]
+  return SOFT_SHAPES.map((shape) => repair({ ...nori, name: `Nori · ${SHAPE_LABEL[shape]}`, body: { ...nori.body, shape } }))
 }
 
 /** Triangular around a centre: most draws near it, none outside ±spread. */
@@ -105,6 +121,11 @@ function rollBody(r: () => number, shape: BodyShape): Body {
     arms: clamp(near(r, 0.5, 0.3), 0, 1),
     eyeSize: near(r, 1.05, 0.2),
     eyeSpacing: near(r, 0.58, 0.15),
+    // The species' own depth, lean and lopsidedness; not drawn, so the crown's numbers after these
+    // come out as they did. Each individual's small differences are the model's seeded jitter.
+    depth: 1,
+    lean: 0,
+    asymmetry: 0.5,
   }
 }
 
@@ -166,7 +187,9 @@ function shuffled<T>(list: readonly T[], r: () => number): T[] {
 export function gallery(seed: number, n: number): Design[] {
   const r = mulberry32(seed * 40503 + 17)
   const crowns = shuffled(CROWN_TYPES, r)
-  const shapes = shuffled(BODY_SHAPES, r)
+  // Five shapes shuffled as before (the same draws, so names, palettes and presets deal as they
+  // did), then the sixth, root, for the sixth creature: six creatures, six bodies.
+  const shapes = [...shuffled(BODY_SHAPES.slice(0, 5), r), 'root' as BodyShape]
   const names = shuffled(NAME_POOL, r)
   const palettes = shuffled(PALETTES.map((_, i) => i), r)
   const presets = shuffled(PRESET_IDS, r)
@@ -198,5 +221,6 @@ export function starterSet(): Design[] {
   const names = ['Pip', 'Momo', 'Twig', 'Nori']
   const presets = PRESET_IDS.map((id, i) => fromPreset(id, i + 1, names[i]))
   const extra = gallery(1, 6).filter((d) => d.crown.type === 'pods' || d.crown.type === 'droop')
-  return [...presets, ...extra.map((d, i) => ({ ...d, name: ['Lumi', 'Tavi'][i] }))]
+  // Lumi was dealt the round body Momo has; it is the root now, the one shape nobody else has.
+  return [...presets, ...extra.map((d, i) => repair({ ...d, name: ['Lumi', 'Tavi'][i], body: i === 0 ? { ...d.body, shape: 'root' as BodyShape } : d.body }))]
 }

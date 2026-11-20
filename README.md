@@ -207,7 +207,7 @@ chapter in [`docs/topics/`](docs/topics/).
 </tr>
 <tr>
 <td valign="top"><a href="docs/topics/topic-11-creatures.md"><img src="docs/images/readme-topic-11-creatures.jpg" alt="Topic 11: six creatures rolled from seeds — branching quadrupeds with fronds and forked toes, a winged legless slug, a six-legged lizard, a horned eight-legged walker"></a><br><b><a href="docs/topics/topic-11-creatures.md">11 · Creatures</a></b> — a creature lab: a genome grows a skinned body on a spine, gaits are tables of phases with two-bone IK, senses come from the anatomy, mutation is repaired. On a straight path, planted feet stay exactly put for all 277 random legged creatures tested.</td>
-<td valign="top"><a href="docs/topics/topic-11-creatures.md#f-design-lab"><img src="docs/images/readme-topic-11-design-lab.jpg" alt="Topic 11 Design Lab: six small forest creatures of one species in a row, each with a different botanical crown — leaves, a mushroom cap, twigs, tendrils, drooping strands, seed pods"></a><br><b><a href="docs/topics/topic-11-creatures.md#f-design-lab">11 · Creatures — Design Lab</a></b> — a look for Wildform's inhabitants: one species, five body shapes, six botanical crowns, personality shown in posture and motion, compared in silhouette from Wildform's camera. Across 40 galleries, crowns lift the closest pair's distinctness from 0.10 to 0.23. Then <a href="docs/topics/topic-11-creatures.md#g-design-lab-life">life</a>: a garden where they play chase, camouflage partway when shy, and grow a bridge, arch, pod or column where two meet — and readable palettes, pale bodies with dark limbs, that lift the worst-ground contrast from 1.36–1.66× to 2.50–2.78×.</td>
+<td valign="top"><a href="docs/topics/topic-11-creatures.md#f-design-lab"><img src="docs/images/readme-topic-11-design-lab.jpg" alt="Topic 11 Design Lab: six small forest creatures of one species in a row, each one continuous body — a sprout, a mushroom stalk under a cap, a crooked trunk, a teardrop, a root, a flat pod — each with a different botanical crown"></a><br><b><a href="docs/topics/topic-11-creatures.md#f-design-lab">11 · Creatures — Design Lab</a></b> — a look for Wildform's inhabitants: one species, six continuous body morphologies (no head on a belly), six botanical crowns, personality shown in posture and motion, compared in silhouette from Wildform's camera. Across 40 galleries, the continuous bodies lift the closest pair's distinctness from 0.23 to 0.31 — and to 0.25 by body alone, where the old bodies managed 0.10. Then <a href="docs/topics/topic-11-creatures.md#g-design-lab-life">life</a>: a garden where they play chase, camouflage partway when shy, and grow a bridge, arch, pod or column where two meet — and readable palettes, pale bodies with dark limbs, that lift the worst-ground contrast from 1.36–1.66× to 2.50–2.78×.</td>
 </tr>
 </table>
 
@@ -393,11 +393,12 @@ src/
 │   └── design/               The Design Lab — forest inhabitants of one species, for Wildform
 │       ├── params.ts         The design record (body, crown, palette, traits), its ranges, repair, parsing
 │       ├── generate.ts       Four presets, the gallery dealer, regenerate, the starter set
+│       ├── morphology.ts     Six species profiles swept through cross-sections into one continuous body
 │       ├── palettes.ts       Readable palettes (pale body, dark limbs) and the muted originals, measured against Wildform's ground
 │       ├── personality.ts    Traits to a demeanour: posture, crown perk, bounce, tempo, glances, hesitation
 │       ├── geometry.ts       Tapered tube, ribbon, lathe, ellipsoid — each vertex with a bend weight
 │       ├── crowns.ts         Six crown generators, each a different shape class, with spring constants
-│       ├── model.ts          A design built: joints, meshes, the crown on its collar, the 80% rule
+│       ├── model.ts          A design built: a skinned body, the face and crown on its surface, limbs, the 80% rule
 │       ├── animate.ts        Five actions × the demeanour, mood, crown springs, per-vertex bend
 │       ├── silhouette.ts     Ink masks compared by intersection over union
 │       ├── storage.ts        The browser shelf, JSON export and import

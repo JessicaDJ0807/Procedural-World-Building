@@ -110,6 +110,7 @@ React or the page:
 ```
 params.ts       Design: body, crown, palette, traits, name, seed ── repair, parseDesign
 palettes.ts     readable and original palettes                ── measured against Wildform's ground
+morphology.ts   six species profiles ──► one continuous body surface and its mesh   (cross-sections, pure)
 generate.ts     presets, the gallery dealer, regenerate
 personality.ts  traits ──► demeanour (ten numbers)
 geometry.ts     tube, ribbon, lathe, ellipsoid — each vertex tagged with a bend weight
@@ -454,7 +455,7 @@ the next. *Reset* goes back to the seed's original.
 
 ## F. Design Lab
 
-![Six creatures of one species in a row: Pip, a bean with two upright leaves; Momo, round with a mushroom cap; Twig, tall and slender under a branching crown; Nori, curled tendrils; Lumi, drooping strands; Tavi, squat with seed pods on stalks](../images/readme-topic-11-design-lab.jpg)
+![Six creatures of one species in a row, each one continuous body: Pip, a slender sprout with two upright leaves; Momo, a squat mushroom stalk under a broad cap; Twig, a thin crooked trunk under branching twigs; Nori, a lopsided teardrop with curled tendrils; Lumi, a top-heavy root with leaves from its back; Tavi, a wide flat pod with seed pods on stalks](../images/readme-topic-11-design-lab.jpg)
 
 The anatomy lab (A–E) takes a creature apart. The Design Lab asks a
 different question, for Wildform: its inhabitants have a working mind but
@@ -474,7 +475,7 @@ six tabs in the row its name was cut to "Anima…", so it is *Motion* now.)
 | Section | Controls |
 | --- | --- |
 | **All** | Name, seed, **Regenerate** (re-roll body and crown from the next seed, keeping name, personality, shape, crown type and palette), **Surprise** (re-roll those too), **Copy seed**; presets **Explorer · Homebody · Lookout · Wanderer**, and Reset to the one it came from |
-| **1 Body** | Shape (Round / Pear / Slender / Squat / Bean), Body height, Body width, Head proportion; Leg length, Arm length; Eye size, Eye spacing; Palette |
+| **1 Body** | Shape (Stalk / Teardrop / Trunk / Pod / Sprout / Root), Body height, Body width, Body depth, Upper volume, Curvature, Asymmetry; Leg length, Arm length; Eye size, Eye spacing; Palette |
 | **2 Crown** | Type (A Leaf crown, B Curled tendrils, C Seed pods, D Mushroom cap, E Drooping foliage, F Branching twigs); Attachment (Top / Back / Brow / Side); Size, a count, Spread, Curvature, Angle, Asymmetry, and one accent per type |
 | **3 Traits** | Curiosity, Caution, Energy, Comfort, Playfulness, Sociability; the ten demeanour numbers the first four produce; the mood now |
 | **4 Motion** | Idle / Walk / Curious / Excited / Rest, Play / Pause, Reset view, Animation speed, Walk in place or on a circle |
@@ -482,32 +483,34 @@ six tabs in the row its name was cut to "Anima…", so it is *Motion* now.)
 | **6 Life** | Garden seed, **New garden**, **Trigger a meeting** (and what it grows); Palettes (Readable / Original), Readability view (Normal / Values / Spotlight), Contrast assist; Camouflage; Playful chase, How often, Chase length, Chase speed, Detection radius; Grow on meeting, Effects, Particles; Debug: Behavior labels, Detection radius, Growth paths and contact; each creature's state now, and the latest happenings |
 | **Keep** | **Save** to this browser, the saved shelf (load, delete), **Export JSON** (one creature), **Export gallery**, **Import JSON**, **Screenshot** (PNG) |
 
-*The figures in F were captured with the original, muted palettes, before
-[G](#g-design-lab-life) made the readable set the default. 6 Life →
-Palettes → Original shows the lab as they show it.*
+*Two of the figures in F — the crowns on one body and the four sets of
+traits — were captured before the [body redesign](#continuous-bodies) and
+with the original, muted palettes, before [G](#g-design-lab-life) made the
+readable set the default. They are there for the crowns and the posture;
+the bodies in them are the old torso-and-head. The rest are current.*
 
 ### One species: the shared rules
 
 A family resemblance comes from rules every member keeps, not from
 sameness. Whatever the sliders say, every creature has:
 
-- a torso and a head that **overlap, with no neck**: the head sits into the
-  body like an acorn in its cup;
-- a **pale face mask and belly** over the body colour;
+- **one continuous body** with the face on it — no separate head;
+- a **pale front** from belly to brow over the body colour;
 - two **bead eyes** with a glint, and a small mouth;
 - **twig limbs** a shade darker than the body, ending in a rounded foot or a
   nub of a hand;
-- a **botanical crown growing from a collar** on the head.
+- a **botanical crown growing from a collar** on the body's top, back, brow
+  or side.
 
-At 1× height every creature stands **1.1 units**, the height of Wildform's
-inhabitants (`src/inhabitants/inhabitantMesh.ts`), so a judgement made at
-Wildform's camera is made at the real size. A test checks it for all five
-shapes.
+At 1× height a creature stands **1.1 units** × its species' stature: 1.1, the
+height of Wildform's inhabitants (`src/inhabitants/inhabitantMesh.ts`), for a
+sprout or a trunk; a little less for a stalk, teardrop or root; about 0.66 for
+a pod, whose width is what it has instead. A test checks every species.
 
 The ranges are part of the species. They are narrower than the geometry
-could take: body height 0.8–1.3×, width 0.75–1.3×, head 30–62% of the body.
-Repair enforces the rules between numbers. A slender body is never wider
-than it is tall, and a squat one never taller than wide. Eyes are never so
+could take: body height 0.8–1.3×, width 0.75–1.3×, depth 0.75–1.3×.
+Repair enforces the rules between numbers. A trunk or sprout is never wider
+than it is tall, and a pod never taller than wide. Eyes are never so
 large for their spacing that they touch. A crown has the number of parts its
 type allows. One rule is measured on the built model rather than on the
 numbers: **the crown stands no taller than 80% of the body**. If it does, it
@@ -515,20 +518,196 @@ is scaled back, so the creature carries the plant, not the other way round.
 
 ### Body
 
-The torso is a lathe whose half-width is sin(πu)^fullness, with u = v^γ
-moving the widest point up or down the body. The five shapes are five
-settings of four numbers:
+<h4 id="continuous-bodies">Continuous bodies</h4>
 
-- where the widest point sits;
-- how square the ends are;
-- the depth front to back;
-- a forward bend, for the bean only.
+The first bodies were a lathe torso with an ellipsoid head sunk into its top.
+However deep the overlap, two rounds read as two rounds: Momo, Nori, Lumi and
+Tavi looked like a small ball on a big one, a snowman or a caterpillar. Sinking
+the head further would only have hidden the join. Every creature is now **one
+continuous body** (`morphology.ts`), and the face is placed on its surface.
 
-The head is an ellipsoid sunk into the top. The face and belly are vertex
-colours, blended by how far each vertex faces forward. The arms hang from the
-shoulders but splay just enough to clear the widest part of the torso below
-them. That angle is computed per body, because a hanging arm passes inside
-any pear or bean.
+**The surface is swept through cross-sections.** At each height v (0 at the
+bottom, 1 at the top) the section is an ellipse with its own half-width and
+depth, centred forward for a lean or sideways for a crook. Each of those four
+terms is given at seven control points up the body and interpolated by
+Catmull–Rom. Then:
+
+- **the ends** are rounded as quarter-ellipses, over a share of the height the
+  species sets: a pod's top is half its height of curve, a trunk's a fifth;
+- **knots** ripple the thickness a little, for a trunk;
+- **lopsidedness** bulges one side more than the other, the side and place
+  from the seed.
+
+The mesh is 30 rings, denser toward the ends where the surface curves most,
+of 34 vertices each. Each ring closes on itself with no duplicated seam
+vertex, and each end is a single pole vertex. So `computeVertexNormals`
+gives smooth normals everywhere, and there is nothing to see where a seam
+would be: 988 vertices, 1,972 triangles. A test builds the six species and
+120 rolled individuals and checks every vertex normal faces out, nothing is
+NaN, and each eye sits on the surface.
+
+**The face is placed on the surface.** The eyes go at the species' face
+height, either side of the front. Each is pushed 35% of its radius into the
+body along the surface normal there (finite differences of the surface), and
+turned to face along it, so it neither floats nor sinks. The mouth goes the
+same way, a little lower. Eye size follows the body's girth at the face,
+within limits, so a trunk's eyes don't vanish and a pod's don't swamp it.
+
+**The crown grows from the surface too.**
+
+| Attachment | Where |
+| --- | --- |
+| top | the top pole |
+| brow | high on the front |
+| back | high on the back |
+| side | high on the side |
+
+A cap is sunk by its own stalk and a little more, so the body's rounded top
+fills it from inside and its brim comes down over the body. Set on top, the
+stalk showed as a gap, and Momo's cap read as a lid.
+
+**Six morphologies**, one per species, differ in where the volume is, not in
+scale:
+
+| Shape | Who | The profile | Face, neck line, mobility | Legs |
+| --- | --- | --- | --- | --- |
+| **Sprout** | Pip | tall and slender, fuller near the top, leaning forward | 0.72, 0.50, 0.7 | full |
+| **Stalk** | Momo | short and stout on a slightly tapered foot, a rounded top under a broad cap | 0.70 (just under the brim), 0.45, 0.4 | half |
+| **Trunk** | Twig | narrow, crooked to one side and back again, knotted, delicate | 0.74, 0.55, 0.45 | full |
+| **Teardrop** | Nori | wide and round low, narrowing to a point, the top leaning to one side | 0.64, 0.46, 0.55 | 0.8 |
+| **Root** | Lumi | wide shoulders tapering to a root tip, a slight backward lean, lopsided | 0.66, 0.48, 0.6 | 0.85 |
+| **Pod** | Tavi | wider than tall (1.28 × 0.59 at 1×), flattened front to back, low | 0.62, 0.38, 0.3 | barely |
+
+Nori and Lumi are both rounded and about the same size. They are kept apart
+by where the volume is:
+
+- **Nori** is bottom-heavy, widest at v ≈ 0.2, with a pointed top.
+- **Lumi** is top-heavy, widest above v ≈ 0.5, with a tapering root.
+
+A test checks each is widest where it should be.
+
+![The six creatures close up, in colour and in silhouette: Pip a slender sprout; Momo a squat stalk under a broad cap whose brim comes down over the body; Twig a thin crooked trunk under branching twigs; Nori a lopsided teardrop with curled antennae; Lumi a top-heavy root with leaves from its back; Tavi a wide flat pod with seed pods behind](../images/topic-11-design-bodies.jpg)
+
+**The sliders act on the species, not instead of it.**
+
+- **Height** and **Width** scale the profile.
+- **Body depth** scales its depth.
+- **Upper volume** (the old head-proportion key, kept so saved designs load)
+  moves girth up the body or down.
+- **Curvature** bends it forward or back, most at the top.
+- **Asymmetry** scales its lopsidedness from none to twice the species' own.
+
+Each individual also gets a few per cent of seeded jitter in its control
+points. One leaf-crowned design over six seeds now differs by 0.06 in
+silhouette (0.02 before): the same species, never quite the same creature.
+
+**Your six are the same characters.** The first five morphologies take the
+old shapes' places:
+
+| Old shape | Now |
+| --- | --- |
+| round | stalk |
+| pear | teardrop |
+| slender | trunk |
+| squat | pod |
+| bean | sprout |
+
+So the gallery dealer draws the same numbers, and every creature keeps its
+crown, palette, name and personality. Root is the new sixth, dealt to a
+gallery's sixth creature, and given to Lumi, who had been dealt Momo's round
+body. A design saved with an old shape name opens with the morphology that
+replaced it. A test fingerprints the starter six and a rolled gallery. Leaving
+out the shapes, Momo's cap (1.1 → 1.35, to overhang its new body) and the
+gallery's sixth body, it is identical before and after.
+
+**Arms** hang from the surface at the species' shoulder height, splayed just
+enough to clear whatever the body does below them. That angle is computed
+from the surface, because a hanging arm passes inside any teardrop, pod or
+root. **Legs** are the old twigs, shorter by the species' factor.
+
+<h4 id="nori-study">Back toward cute: a study of Nori</h4>
+
+**The six morphologies above were judged worse than the bodies they replaced.**
+They read as vegetables with faces and limbs, not as small lovable
+characters. Maximising silhouette difference had cost what made the
+creatures appealing in the first place:
+
+- round, chubby proportions;
+- a head that is a head;
+- a large face.
+
+The next step goes back toward the first creatures and keeps only what the
+redesign got right: one seamless surface, and the face placed on it.
+
+It starts with one creature, three ways. *Gallery → Body study → Nori × 3
+bodies* puts the same Nori side by side on three **head-and-belly** bodies
+(*The six again* puts the starter creatures back).
+
+**How the bodies are built.** Each is two rounds, a belly and a head, each an
+ellipse in profile. At each height the body's half-width is a **smooth
+maximum** of the two rounds' widths. Where they are about equal (the waist) it
+rounds up by up to a quarter of the blend width; where one is zero (the ends)
+it adds nothing, so the poles still close. The result is a waist that is a
+dip, not a crease. The head stays a head, and turns freely (mobility 0.8).
+
+Three more things help:
+
+- **Low-set eyes.** The face sits a little below the head's middle.
+- **The original eye spacing.** The eyes go 34° × spacing either side, as
+  they first did.
+- **One pale front.** It runs from the face mask down into the belly patch,
+  narrowing at the waist rather than breaking there. A body-coloured band
+  between the two patches (the first creatures' way) read as the join of two
+  balls.
+
+| Body | Belly / head (share of height, half-width) | Waist blend | What it is |
+| --- | --- | --- | --- |
+| **Peanut** | 0.30 / 0.27, 0.30H / 0.30H | 0.17H | head and belly the same size, a soft waist |
+| **Mochi** | 0.32 / 0.32, 0.27H / 0.335H | 0.14H | a big head melting into a smaller belly, almost no waist |
+| **Pear-belly** | 0.31 / 0.28, 0.34H / 0.285H | 0.16H | the first Nori's pear proportions, the join softened, the head tipped a little to one side |
+
+![Nori on the three study bodies, in colour and in silhouette: Peanut, a soft-waisted round head on a round belly; Mochi, a big head melting into a smaller belly; Pear-belly, a wide belly under a slightly tipped head — each with the same curled antennae, colours and face](../images/topic-11-design-nori-study.jpg)
+
+What it took to get there, on screen:
+
+- At blends of 0.10 and 0.07, Peanut's waist still read as a crease, and
+  Pear-belly as a snowman.
+- Pear-belly's face, set low on a smaller head, slid into the curve of the
+  waist. Its eyes looked skewed, and its mouth disappeared.
+
+The softer blends, the continuous pale front, the face at the head's middle
+for Pear-belly, and the mouth kept close under the eyes fixed those. A test
+holds each study body to a waist no more than a third narrower than its belly
+and head, with the eyes on the head. The other five creatures are unchanged
+until one of the three is chosen.
+
+<h4 id="body-animation">With the animation</h4>
+
+The body is a `SkinnedMesh` on two bones:
+
+- **the torso**, at the hips;
+- **the neck**, at the species' neck line.
+
+Below the neck line the body follows the torso, and above it the neck, with
+a soft band between. The face and crown are children of the neck bone. So:
+
+- **A look, a nod, a tilt** bends the upper body, and the face rides on it
+  unstretched. The old head turns become an upper-body turn, scaled by the
+  species' **mobility**: a slender sprout takes 70% of a look, a heavy pod
+  30%.
+- **Breathing, bob, lean, roll and squash** move the torso bone, and the whole
+  body with it, as before.
+- **Arms, legs, the crown springs and blinks** are unchanged.
+
+Skinning is on the GPU, so the CPU cost is the same as before. In one session,
+on the same machine:
+
+| | Before | After |
+| --- | --- | --- |
+| Build, mean over 180 creatures | 1.15 ms | 1.18 ms |
+| One animation step | 0.017–0.036 ms | 0.020–0.038 ms |
+
+![All six in each action — idle and curious (the upper bodies tilting), walk, excited with arms up, and rest with eyes closed](../images/topic-11-design-actions.jpg)
 
 ### Botanical crown
 
@@ -589,10 +768,10 @@ crown, a palette and a personality, and anything can be changed afterwards:
 
 | Preset | Body | Crown | Traits |
 | --- | --- | --- | --- |
-| **Explorer** | bean, leaning into the walk | two leaves from the brow | curiosity 0.9, caution 0.15, energy 0.8 |
-| **Homebody** | round, short legs | a mushroom cap | caution 0.7, comfort 0.85, energy 0.3 |
-| **Lookout** | slender, the tallest | high branching twigs | curiosity 0.75, caution 0.45 |
-| **Wanderer** | pear, middle proportions | two curling tendrils | all near the middle |
+| **Explorer** | sprout, leaning into the walk | two leaves from the brow | curiosity 0.9, caution 0.15, energy 0.8 |
+| **Homebody** | stalk, short legs | a broad mushroom cap | caution 0.7, comfort 0.85, energy 0.3 |
+| **Lookout** | trunk, the tallest | high branching twigs | curiosity 0.75, caution 0.45 |
+| **Wanderer** | teardrop, middle proportions | two curling tendrils | all near the middle |
 
 ### Animation
 
@@ -623,7 +802,7 @@ Three layers, all procedural:
 
 Deterministic throughout. A gallery deals its crown types, body shapes, names
 and palettes **without replacement**. Six creatures show six different crowns
-and all five shapes, rather than whatever six independent rolls produce.
+and all six bodies, rather than whatever six independent rolls produce.
 Each body is drawn near its shape's norm, and each personality near one of
 the four presets'. Re-rolling a gallery creature from its own seed
 reproduces it exactly, and a test checks this.
@@ -647,24 +826,30 @@ Three tools, from coarse to measured:
 
 ![The gallery in silhouette from Wildform's camera, with the loupe showing the six creatures at their actual pixels](../images/topic-11-design-silhouettes.png)
 
-![The silhouette comparison for the starter gallery: a 6 × 6 table of distinctness, the closest pair Lumi and Tavi at 0.23](../images/topic-11-design-compare.png)
+![The silhouette comparison for the starter gallery: a 6 × 6 table of distinctness, the closest pair Momo and Lumi at 0.31, Twig and Tavi furthest apart at 0.81](../images/topic-11-design-compare.png)
 
 Measured, with a software rasteriser in Node that reproduces the GPU's masks.
 On the starter gallery the two agree to within 0.01 on every pair.
 
-| Measurement | Result |
-| --- | --- |
-| Starter gallery, closest pair | Lumi (drooping foliage) and Tavi (seed pods), **0.23**; most distinct, Twig and Tavi, 0.62 |
-| The six crowns on **one** body (Wanderer's), pairwise | **0.06–0.25**, mean 0.15. Closest: leaf and tendril, 0.06. The cap stands apart from all, 0.24–0.25 |
-| Galleries of six, seeds 1–40, nearest neighbour | mean **0.29** with crowns, **0.19** with the crowns left out |
-| Same galleries, closest pair in each | median **0.23** with crowns (worst 0.10); median **0.10** without (worst 0.03) |
-| One leaf design, seeds 1–6 | pairwise **0.02**: the seed varies details, not identity |
+Before and after the [continuous bodies](#continuous-bodies), the same
+script in the same session:
 
-The crown is a small fraction of a creature's area. On a shared body, five of
-the six crowns differ by less than 0.15. Across a gallery, though, the crowns
-are what pull the closest pair apart: from a median of 0.10 to 0.23. Body
-shape does most of the separating, and the crown does the rest. The one crown
-that changes the outline wholesale is the cap.
+| Measurement | Torso and head | Continuous bodies |
+| --- | --- | --- |
+| Starter gallery, closest pair | Lumi and Tavi, **0.23** | Momo and Lumi, **0.31** |
+| Starter gallery, most distinct | Twig and Tavi, 0.62 | Twig and Tavi, **0.81** |
+| Starter gallery, mean of all 15 pairs | 0.39 | **0.57** |
+| Galleries of six, seeds 1–40, nearest neighbour | mean 0.29 with crowns, 0.19 without | mean **0.40** with crowns, **0.34** without |
+| Same galleries, closest pair in each | median 0.23 with crowns (worst 0.10); 0.10 without (worst 0.03) | median **0.31** with crowns (worst 0.21); **0.25** without (worst 0.20) |
+| The six crowns on **one** body (Wanderer's), pairwise | 0.06–0.25, mean 0.15 | 0.07–0.28, mean 0.16 |
+| One leaf design, seeds 1–6 | 0.02 | 0.06: the individual jitter, still the same creature |
+
+The body was the weak half. With the crowns left out, the closest pair in a
+gallery was 0.10 apart: five torso profiles on the same stacked plan were
+nearly one shape. The continuous morphologies alone now separate them by
+0.25, more than crowns and bodies together managed before. The crowns still
+add to that (0.25 → 0.31), and Tavi, the pod, stands apart from everyone
+(0.56–0.81).
 
 IoU is an **area** measure, and it underrates thin features. A tendril and a
 leaf differ in outline far more than in pixels, and to the eye the tendril
@@ -678,7 +863,7 @@ A design is a parameter record, never a mesh (`params.ts`):
 
 ```json
 { "name": "Pip", "seed": 1, "preset": "explorer", "palette": 0,
-  "body":   { "shape": "bean", "height": 1, "width": 0.95, "head": 0.46, "legs": 0.62, "arms": 0.55, "eyeSize": 1.1, "eyeSpacing": 0.55 },
+  "body":   { "shape": "sprout", "height": 1, "width": 0.95, "head": 0.46, "legs": 0.62, "arms": 0.55, "eyeSize": 1.1, "eyeSpacing": 0.55, "depth": 1, "lean": 0, "asymmetry": 0.5 },
   "crown":  { "type": "leaf", "attach": "brow", "size": 1.05, "count": 2, "spread": 0.35, "curl": 0.25, "tilt": 0.42, "asymmetry": 0.15, "accent": true },
   "traits": { "curiosity": 0.9, "caution": 0.15, "energy": 0.8, "comfort": 0.65 } }
 ```
@@ -699,14 +884,19 @@ the animation and the personality.
 
 Measured in Node over 180 gallery creatures (seeds 1–30, six each):
 
-- **Build:** a creature from its record takes **0.67 ms** on average.
-- **Triangles:** 4,128–7,808 a creature. By crown type, the means are leaf
-  4,410, drooping foliage 4,617, tendrils 4,992, twigs 5,441, pods 5,491,
-  and cap 6,358.
-- **Comparison:** Wildform's inhabitant is 1,948 triangles, so these are 2.1
-  to 4× heavier.
+- **Build:** a creature from its record took **0.67 ms** on average when
+  first measured. With the continuous body it is 1.18 ms against 1.15 for
+  the old body, measured in one later session: build times vary between
+  sessions, so compare within one.
+- **Triangles:** 3,692–7,372 a creature (4,128–7,808 with torso and head).
+  The one body, 1,972 triangles, is lighter than the torso and head
+  together. By crown type, the means are leaf 3,968, drooping foliage 4,180,
+  tendrils 4,551, twigs 5,001, pods 5,047, and cap 5,918.
+- **Comparison:** Wildform's inhabitant is 1,948 triangles, so these are 1.9
+  to 3.8× heavier.
 - **Animation:** one 1/60 s step of a creature (action, personality, crown
-  springs and the per-vertex bend) costs **0.011–0.023 ms**.
+  springs and the per-vertex bend) costs 0.020–0.038 ms; the skinning is on
+  the GPU.
 
 The page shows triangles and step cost under **Statistics**.
 
@@ -1051,7 +1241,7 @@ lifted out:
 
 The Design Lab's:
 
-- **2–4× the triangles of Wildform's inhabitant** (4,128–7,808 against
+- **1.9–3.8× the triangles of Wildform's inhabitant** (3,692–7,372 against
   1,948). Fine for a gallery of eight; for a crowd it would want fewer lathe
   and sphere segments. Whether they would be missed at 6% of the frame is
   untested.
@@ -1087,6 +1277,20 @@ The anatomy lab's:
   competition, predation or inheritance by selection. Mutation is by hand.
 
 ## Notes
+
+**The first continuous bodies were inside out, twice.** Every vertex normal
+pointed inward (986 of 988, the poles aside): the rings were wound the wrong
+way. Fixing that, the surface's own normal function, which places the eyes,
+still pointed inward on all 50 samples. That pushed each eye out of the body
+and turned it to face in. Both were caught by a script that compared each
+normal with the direction from the body's axis, before anything was drawn.
+It is now a test, over 126 bodies.
+
+**Momo's cap was a lid.** In silhouette there was a sliver of light between
+cap and body: the cap's own short stalk, set on the body's top. It is now
+sunk by that stalk's length and a little more, so the body's rounded top
+fills the cap from inside and the brim comes down over the body. The cap was
+also enlarged, 1.1 → 1.35, so it overhangs.
 
 **A creature froze where something grew round it.** Pip stood still for a
 whole approach, 6.7 s, at a distance of 1.38. The structure from its last

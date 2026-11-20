@@ -4,15 +4,15 @@ import type { Explanation } from '../explanations'
 /** One short explanation per Design Lab section; the depth is in docs/topics/topic-11-creatures.md. */
 export const DESIGN_EXPLANATIONS: Record<DesignSection, Explanation> = {
   body: {
-    lede: 'Design Lab · 1. Body — one species, five silhouettes.',
+    lede: 'Design Lab · 1. Body — one species, six continuous bodies.',
     concept:
-      'A family resemblance comes from rules every member keeps, not from sameness. Here: a torso and a head that overlap with no neck, a pale face and belly, bead eyes, twig limbs a shade darker than the body, and a crown growing from a collar on the head. Inside those rules the body can be round, pear-shaped, slender, squat or bean-shaped.',
+      'A family resemblance comes from rules every member keeps, not from sameness. Here: one continuous body with the face on it — no head on a belly, which read as a snowman however deep the overlap — a pale front from belly to brow, bead eyes, twig limbs a shade darker than the body, and a crown growing from a collar. Inside those rules, six morphologies: a slender sprout, a mushroom stalk, a crooked trunk, a teardrop, a root, a flattened pod.',
     algorithm:
-      'The torso is a lathe: half-width sin(πu)^fullness, where u = v^γ moves the widest point up or down the body. The five shapes are five settings of the widest point, the roundness of the ends, the depth front to back, and for the bean a forward bend. The head is an ellipsoid sunk into the top. The pale face and belly are vertex colours, blended by how far each vertex faces forward. At 1× height a creature stands 1.1 units, the height of Wildform\'s inhabitants.',
+      'The body is swept through cross-sections: at each height an ellipse with its own half-width and depth, centred forward for a lean or sideways for a crook, from seven control points interpolated by Catmull–Rom, the ends rounded as quarter-ellipses. Rings are denser toward the ends, closed with no seam vertex, one vertex at each pole, so the normals are smooth everywhere. The eyes, mouth and crown are placed on that surface at the species\' face height and turned along its normal. The body is skinned to two bones: below the neck line it follows the torso, above it the neck, so a look or a nod bends the upper body and the face rides on it unstretched.',
     parameters:
-      'Height and width scale the shape; head proportion is the head\'s share of the body above the legs. The ranges are narrower than the geometry could take, and repair enforces the rest: a slender body is never wider than tall, eyes never touch.',
+      'Shape picks the morphology; Height and Width scale it, Depth flattens or rounds it, Upper volume moves girth up or down, Curvature bends it forward or back, Asymmetry makes it more or less lopsided. Each individual also gets a few per cent of seeded jitter in its control points. Repair enforces the rest: a trunk or sprout is never wider than tall, a pod never taller than wide, eyes never touch.',
     application:
-      'The same builder could replace Wildform\'s one inhabitant model: one function from a small record to a model, so a population can differ in silhouette, not only in coat colour.',
+      'The same builder could replace Wildform\'s one inhabitant model: one function from a small record to a model, so a population can differ in silhouette, not only in coat colour — and a morphology is a set of numbers a mutation can move.',
   },
   crown: {
     lede: 'Design Lab · 2. Botanical crown — six generators, six shape classes.',
@@ -52,7 +52,7 @@ export const DESIGN_EXPLANATIONS: Record<DesignSection, Explanation> = {
     concept:
       'A design is only distinct relative to the others it will stand among. The gallery deals a set of creatures from one seed and stands them in a row at the same scale, so silhouettes and crowns can be compared — by eye in Silhouette view, from Wildform\'s camera, and by measurement.',
     algorithm:
-      'Crown types, body shapes, names and palettes are dealt without replacement, so six creatures show six crowns and five shapes; each body is drawn near its shape\'s norm, each personality near a preset\'s. Silhouette comparison renders each creature alone in ink from three views at Wildform\'s 16° and compares every pair by intersection over union.',
+      'Crown types, body shapes, names and palettes are dealt without replacement, so six creatures show six crowns and six bodies; each body is drawn near its shape\'s norm, each personality near a preset\'s. Silhouette comparison renders each creature alone in ink from three views at Wildform\'s 16° and compares every pair by intersection over union.',
     parameters:
       'How many (4–8), the gallery seed, and Regenerate. Click a creature to edit it in the other sections.',
     application:
