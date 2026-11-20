@@ -1,4 +1,5 @@
 import type { V3 } from '../build/living'
+import { currentBody } from './space'
 import type { NavGraph } from './nav'
 
 /**
@@ -110,6 +111,7 @@ class Cover {
     // Within 0.55 of the point, not the same 1-unit square: in a coarser grid a wall's
     // outside point shared a square with its own roof's edge cells, and 70% of walkable cells
     // came out "covered".
+    const clear = currentBody().lift + currentBody().height
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++) {
         const list = this.columns.get(this.key(Math.floor(x) + dx, Math.floor(z) + dz))
@@ -117,7 +119,9 @@ class Cover {
         for (let k = 0; k < list.length; k += 3) {
           if ((list[k] - x) ** 2 + (list[k + 1] - z) ** 2 > 0.55 * 0.55) continue
           const above = list[k + 2] - b.py[cell]
-          if (above > 0.8 && above < 10) cover = Math.max(cover, 1 - smooth(4, 10, above) * 0.5)
+          // Above its head, or it isn't cover: from 0.8, it sheltered under decks at half its height
+          // and stood through them (space.ts) — the median headroom where it sheltered was 1.09.
+          if (above > clear && above < 10) cover = Math.max(cover, 1 - smooth(4, 10, above) * 0.5)
         }
       }
     this.cache[cell] = cover
@@ -191,7 +195,12 @@ export type Self = {
   /** The goal it has just finished: a little less appealing straight away, for variety. */
   recent: Goal | null
   rng: () => number
+  /** Whether a spot is taken — another inhabitant there, or on its way there (space.ts). Optional: alone, nothing is. */
+  taken?: (p: V3) => boolean
 }
+
+/** What a taken spot costs a place to rest, shelter or look out: enough that a free one nearby wins, not so much that a crowded lookout is never chosen. */
+const TAKEN = 0.3
 
 export type Factor = { label: string; value: number }
 export type Option = {
@@ -262,6 +271,8 @@ export function decide(self: Self, nav: NavGraph, c: Conditions): Decision {
 
   const ranked = (score: (cell: number) => number, keep: (cell: number) => boolean = () => true) =>
     [...cand].filter(keep).map((cell) => ({ cell, v: score(cell) })).sort((p, q) => q.v - p.v)
+  // Places to stay at: a spot another is at, or going to, is worth less (its own never is).
+  const free = (score: (cell: number) => number) => (cell: number) => score(cell) - (cell !== here && self.taken?.(nav.pos(cell)) ? TAKEN : 0)
 
   // Explore: somewhere new — an unseen structure above all — not too far for a cautious one.
   // How strongly a structure it hasn't seen draws it is its nature: 0.73 for a curious one, near
@@ -307,7 +318,9 @@ export function decide(self: Self, nav: NavGraph, c: Conditions): Decision {
     const settle = s >= 0 ? (AFFORDANCES[nav.kinds.get(s) ?? '']?.rest ?? 0) : 0
     return comfortAt(nav, cell, c) + settle + 0.2 * traits.caution * self.familiar(nav.pos(cell)) - dist(cell) / 30
   }
-  const restPlaces = ranked(restQuality)
+  // Places to stay must hold its body: not under a deck at half its height (nav.fits).
+  const roomy = (cell: number) => nav.fits(cell)
+  const restPlaces = ranked(free(restQuality), roomy)
   const rest: Option = {
     goal: 'rest',
     score: 0,
@@ -324,7 +337,7 @@ export function decide(self: Self, nav: NavGraph, c: Conditions): Decision {
   }
 
   // Seek shelter: only somewhere clearly better than here.
-  const shelterPlaces = ranked((cell) => comfortAt(nav, cell, c) - dist(cell) / 60)
+  const shelterPlaces = ranked(free((cell) => comfortAt(nav, cell, c) - dist(cell) / 60), roomy)
   const best = shelterPlaces[0]
   const gain = best ? comfortAt(nav, best.cell, c) - comfortHere : 0
   // What's making it uncomfortable, in words: the strongest of rain, cold and sun.
@@ -347,7 +360,7 @@ export function decide(self: Self, nav: NavGraph, c: Conditions): Decision {
   // Observe: a lookout worth the name.
   // A lookout it knows well is less of a draw: the view from the same balcony palls.
   const lookout = (cell: number) => viewAt(nav, cell) * (1 - 0.5 * self.familiar(nav.pos(cell)))
-  const views = ranked((cell) => lookout(cell) - dist(cell) / 50)
+  const views = ranked(free((cell) => lookout(cell) - dist(cell) / 50), roomy)
   const bestView = views[0] ? lookout(views[0].cell) : 0
   const observe: Option = {
     goal: 'observe',

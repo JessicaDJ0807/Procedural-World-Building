@@ -491,6 +491,14 @@ export function StudioViewport(props: Props) {
       ;(window as unknown as Record<string, unknown>).__studioMemory = () => ({ ...renderer.info.memory })
       // Dev only: the scenario running, and where a cell is on screen — so a headless test can click it for real.
       ;(window as unknown as Record<string, unknown>).__studioSim = () => shown?.sim ?? null
+      // Dev only: put the camera somewhere (town units), for side-on captures.
+      ;(window as unknown as Record<string, unknown>).__studioCamera = (pos: [number, number, number], target: [number, number, number]) => {
+        tween = null
+        camera.position.set(...pos)
+        controls.target.set(...target)
+        controls.update()
+        loop.wake()
+      }
       ;(window as unknown as Record<string, unknown>).__studioScreen = (cell: number) => {
         if (!shown) return null
         const p = shown.sim.nav.pos(cell)

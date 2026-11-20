@@ -28,6 +28,7 @@ needs. In **Play** and the
 - [Appearance](#appearance)
 - [In Play and the Lab](#in-play-and-the-lab)
 - [The studio](#the-studio)
+- [Room for a body](#room-for-a-body)
 - [Player-Assisted Rescue and Ground Vegetation](#player-assisted-rescue-and-ground-vegetation)
 - [Code](#code)
 - [Measured](#measured)
@@ -453,6 +454,169 @@ Each scene's game is its own, made fresh on every reset and never saved, and
 the studio ignores Show Inhabitants: nothing done here reaches a player's
 worlds or settings.
 
+## Room for a body
+
+`src/inhabitants/space.ts`. An inhabitant is a point on a cell — its route,
+its choices and the graph are all about cells — and the model is drawn round
+that point. Nothing knew how big the model is. In **Joined by a bridge** the
+two stood inside each other on the deck, and heads went through walls.
+
+**Measured first**, on the studio's own scenes, two minutes each, a sample
+every half second: the body as a capsule standing on its surface, every
+surface point of the building inside it counted (below its knees, a surface
+facing its own way is floor).
+
+| Scene | Two bodies overlapping | A body > 5 cm into the building (> half its width) |
+| --- | --- | --- |
+| Joined by a bridge | 29.6% → **4.6%** | 6.5% (4.0%) → **3.8% (2.3%)** |
+| Exploring | 13.3% → **2.5%** | 6.0% (3.1%) → **1.3% (0.6%)** |
+| A bridge forms | 15.0% → **0.0%** | 4.2% (2.3%) → **0.2% (0.2%)** |
+| Shelter from rain | 0.0% → 0.3% | 34.9% (34.0%) → **0.1% (0.1%)** |
+| Winter dieback | 1.3% → 0.4% | 33.8% (0.8%) → **0.4% (0.1%)** |
+
+**The causes:** no personal space at all — both ranked the same lookout or
+resting place best and walked to it; a body drawn round a point with no
+thought for the wall beside it, the deck rising ahead or an inside corner; and
+cover counted from 0.8 units overhead, so in rain they sheltered under decks at
+half their height and stood through them.
+
+**The body is the model's own**, measured, never assumed: `measureBody` takes
+the model's bounds over the poses it spends its time in — idle, walking,
+discovering — so a new model, of any shape, brings its own room (the brief
+poses, puzzled and planting, reach further; a body the size of a bow would
+keep them a body-width too far apart all the time). Today: radius 0.53, height
+1.78. A test keeps the default the code starts with in step with the model.
+
+**Three uses:**
+
+- **Personal space** (`settle`, every frame, after they've moved): bodies
+  closer than two radii are pushed apart along their surfaces, half each;
+  surface points inside a body push it out (the deepest point in each
+  direction, not the sum). The result is an **offset** on where it is drawn,
+  eased in (14 a second) and relaxed back toward its cell (1.2 a second) only
+  when it touches nothing — never more than 1.7 radii, and never where the
+  shifted spot has no walkable cell under it (no stepping off a deck's edge
+  to make room). Its cells, route and choices are untouched.
+- **Places to stay** — rest, shelter, look out — skip cells where something
+  overhead is lower than the body (`fits`), and a spot another is at or
+  heading to costs 0.3 (`taken`): enough that a free one nearby wins.
+- **Cover** counts only above the body's top (lift + height, 2.08).
+
+**What didn't work, measured:**
+
+- *Headroom as a walkable rule.* It cut the bridge off: its rails are surfaces
+  above the deck, so 100 cells failed, and the inhabitants' building became a
+  39-cell island; they never moved. It decides where to stay instead.
+- *Relaxing while in contact.* Pulled back toward its cell against the push,
+  a body settled into what pushed it: two side by side 0.95 apart for a body
+  1.06 across, and one resting on a roof with its head in the wall beside it
+  for a whole winter (232 of 235 samples). Contact now holds the shift.
+- *Two on one spot apart along a fixed world axis* ran across the narrow
+  bridge, into its rails. Now along the way it faces — on a deck, along the
+  deck.
+- *A deck rising ahead counted as a wall* pushed two on the bridge back
+  together (0.77 apart). Below the knee, a surface facing its own way is floor.
+- *A shift cap of 1.2 radii* left one on a sloped roof against a taller wall
+  0.23 in it — its up tilted with the slope, so its head leaned in. 1.7.
+
+**From a wall onto a bridge.** Walking up a wall to a bridge above, one would
+sink into the building and come out on top of the deck. A bridge's support and
+root plate are surfaces like any other — laid round with cells on **every
+side**, including the side pressed against the wall, and some inside it where
+the root goes into the building. Those cells are the bridge's join to the wall:
+the nearest cells to the wall are the face against it, so that is where it is
+stitched (`appendSurfaces`, within 0.45). Walkable, as every surface of a mature
+structure is but its underside, one stood on them with its up pointing *into*
+the wall. Measured (a sample every 0.05 s, two minutes; the body's middle inside
+a block or a structure's slab):
+
+| Scene | Before | After |
+| --- | --- | --- |
+| Joined by a bridge | 139 of 4,800 | **3** |
+| Exploring | 55 of 4,800 | 2 |
+| Shelter from rain | 107 of 7,200 | **0** |
+| A bridge forms | 0 of 4,800 | 6 (walking a wall under a deck) |
+| Winter dieback | 0 of 7,200 | 0 |
+
+The fix is two parts, neither of which changes where they can go (the
+numbers are after both, and after the turning fix below):
+
+- **It keeps to the side it's on** (`facing` in `agent.ts`). Thin parts have
+  cells on both sides, so a step can be to a cell facing the opposite way. If
+  the next cell's normal would turn its up more than 120°, it stands on that
+  cell's other side. A real corner — a wall to a deck, a deck over its rim — is
+  90°, and turns as before.
+- **Out of any solid, the shortest way.** `settle` checks the body's feet,
+  middle and head against the solids themselves (blocks and structures' slabs —
+  prisms, so exactly) and moves it out — over the top, under, or past the
+  nearest side — eased, held while it would be inside without it, at most 1.5
+  units. For the cells with a solid on *both* sides (26 in the bridge scene: a
+  root inside the wall, wall cells behind a deck's root), reversing can't help;
+  this does.
+
+**Turning over.** A first version reversed each pressed cell's up in advance.
+Pressed was tested cell by cell, so on one plate some cells were reversed and
+their neighbours weren't, and a step between them turned the up 150–180°. The
+up is a blend of the two cells' normals, and halfway between opposite normals
+that blend is nearly nothing (measured 0.03). Its direction jumped, and the
+body swung over through the bridge: 97 samples mid-flip in two minutes, and the
+structure inside more than half the body's width in 60. Keeping to its side
+instead: no flips, 8. A test holds both.
+
+Two more ideas were measured and **not kept**, because each reshuffled where
+they go without a net gain (five-minute runs of three scenes; samples with the
+structure inside more than half the body's width):
+
+| | Bridge | Exploring | A bridge forms | All |
+| --- | --- | --- | --- | --- |
+| Keeping to its side (kept) | 18 | 52 | 27 | **97** |
+| … and tight cells cost a route 4× | 27 | 100 | 7 | 134 |
+| … and destinations must be clear all round | 55 | 25 | 29 | 109 |
+
+**What didn't work:** taking pressed cells out of the graph. It was the cure the
+measurement suggested — and it cut the bridge from the building: those cells
+were the only stitch between wall and bridge, and at the far end the root plate,
+lying on the wall, was the only way onto the other building (its nearest growth
+1.43 away). Joining the cells round a pressed group directly (steps of up to
+0.6) put one end back but not the other. A test now holds both: under 1% inside
+a solid, and the bridge's region still with both buildings in it.
+
+**Standing on what's there.** From the side, the Spreader floated over the
+bridge's deck and the creatures walked on air above it. The bridge's cells were
+right — 0.03 over the deck as drawn, as meant. The gaps were two fixed numbers
+meant for walls:
+
+- **Leaves** sat 0.08–0.11 off every surface, "far enough to clear a ledge".
+  That is what walls with string courses and frames need; a deck, a flat roof,
+  a rescue's lawn has nothing to clear.
+- **Creatures** stood a fixed 0.3 off every cell, "clear of the leaves" —
+  whatever grew there, or nothing.
+
+Measured against the deck as drawn (rays cast down onto the bridge's mesh):
+
+| Over the bridge's deck | Before | After |
+| --- | --- | --- |
+| A leaf's lowest point | 0.148 | **0.050** (0.03 of it the cell's own lift) |
+| A leaf's top | 0.207 | 0.108 |
+| A creature's feet, on leaves | 0.33 | **0.097** — just under the leaves' tops: in the mat, not over it |
+
+Now **leaves keep their clearance only where there is relief** — a ledge or a
+frame on the cell or straight above or below it — and elsewhere sit a hair off
+the surface (`wildform/leafPlacement.ts`, shared by the drawing and the
+inhabitants so the two agree). **Feet rest on the top of what grows** on the
+cell (its layers and a leaf's body), or on the bare surface, blended between
+cells as it walks and eased, so new growth lifts it rather than pops it. Side-on
+captures of the deck, a wall with a ledge and a flat roof, before and after,
+showed the gap gone and no leaf through a ledge; Play, close and from its usual
+distance, showed no flicker where leaves now sit 0.01 off a wall. Only the
+drawing changed — the growth, and the game, are as they were.
+
+**What remains** in Joined by a bridge: passing each other on the move (the
+offset eases in, it doesn't anticipate), and two at its one narrow lookout. The
+test holds both under a margin (`tests/space.test.ts`). It is a soft,
+kinematic answer — no momentum, no bumping — and a step toward the physical
+bodies proposed for collisions with character, not a replacement for them.
+
 ## Player-Assisted Rescue and Ground Vegetation
 
 *An inhabitant that lands on bare lawn can't walk home. The player can give it
@@ -815,6 +979,7 @@ real save and load.
 | `population.ts` | Play's and the Lab's: when to rebuild the graph, when inhabitants arrive |
 | `visibility.ts` | Show Inhabitants: the shared, stored display preference |
 | `scenarios.ts` | The studio's scenes, the rescue experiments (`RESCUES`), and their runner (`give`, `reload`) |
+| `space.ts` | Room for a body: the measured body, the surface index, `settle` (personal space and out of the walls), `fits` (headroom) |
 | `rescue.ts` | Rescue: planning (target, route, reasons), status read off the world, `tendRescues`, `restoreFallen` |
 | `RescuePanel.tsx` | The rescue card: stranded, Give Plant, its plant's progress, Save & reload |
 | `StateGraph.tsx`, `MindPanel.tsx` | The studio's state machine drawing, and its goal, needs, utilities and history |
@@ -892,7 +1057,14 @@ uses too.
 - **They are small in the whole game view** — legible up close, specks across
   the lawn. The studio has Follow for that; Play doesn't.
 - **At phone width Play hides the world menu, and with it Show Inhabitants.**
-- **They overlap each other**: no avoidance between inhabitants.
+- **Room for a body is soft** ([Room for a body](#room-for-a-body)): they slide
+  apart and out of walls, but don't bump or push each other; passing on the
+  move, two still pass through each other for a moment.
+- **Structures are stitched to buildings through their hidden faces.** The
+  creatures are drawn clear of them now, but the cells are still there and
+  plants grow on them too; laying structures' patches without the faces against
+  the wall, and stitching their open faces instead, would be the fix at the
+  source — it changes the growth, so the game's regression with it.
 - **Falling isn't simulated** — the rescue experiments place them on the lawn
   ([G](#g-technical-decisions-and-limitations)).
 - **Headless runs are slow**: in the browser tests the software renderer

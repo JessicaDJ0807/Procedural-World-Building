@@ -3,6 +3,7 @@ import { Batch, hash, ivyLeaf, leafMaterial, stemMaterial, vineLeaf } from '../g
 import type { Building } from '../green/building'
 import { MAX_LAYERS, ORPHAN, ROOT, type WildGrowth } from './growth'
 import { CLIMBER, WILD_SPECIES } from './species'
+import { LAYER_GAP, LEAF_STEP, standoff } from './leafPlacement'
 
 /**
  * Draws the two species so they read apart by shape, not only by colour.
@@ -22,7 +23,6 @@ import { CLIMBER, WILD_SPECIES } from './species'
 type Look = { lush: THREE.Color; dry: THREE.Color; stem: THREE.Color }
 
 /** How far each layer stands off the one beneath it, in metres. */
-const LAYER_GAP = 0.07
 /** Seeds this close to the ground get a stem from it; anything higher starts where it was planted. */
 const SEED_GROUND = 0.5
 
@@ -53,11 +53,12 @@ export class WildVegetation {
     this.leaves = WILD_SPECIES.map((sp, k) => new Batch(k === CLIMBER ? vineLeaf() : ivyLeaf(), leafMaterial(this.uStep, sp.look.young, 160, 30), b.count * LEAF[k].perCell * 2 + 64, true))
     for (const batch of this.leaves) batch.mesh.receiveShadow = true
     this.looks = WILD_SPECIES.map((sp) => ({ lush: new THREE.Color(sp.look.lush), dry: new THREE.Color(sp.look.dry), stem: new THREE.Color(sp.look.stem) }))
-    // Off the surface far enough to clear a ledge, with a jitter across it so
-    // the cell grid doesn't show.
+    // Off the surface: far enough to clear a ledge where there is one, a hair
+    // off it elsewhere (leafPlacement.ts) — with a jitter across it so the
+    // cell grid doesn't show.
     this.cellPos = new Float32Array(b.count * 3)
     for (let i = 0; i < b.count; i++) {
-      const off = 0.08 + hash(i * 3 + 2) * 0.03
+      const off = standoff(b, i)
       const ja = (hash(i * 3) - 0.5) * b.cell * 0.7
       const ju = (hash(i * 3 + 1) - 0.5) * b.cell * 0.7
       this.cellPos[i * 3] = b.px[i] + b.nx[i] * off + b.ax[i] * ja + b.ux[i] * ju
@@ -159,7 +160,8 @@ export class WildVegetation {
         m.makeBasis(xAxis.multiplyScalar(size * width), yAxis.multiplyScalar(size), zAxis.multiplyScalar(size))
         const ja = (hash(h + 3) - 0.5) * 0.14
         const ju = (hash(h + 4) - 0.5) * 0.14
-        const lift = sp === CLIMBER ? 0.02 : 0.01 + j * 0.012
+        // Each of a cell's Spreader leaves a step further off than the last, so they don't flicker into each other.
+        const lift = sp === CLIMBER ? 0.02 : 0.006 + j * LEAF_STEP
         m.setPosition(c.x + n.x * lift + t.x * ja + face.x * ju, c.y + n.y * lift + t.y * ja + face.y * ju, c.z + n.z * lift + t.z * ja + face.z * ju)
         colour.copy(this.looks[sp].dry).lerp(this.looks[sp].lush, wet)
         colour.offsetHSL((hash(h + 7) - 0.5) * 0.04, (hash(h + 8) - 0.5) * 0.16, (hash(h + 9) - 0.5) * 0.12)

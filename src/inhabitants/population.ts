@@ -1,6 +1,7 @@
 import type { BuildGame } from '../build/game'
 import { navFromGame, type NavGraph } from './nav'
 import { rehome, spawn, step, type Inhabitant } from './agent'
+import { settle } from './space'
 import type { Conditions } from './mind'
 import { seasonAt, seasonWeights } from '../game/seasons'
 
@@ -80,7 +81,12 @@ export class Population {
     const nav = this.nav
     if (!nav) return
     this.conditions = Population.conditionsOf(game, seasons)
-    for (const a of this.agents) step(a, nav, dt, this.conditions)
+    for (const a of this.agents) {
+      a.crowd = this.agents
+      step(a, nav, dt, this.conditions)
+    }
+    // Room for their bodies: apart from each other and out of the walls (space.ts).
+    settle(this.agents, nav, dt)
   }
 
   private populate(game: BuildGame) {

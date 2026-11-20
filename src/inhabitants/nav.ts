@@ -1,8 +1,10 @@
-import type { Building } from '../green/building'
+import type { Building, Volume } from '../green/building'
 import type { BuildGame } from '../build/game'
 import { SURFACE } from '../build/surfaces'
 import { toTown, type Living, type V3 } from '../build/living'
 import { Town } from '../build/town'
+import { currentBody, fits, surfaceIndex, type Body } from './space'
+import { stackTop } from '../wildform/leafPlacement'
 
 /**
  * Where an inhabitant can walk, and how to get there.
@@ -67,6 +69,15 @@ export class NavGraph {
   private readonly structureCells = new Map<number, number[]>()
   private readonly grid = new Map<string, number[]>()
 
+  /** The world's solids — the blocks and the structures' slabs — for keeping bodies out of them (space.ts). */
+  solids: Volume[] = []
+  /**
+   * Per cell, how far off its surface a body's feet rest: the top of what grows there
+   * (wildform/leafPlacement.ts' `stackTop`), or nothing on a bare surface. It stood a fixed 0.3
+   * off every cell, "clear of the leaves": 0.33 over a bridge's bare deck, 0.19 over its leaves.
+   */
+  stand: Float32Array = new Float32Array(0)
+
   constructor(building: Building, walkable: Uint8Array, place: Place[]) {
     this.building = building
     this.walkable = walkable
@@ -129,9 +140,20 @@ export class NavGraph {
     return [b.px[cell], b.py[cell], b.pz[cell]]
   }
 
+  /** Its surface's normal. Which side a body stands on is the body's own business (agent.ts' `facing`): thin parts have two. */
   normal(cell: number): V3 {
     const b = this.building
     return [b.nx[cell], b.ny[cell], b.nz[cell]]
+  }
+
+  /**
+   * Whether its body fits standing on a cell — nothing over its head lower than it is tall
+   * (space.ts). Not part of walkability: as a walkable rule it cut the bridge in "Joined by a
+   * bridge" off from the building (its rails are surfaces above the deck — 100 cells failed,
+   * leaving a 39-cell island). It decides where to *stay* instead (mind.ts).
+   */
+  fits(cell: number): boolean {
+    return headroom(this.building)[cell] === 1
   }
 
   reachable(a: number, b: number): boolean {
@@ -287,10 +309,28 @@ export function navFromGame(game: BuildGame): NavGraph {
     else walkable[i] = g.depth[i] > 0 && info.slope[i] < FACING_DOWN ? 1 : 0
   }
   const nav = new NavGraph(b, walkable, place)
+  nav.solids = game.sim.world.building.volumes
+  nav.stand = new Float32Array(N)
+  for (let i = 0; i < N; i++) nav.stand[i] = stackTop(b, i, g.depth[i])
   nav.sun = game.sim.world.sun
   nav.ground = game.sim.growth.ground
   for (const l of game.living) nav.kinds.set(l.id, l.kind)
   return nav
+}
+
+/** Per cell, whether the body fits on it (space.ts' `fits`): the building's geometry only, so worked out once per building. */
+const headrooms = new WeakMap<Building, { body: Body; ok: Uint8Array }>()
+function headroom(b: Building): Uint8Array {
+  const body = currentBody()
+  let h = headrooms.get(b)
+  if (!h || h.body !== body) {
+    const ok = new Uint8Array(b.count)
+    const index = surfaceIndex(b)
+    for (let i = 0; i < b.count; i++) ok[i] = fits(b, i, body, index) ? 1 : 0
+    h = { body, ok }
+    headrooms.set(b, h)
+  }
+  return h.ok
 }
 
 /** Whether a ground cell is mature mat (see GROUND_MATURE). */

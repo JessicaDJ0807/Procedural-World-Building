@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { setBody, type Body } from './space'
 import { ivyLeaf } from '../green/vegetation'
 import { COATS, type Behavior, type Inhabitant } from './agent'
 
@@ -71,11 +72,38 @@ function helpMaterial(): THREE.SpriteMaterial {
   return help
 }
 
+/**
+ * The body this model has, for space.ts: measured from its bounds over the poses it spends its
+ * time in (idle, walking, discovering) — not from fixed numbers, so a new model, of any shape,
+ * brings its own. The brief poses (puzzled, planting) reach further and are left out: a body
+ * the size of a bow would keep them a body-width too far apart all the time.
+ */
+export function measureBody(): Body {
+  const m = inhabitantModel(0)
+  const box = new THREE.Box3()
+  for (const pose of ['idle', 'walk', 'discover'] as Pose[])
+    for (let t = 0; t < 4; t += 0.05) {
+      m.animate(pose, t)
+      m.group.updateMatrixWorld(true)
+      box.union(new THREE.Box3().setFromObject(m.group))
+    }
+  const s = box.getSize(new THREE.Vector3())
+  return { radius: Math.max(s.x, s.z) / 2, height: box.max.y - Math.min(0, box.min.y), lift: LIFT }
+}
+
+const add3 = (p: number[], q: number[]) => [p[0] + q[0], p[1] + q[1], p[2] + q[2]]
+
 /** Drawn at this scale: modelled at 0.55 units, shown at 1.1. */
 export const SIZE = 2
 export const HEIGHT = 0.55 * SIZE
-/** How far off the surface it stands: clear of the leaves growing there. */
-const LIFT = 0.3
+/**
+ * How far off the surface it stands, for the body's measure (space.ts): a typical leaf mat's top.
+ * Where it is drawn, it stands on what is actually under it (agent.ts' `stand`) — at a fixed 0.3
+ * its feet were 0.33 over a bridge's bare deck, 0.19 over its leaves.
+ */
+const LIFT = 0.07
+/** A hair between feet and what they stand on, so soles don't flicker into leaves. */
+const FOOT = 0.01
 
 /** Geometry shared by every inhabitant; materials are per coat. */
 const shared = (() => {
@@ -224,6 +252,11 @@ const vRight = new THREE.Vector3()
 export class InhabitantsView {
   readonly group = new THREE.Group()
   private models = new Map<number, InhabitantModel>()
+
+  constructor() {
+    // The room a body takes is the model's own, measured once — so a new model needs nothing else.
+    setBody(measureBody())
+  }
   /** The help bubble over each one stranded on the lawn (a fallen one that can be given a plant). */
   private helps = new Map<number, THREE.Sprite>()
   private time = 0
@@ -269,9 +302,12 @@ export class InhabitantsView {
       vRight.crossVectors(vUp, vFwd).normalize()
       basis.makeBasis(vRight, vUp, vFwd)
       m.group.quaternion.setFromRotationMatrix(basis)
-      // Stand off the surface, clear of the leaves — but on bare lawn (fallen, off the graph) on it.
-      const lift = a.fallen && a.cell < 0 ? 0.04 : LIFT
-      m.group.position.set(a.pos[0] + vUp.x * lift, a.pos[1] + vUp.y * lift, a.pos[2] + vUp.z * lift)
+      // Stand off the surface, clear of the leaves — but on bare lawn (fallen, off the graph) on it —
+      // shifted by the room its body needs (space.ts' `settle`).
+      // On what is under it (agent.ts' `stand`): the leaves' top, or the bare surface.
+      const lift = (a.fallen && a.cell < 0 ? 0.04 : a.stand) + FOOT
+      const o = add3(a.offset, a.exit)
+      m.group.position.set(a.pos[0] + o[0] + vUp.x * lift, a.pos[1] + o[1] + vUp.y * lift, a.pos[2] + o[2] + vUp.z * lift)
       m.animate(poseOf(a.behavior, a.next >= 0), this.time + a.id * 1.7)
     }
     for (const [id, m] of this.models) {

@@ -480,6 +480,7 @@ src/
 │   ├── population.ts         Play's and the Lab's inhabitants
 │   ├── visibility.ts         Show Inhabitants, a stored display preference
 │   ├── scenarios.ts          The studio's test scenes, each a real game
+│   ├── space.ts              Room for a body: measured from the model; apart from each other, out of the walls
 │   ├── rescue.ts             Rescue: planning a plant for a fallen one, its status read off the world, tending
 │   ├── RescuePanel.tsx       The rescue card: stranded, Give Plant, its plant's progress
 │   ├── StudioViewport.tsx    The studio's stage: scenes, overlays, click to send
@@ -502,6 +503,7 @@ src/
 │   ├── sim.ts                One run: steps, mutations, events, the Midterm Demo
 │   ├── platformMesh.ts       The Living Platform as geometry, grown in
 │   ├── wildVegetation.ts     The two species drawn by shape
+│   ├── leafPlacement.ts      Where leaves sit off their surface, and the top of what grows: shared with the inhabitants
 │   ├── WildViewport.tsx      Scene, views, annotations, timeline re-runs
 │   ├── WildformPage.tsx      The presentation sidebar
 │   └── wildform.css          The midterm page's look
@@ -597,6 +599,7 @@ public/
 tests/
 ├── landscape.test.ts         The land: seeded, the town's ground untouched, gentle hills, a mixed forest, the stream in its banks, paths, saving
 ├── inhabitants.test.ts       Goals and states: rest, shelter in rain, natures, replanning when growth withers, only listed transitions
+├── space.test.ts             Room for a body: the measured body, settling apart, taken spots, the bridge scene's overlaps
 ├── rescue.test.ts            Rescue: A–E, bare lawn never walkable, touching isn't joining, save and load, untouched without one
 ├── debug.test.ts             The Debug layer reads the game's own answers and changes nothing
 ├── seeds.test.ts             Seed counting: planting, refusals, growth, undo, save and load (npm test)

@@ -347,6 +347,13 @@ mature living architecture**, so what they can reach is the plants' doing.
   travelling, resting, observing, no route, stranded — whose transitions are
   one table that every change is checked against, and that the Inhabitants
   page draws its graph from.
+- **Room for a body:** a capsule **measured from the model** (radius 0.53,
+  height 1.78 today); each frame bodies closer than two radii slide apart along
+  their surfaces, and surface points inside one push it out — an eased offset
+  on where it's drawn, never off its footing. Places to stay need headroom; a
+  spot another is at or going to costs more. In Joined by a bridge, bodies
+  overlapping fell from 29.6% of the time to 4.6%.
+  [Details](inhabitants.md#room-for-a-body).
 - **Population (Play and the Lab):** one per 120 walkable cells, up to six.
   They only read the game; nothing about them is saved.
 - **Rescue (the studio's experiments):** one that lands on bare lawn is off the

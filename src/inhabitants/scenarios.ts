@@ -8,6 +8,7 @@ import { SEASONS } from '../game/seasons'
 import { groundY } from '../build/rescue'
 import { deserializeWorld, serializeWorld } from '../build/worldState'
 import { giveRescuePlant, restoreFallen, tendRescues } from './rescue'
+import { settle } from './space'
 
 /**
  * The Inhabitants studio's test scenes: each a real Build game, set up from
@@ -350,6 +351,11 @@ export class StudioSim {
     // Fallen ones: got up, connected, failed, home — read off the world as it now is.
     if (this.scenario.rescue) tendRescues(this.game, this.nav, this.agents)
     const c = this.conditions
-    for (const a of this.agents) step(a, this.nav, dt, c)
+    for (const a of this.agents) {
+      a.crowd = this.agents
+      step(a, this.nav, dt, c)
+    }
+    // Room for their bodies: apart from each other and out of the walls (space.ts).
+    settle(this.agents, this.nav, dt)
   }
 }

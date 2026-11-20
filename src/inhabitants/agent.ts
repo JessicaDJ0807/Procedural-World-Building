@@ -1,6 +1,7 @@
 import type { V3 } from '../build/living'
 import type { NavGraph } from './nav'
 import { DEFAULT_CONDITIONS, GOAL_NAMES, coldLevel, comfortAt, decide, exposedComfort, smooth, traitsFor, type Conditions, type Decision, type Goal, type Needs, type Traits } from './mind'
+import { currentBody } from './space'
 
 /**
  * An inhabitant: a small creature that lives on the green, and the one state
@@ -147,6 +148,17 @@ export type Inhabitant = {
   pos: V3
   up: V3
   heading: V3
+  /**
+   * Which way it stands out from its cell, and from the cell it is stepping to: the surface's
+   * normal, or its reverse (`facing`). Thin parts of a structure have two sides, and its cells are
+   * laid on both — a bridge's support has cells on its back, against the wall — so a step can be to
+   * a cell facing the opposite way. Taken as it comes, the up swung through half a turn in one step
+   * (its blend passing through nearly nothing) and the body turned over through the bridge.
+   */
+  side: V3
+  nextSide: V3
+  /** How far off the surface its feet rest here: what grows under it (nav.stand), blended between cells as it walks. */
+  stand: number
   behavior: Behavior
   /** Seconds since the behavior began. */
   age: number
@@ -195,6 +207,14 @@ export type Inhabitant = {
   fallen: { home: V3 | null } | null
   /** The rescue it was given, while that plant is its way home; −1 otherwise. */
   rescue: number
+
+  // --- room for its body (space.ts) ---
+  /** Where its body is shifted from its point on the surface, so it isn't inside another or the building. Drawn, not walked. */
+  offset: V3
+  /** And how far it is moved out of a solid it would otherwise be inside (a structure's root in a wall): not along its surface. */
+  exit: V3
+  /** The others it shares a world with, set by whoever runs them: for not choosing a spot another is at, or going to. */
+  crowd: Inhabitant[] | null
 }
 
 /** A small seeded random stream (mulberry32): the same seed, the same wandering. */
@@ -245,6 +265,9 @@ export function spawn(id: number, nav: NavGraph, cell: number, seed: number, nat
     pos: nav.pos(cell),
     up: nav.normal(cell),
     heading: [1, 0, 0],
+    side: nav.normal(cell),
+    nextSide: nav.normal(cell),
+    stand: nav.stand[cell] ?? 0,
     behavior: 'idle',
     age: 0,
     why: 'Just arrived',
@@ -272,6 +295,9 @@ export function spawn(id: number, nav: NavGraph, cell: number, seed: number, nat
     recheck: RECHECK_SECONDS,
     fallen: null,
     rescue: -1,
+    offset: [0, 0, 0],
+    exit: [0, 0, 0],
+    crowd: null,
   }
   a.visits.set(bucket(a.pos), 4)
   return a
@@ -304,6 +330,31 @@ function stop(a: Inhabitant) {
   a.destination = -1
   a.destinationPos = null
   a.target = -1
+}
+
+/**
+ * Its feet on what is under it: the top of the leaves, or the bare surface — blended from the cell
+ * it left to the one it is stepping to, so it steps up onto a mat and down off it. Eased, so new
+ * growth under a resting one lifts it rather than pops it.
+ */
+function standOn(a: Inhabitant, nav: NavGraph) {
+  if (a.cell < 0) return
+  const here = nav.stand[a.cell] ?? 0
+  const want = a.next >= 0 ? here + ((nav.stand[a.next] ?? 0) - here) * a.t : here
+  a.stand += (want - a.stand) * 0.35
+}
+
+/**
+ * Which way a body stands out from a cell, coming with `up`: its normal — or the reverse, if that
+ * would turn it over more than TURN (a two-sided thin part, stepped onto from its other side).
+ * Measured in "Joined by a bridge": the step from a wall onto a support's back was 180°, its up
+ * blended through 0.09, and the body swung through the bridge. A corner — a wall to a deck's top,
+ * a deck's top over its rim — is 90°, and turns as before.
+ */
+const TURN = -0.5
+export function facing(nav: NavGraph, cell: number, up: V3): V3 {
+  const n = nav.normal(cell)
+  return n[0] * up[0] + n[1] * up[1] + n[2] * up[2] < TURN ? [-n[0], -n[1], -n[2]] : n
 }
 
 /** Starts a walk to a cell: true if there is a route. */
@@ -395,6 +446,7 @@ export function returnHome(a: Inhabitant, nav: NavGraph, at: number, why: string
   a.t = 0
   a.pos = nav.pos(at)
   a.up = nav.normal(at)
+  a.side = a.nextSide = a.up
   let to = home ? nav.nearest(home, 1.5, nav.region[at]) : -1
   if (to < 0 || to === at) to = -1
   a.fallen = null
@@ -430,6 +482,8 @@ export function rehome(a: Inhabitant, nav: NavGraph) {
     return
   }
   a.cell = here
+  // Its footing again, on the side it was standing on.
+  a.side = a.nextSide = facing(nav, here, a.up)
   if (a.behavior === 'stranded') enter(a, 'idle', 'Found its footing again')
   if (a.destinationPos && (a.behavior === 'exploring' || a.behavior === 'discovering' || a.behavior === 'travelling')) {
     const to = nav.nearest(a.destinationPos, 0.6)
@@ -525,7 +579,11 @@ function record(a: Inhabitant, d: Decision) {
 function self(a: Inhabitant) {
   // Idle, it is choosing afresh: no goal to favour, only the one it just finished.
   const idle = a.behavior === 'idle'
-  return { cell: a.next >= 0 ? a.next : a.cell, pos: a.pos, needs: a.needs, traits: a.traits, known: a.known, familiar: (p: V3) => familiarity(a, p), goal: idle ? null : a.goal, recent: idle ? a.goal : null, rng: a.rng }
+  // Spots another is at or going to: taken. Without it both chose the same lookout and stood inside each other.
+  const others = (a.crowd ?? []).filter((o) => o !== a && o.cell >= 0)
+  const room = 2 * currentBody().radius
+  const taken = (p: V3) => others.some((o) => Math.hypot(o.pos[0] - p[0], o.pos[1] - p[1], o.pos[2] - p[2]) < room || (!!o.destinationPos && Math.hypot(o.destinationPos[0] - p[0], o.destinationPos[1] - p[1], o.destinationPos[2] - p[2]) < room))
+  return { cell: a.next >= 0 ? a.next : a.cell, pos: a.pos, needs: a.needs, traits: a.traits, known: a.known, familiar: (p: V3) => familiarity(a, p), goal: idle ? null : a.goal, recent: idle ? a.goal : null, rng: a.rng, taken }
 }
 
 /**
@@ -541,6 +599,7 @@ export function consider(a: Inhabitant, nav: NavGraph, c: Conditions = DEFAULT_C
 export function step(a: Inhabitant, nav: NavGraph, dt: number, c: Conditions = DEFAULT_CONDITIONS) {
   a.age += dt
   a.clock += dt
+  standOn(a, nav)
   if (a.fallen) {
     // On the lawn: getting up, planting, waiting. Whether it is connected — and when its plant
     // fails or brings it home — is rescue.ts's to say (`tendRescues`): it reads the game.
@@ -687,6 +746,7 @@ function move(a: Inhabitant, nav: NavGraph, dt: number) {
       }
       a.next = n
       a.t = 0
+      a.nextSide = facing(nav, n, a.side)
     }
     const from = nav.pos(a.cell)
     const to = nav.pos(a.next)
@@ -696,13 +756,14 @@ function move(a: Inhabitant, nav: NavGraph, dt: number) {
     budget -= dtT * d
     a.walked += dtT * d
     a.pos = add(from, scale(sub(to, from), a.t))
-    a.up = norm(add(scale(nav.normal(a.cell), 1 - a.t), scale(nav.normal(a.next), a.t)))
+    a.up = norm(add(scale(a.side, 1 - a.t), scale(a.nextSide, a.t)))
     // Forward: the direction of travel, laid flat on the surface.
     const dir = norm(sub(to, from))
     const along = sub(dir, scale(a.up, dir[0] * a.up[0] + dir[1] * a.up[1] + dir[2] * a.up[2]))
     if (len(along) > 1e-3) a.heading = norm(along)
     if (a.t >= 1 - 1e-6) {
       a.cell = a.next
+      a.side = a.nextSide
       a.next = -1
       a.t = 0
       // Learning the ground: a new neighbourhood satisfies a little curiosity.
