@@ -3,7 +3,7 @@ import { ConfigPanel } from '../ConfigPanel'
 import { InfoTip } from '../InfoTip'
 import { Slider } from '../Slider'
 import { Workspace } from '../Workspace'
-import { TAB_SHOW, creatureSpec, defaultCreatureSettings, type CreatureSettings, type CreatureTab } from '../config/creatureConfig'
+import { TAB_SHOW, creatureSpec, defaultCreatureSettings, type CreatureMode, type CreatureSettings, type CreatureTab, type DesignState } from '../config/creatureConfig'
 import { RULES, TIRED, RESTED, HUNGRY, type RuleId } from '../creatures/behavior'
 import { ATTACH_COLOUR, JOINT_COLOURS } from '../creatures/creatureMeshes'
 import { CreatureViewport, type DebugShow } from '../creatures/CreatureViewport'
@@ -26,6 +26,7 @@ import {
 } from '../creatures/genome'
 import { Lab, effortOf, type LabReport } from '../creatures/lab'
 import type { Creature, Joint } from '../creatures/skeleton'
+import { DesignLab } from '../creatures/design/DesignLab'
 import '../study/study.css'
 import '../creatures/creatures.css'
 
@@ -145,30 +146,47 @@ export function CreaturesPage() {
   const explanation = EXPLANATIONS[s.tab]
   const c = lab.creature
 
+  const library = (
+    <ConfigPanel
+      spec={creatureSpec}
+      settings={settings}
+      onLoad={(next) => {
+        setSelected(-1)
+        setChanges([])
+        lab.reseed(next.seed)
+        setSettings(next)
+      }}
+    />
+  )
+  const header = (
+    <header className="creature-header">
+      <h2>Topic 11: Creatures</h2>
+      <div className="segmented creature-segmented creature-mode" role="radiogroup" aria-label="Lab">
+        {([['lab', 'Creature lab'], ['design', 'Design lab']] as [CreatureMode, string][]).map(([m, label]) => (
+          <button key={m} type="button" role="radio" aria-checked={s.mode === m} className={`segmented-option${s.mode === m ? ' is-active' : ''}`} onClick={() => set('mode', m)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p>
+        {s.mode === 'lab'
+          ? 'An interactive creature laboratory: a body grown from a genome, legs placed by gait and inverse kinematics, senses and decisions that choose how it moves, and mutation that makes the next one.'
+          : 'A character-design experiment for Wildform\'s inhabitants: small forest creatures of one species, told apart by silhouette, a botanical crown, and a personality that shows in how they stand and move.'}
+      </p>
+    </header>
+  )
+
+  if (s.mode === 'design') {
+    return <DesignLab state={s.design} update={(fn: (d: DesignState) => DesignState) => setSettings((cur) => ({ ...cur, design: fn(cur.design) }))} library={library} header={header} />
+  }
+
   return (
     <Workspace
       topic="creatures"
-      library={
-        <ConfigPanel
-          spec={creatureSpec}
-          settings={settings}
-          onLoad={(next) => {
-            setSelected(-1)
-            setChanges([])
-            lab.reseed(next.seed)
-            setSettings(next)
-          }}
-        />
-      }
+      library={library}
       inspector={
         <aside className="control-sidebar creature-sidebar" aria-label="Creature lab controls">
-          <header className="creature-header">
-            <h2>Topic 11: Creatures</h2>
-            <p>
-              An interactive creature laboratory: a body grown from a genome, legs placed by gait and inverse kinematics,
-              senses and decisions that choose how it moves, and mutation that makes the next one.
-            </p>
-          </header>
+          {header}
 
           <div className="creature-tabs" role="tablist" aria-label="Systems">
             {TABS.map((t) => (

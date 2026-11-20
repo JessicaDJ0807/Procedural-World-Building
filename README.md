@@ -207,7 +207,7 @@ chapter in [`docs/topics/`](docs/topics/).
 </tr>
 <tr>
 <td valign="top"><a href="docs/topics/topic-11-creatures.md"><img src="docs/images/readme-topic-11-creatures.jpg" alt="Topic 11: six creatures rolled from seeds — branching quadrupeds with fronds and forked toes, a winged legless slug, a six-legged lizard, a horned eight-legged walker"></a><br><b><a href="docs/topics/topic-11-creatures.md">11 · Creatures</a></b> — a creature lab: a genome grows a skinned body on a spine, gaits are tables of phases with two-bone IK, senses come from the anatomy, mutation is repaired. On a straight path, planted feet stay exactly put for all 277 random legged creatures tested.</td>
-<td valign="top"></td>
+<td valign="top"><a href="docs/topics/topic-11-creatures.md#f-design-lab"><img src="docs/images/readme-topic-11-design-lab.jpg" alt="Topic 11 Design Lab: six small forest creatures of one species in a row, each with a different botanical crown — leaves, a mushroom cap, twigs, tendrils, drooping strands, seed pods"></a><br><b><a href="docs/topics/topic-11-creatures.md#f-design-lab">11 · Creatures — Design Lab</a></b> — a look for Wildform's inhabitants: one species, five body shapes, six botanical crowns, personality shown in posture and motion, compared in silhouette from Wildform's camera. Across 40 galleries, crowns lift the closest pair's distinctness from 0.10 to 0.23. Then <a href="docs/topics/topic-11-creatures.md#g-design-lab-life">life</a>: a garden where they play chase, camouflage partway when shy, and grow a bridge, arch, pod or column where two meet — and readable palettes, pale bodies with dark limbs, that lift the worst-ground contrast from 1.36–1.66× to 2.50–2.78×.</td>
 </tr>
 </table>
 
@@ -289,7 +289,7 @@ src/
 │   ├── BranchingPage.tsx     Topic 8 — grammar, geometry, distribution, LOD, display
 │   ├── AgentsPage.tsx        Topic 9 — presets, parameters, inspector, state diagram, measurements
 │   ├── CityPage.tsx          Topic 10 — five experiment tabs, decision list, probe, measurements
-│   └── CreaturesPage.tsx     Topic 11 — five system tabs, gait diagram, rules, genotype, inspector, statistics
+│   └── CreaturesPage.tsx     Topic 11 — the creature lab (five system tabs, gait diagram, rules, genotype, inspector) and the switch to the Design Lab
 ├── SceneCanvas.tsx           Topic 1 Three.js scene, render loop, disposal
 ├── RotationGizmo.tsx         Draggable XYZ orientation widget
 ├── shapes.ts                 Shape definitions and geometry factory
@@ -389,7 +389,30 @@ src/
 │   ├── labMeshes.ts          Habitat meshes; sensor, target and path overlays
 │   ├── CreatureViewport.tsx  Renderer, fixed-step loop, walk-in-place offset, camera follow, joint picking
 │   ├── explanations.ts       Concept, algorithm, parameters and Wildform use, per system
-│   └── creatures.css         Tabs, stat tiles, footfall diagram, rules, genotype, the phone layout
+│   ├── creatures.css         Tabs, stat tiles, footfall diagram, rules, genotype, the phone layout
+│   └── design/               The Design Lab — forest inhabitants of one species, for Wildform
+│       ├── params.ts         The design record (body, crown, palette, traits), its ranges, repair, parsing
+│       ├── generate.ts       Four presets, the gallery dealer, regenerate, the starter set
+│       ├── palettes.ts       Readable palettes (pale body, dark limbs) and the muted originals, measured against Wildform's ground
+│       ├── personality.ts    Traits to a demeanour: posture, crown perk, bounce, tempo, glances, hesitation
+│       ├── geometry.ts       Tapered tube, ribbon, lathe, ellipsoid — each vertex with a bend weight
+│       ├── crowns.ts         Six crown generators, each a different shape class, with spring constants
+│       ├── model.ts          A design built: joints, meshes, the crown on its collar, the 80% rule
+│       ├── animate.ts        Five actions × the demeanour, mood, crown springs, per-vertex bend
+│       ├── silhouette.ts     Ink masks compared by intersection over union
+│       ├── storage.ts        The browser shelf, JSON export and import
+│       ├── views.ts          Wildform's camera and the mask settings
+│       ├── look.ts           Rim light, camouflage and the contact shadow: one shader patch per creature
+│       ├── habitat.ts        The garden's layout and its five grounds
+│       ├── life.ts           Behaviour machine, camouflage, playful chase, meetings and growth events (pure)
+│       ├── habitatMesh.ts    The garden drawn: wall and ivy, planters, moss, flowers, meadow
+│       ├── structureMesh.ts  Bridge, arch, pod, column — grown along their curves, a bridge from both ends
+│       ├── particles.ts      The growth events' pooled particles: motes, leaves, glows
+│       ├── habitatScene.ts   Life driving the animators; structures, effects and debug overlays
+│       ├── explanations.ts   Concept, algorithm, parameters and Wildform use, per section
+│       ├── DesignViewport.tsx  One, gallery or habitat; colour or ink; readability views; the loupe, picking
+│       ├── DesignLab.tsx     The editor: six sections, presets, keep, statistics
+│       └── design.css        Crown and preset pickers, palettes, comparison table, overlays
 ├── AuthBar.tsx               Header sign-in / sign-out
 ├── Workspace.tsx             Three resizable columns: library, canvas, inspector
 ├── ViewControls.tsx          Floating View popover over the viewport, display-only controls
@@ -512,7 +535,7 @@ src/
 │   ├── branchingConfig.ts    Topic 8's saved shape, and its slider definitions
 │   ├── agentConfig.ts        Topic 9's saved shape: seed, parameters, placed blocks
 │   ├── cityConfig.ts         Topic 10's saved shape: seed and every experiment's parameters; slider definitions
-│   └── creatureConfig.ts     Topic 11's saved shape: genome, origin, parent, overlays per tab
+│   └── creatureConfig.ts     Topic 11's saved shape: genome, origin, parent, overlays per tab; the Design Lab's gallery and view
 ├── project/                  The Project section — separate from the topics, not a topic itself
 │   ├── ProjectLayout.tsx     Reading shell: measured column (or wide page), own scroller
 │   ├── ProjectOverview.tsx   The idea, the question, the system as a flow, scope
@@ -571,7 +594,9 @@ tests/
 ├── agents.test.ts            Topic 9: determinism, no agent in a wall, states, evaporation, emergence, blocks, saved shape
 ├── city.test.ts              Topic 10: polygon split, planar roads on land, plots off roads, threshold, coherence, buildings, saved shape
 ├── citySim.test.ts           Topic 10 F–H: A* vs Dijkstra, replay, schedules, travellers on roads, allocation, policies, closures
-└── creatures.test.ts         Topic 11: repair, the skeleton tree, IK, gait tables, planted feet, slither, perception, rules, replay, mutation
+├── creatures.test.ts         Topic 11: repair, the skeleton tree, IK, gait tables, planted feet, slither, perception, rules, replay, mutation
+├── creatureDesign.test.ts    Topic 11 Design Lab: determinism, repair, 1.1-unit height, every crown, the 80% rule, traits, animation, JSON, IoU, saved shape
+└── creatureLife.test.ts      Topic 11 Design Lab life: starter six unchanged, palette contrast, play and growth in three gardens, camouflage, phases, bridges from both ends
 
 scripts/
 ├── run-tests.mjs             Bundles tests/*.test.ts with rolldown and runs them on node:test

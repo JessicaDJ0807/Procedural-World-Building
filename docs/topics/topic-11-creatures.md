@@ -4,7 +4,11 @@ Jessica Hsiao · Procedural World Building
 
 *An interactive creature laboratory: a body grown from a genome, legs placed
 by gait and inverse kinematics, senses and decisions that choose how it
-moves, and mutation that makes the next one.*
+moves, and mutation that makes the next one. And a Design Lab beside it:
+small forest creatures of one species, told apart by silhouette, a botanical
+crown and a personality, judged at Wildform's scale — and a garden for them
+to live in, where they play chase, camouflage, and grow living structures
+where they meet.*
 
 From the Procedural Creature Architecture lecture (DESIGN 6197/4197): body
 plan, anatomy, perception, locomotion, traits, behavioural control,
@@ -26,6 +30,8 @@ overlay, and every number on screen is measured from the creature on screen.
 - [C. Locomotion](#c-locomotion) — gaits as tables of phases, planted feet, two-bone IK
 - [D. Behaviour](#d-behaviour) — senses from the body, a decision list, a speed
 - [E. Variation](#e-variation) — genotype, phenotype, mutation and repair
+- [F. Design Lab](#f-design-lab) — one species of forest inhabitants: bodies, botanical crowns, personality, silhouettes at Wildform's scale
+- [G. Design Lab: life](#g-design-lab-life) — readable palettes, a habitat, camouflage, playful chase, and what grows where two meet
 - [Debug overlays](#debug-overlays)
 - [Cost](#cost)
 - [Saving a world](#saving-a-world)
@@ -34,6 +40,9 @@ overlay, and every number on screen is measured from the creature on screen.
 - [Notes](#notes) — what went wrong, and what it taught
 
 ## What is on the page
+
+Two labs on one page, switched at the top of the panel: the **Creature lab**,
+described here and in A–E, and the **Design lab**, in [F](#f-design-lab).
 
 Five tabs, **A Body · B Anatomy · C Motion · D Behaviour · E Variation**, over
 one creature. Each tab shows its own controls and a four-part explanation:
@@ -93,6 +102,29 @@ an asymmetric creature's uneven legs. The body seed is a gene rather than a
 hash of the others for a reason. If it were derived from the other genes,
 dragging the body-length slider would reshuffle every segment. The habitat
 is seeded too, and a test replays five minutes of behaviour exactly.
+
+The Design Lab is a separate module tree, `src/creatures/design/`, with the
+same split. Its view and editor sit on top, and nothing below them imports
+React or the page:
+
+```
+params.ts       Design: body, crown, palette, traits, name, seed ── repair, parseDesign
+palettes.ts     readable and original palettes                ── measured against Wildform's ground
+generate.ts     presets, the gallery dealer, regenerate
+personality.ts  traits ──► demeanour (ten numbers)
+geometry.ts     tube, ribbon, lathe, ellipsoid — each vertex tagged with a bend weight
+crowns.ts       six crown generators ──► parts with spring constants
+model.ts        Design ──► CreatureModel: joints, meshes, crown parts (three.js)
+animate.ts      Animator: actions × demeanour ──► pose; crown springs; per-vertex bend
+silhouette.ts   masks ──► IoU, nearest neighbours           (pure)
+storage.ts      shelf and JSON                               (browser)
+look.ts         rim light, camouflage, contact shadow        (a shader patch)
+habitat.ts      the garden's layout and zones                 (pure)
+life.ts         the behaviour machine, camouflage, play, meetings and growth events  (pure)
+habitatMesh.ts, structureMesh.ts, particles.ts               the garden, what grows, the effects
+habitatScene.ts life ──► the creatures' animators, structures, effects, overlays
+DesignViewport.tsx, DesignLab.tsx                            the view and the editor
+```
 
 ## A. Body morphology
 
@@ -420,6 +452,534 @@ needs, but does not take away what it no longer needs.
 parent on the left. Each mutation makes the creature on screen the parent of
 the next. *Reset* goes back to the seed's original.
 
+## F. Design Lab
+
+![Six creatures of one species in a row: Pip, a bean with two upright leaves; Momo, round with a mushroom cap; Twig, tall and slender under a branching crown; Nori, curled tendrils; Lumi, drooping strands; Tavi, squat with seed pods on stalks](../images/readme-topic-11-design-lab.jpg)
+
+The anatomy lab (A–E) takes a creature apart. The Design Lab asks a
+different question, for Wildform: its inhabitants have a working mind but
+all look alike, one soft egg with an ivy leaf, differing only in coat
+colour. Can a few procedural rules produce small forest creatures that are
+clearly **one species**, yet each recognisable as an individual, from
+Wildform's camera, by shape alone?
+
+It is the second mode of the same page: **Creature lab · Design lab** at the
+top of the panel. Six sections, **1 Body · 2 Crown · 3 Traits · 4 Motion ·
+5 Gallery · 6 Life**, edit one creature in a gallery of four to eight. The
+viewport shows **One**, the whole **Gallery**, or the **Habitat** they live
+in ([G](#g-design-lab-life)), in **Colour** or **Silhouette**, through a
+**Studio** camera or **Wildform**'s. (The fourth section was *Animation*; with
+six tabs in the row its name was cut to "Anima…", so it is *Motion* now.)
+
+| Section | Controls |
+| --- | --- |
+| **All** | Name, seed, **Regenerate** (re-roll body and crown from the next seed, keeping name, personality, shape, crown type and palette), **Surprise** (re-roll those too), **Copy seed**; presets **Explorer · Homebody · Lookout · Wanderer**, and Reset to the one it came from |
+| **1 Body** | Shape (Round / Pear / Slender / Squat / Bean), Body height, Body width, Head proportion; Leg length, Arm length; Eye size, Eye spacing; Palette |
+| **2 Crown** | Type (A Leaf crown, B Curled tendrils, C Seed pods, D Mushroom cap, E Drooping foliage, F Branching twigs); Attachment (Top / Back / Brow / Side); Size, a count, Spread, Curvature, Angle, Asymmetry, and one accent per type |
+| **3 Traits** | Curiosity, Caution, Energy, Comfort, Playfulness, Sociability; the ten demeanour numbers the first four produce; the mood now |
+| **4 Motion** | Idle / Walk / Curious / Excited / Rest, Play / Pause, Reset view, Animation speed, Walk in place or on a circle |
+| **5 Gallery** | Number of creatures (4–8), Gallery seed, **Regenerate**, the creatures as chips (click to edit), **Measure silhouettes** |
+| **6 Life** | Garden seed, **New garden**, **Trigger a meeting** (and what it grows); Palettes (Readable / Original), Readability view (Normal / Values / Spotlight), Contrast assist; Camouflage; Playful chase, How often, Chase length, Chase speed, Detection radius; Grow on meeting, Effects, Particles; Debug: Behavior labels, Detection radius, Growth paths and contact; each creature's state now, and the latest happenings |
+| **Keep** | **Save** to this browser, the saved shelf (load, delete), **Export JSON** (one creature), **Export gallery**, **Import JSON**, **Screenshot** (PNG) |
+
+*The figures in F were captured with the original, muted palettes, before
+[G](#g-design-lab-life) made the readable set the default. 6 Life →
+Palettes → Original shows the lab as they show it.*
+
+### One species: the shared rules
+
+A family resemblance comes from rules every member keeps, not from
+sameness. Whatever the sliders say, every creature has:
+
+- a torso and a head that **overlap, with no neck**: the head sits into the
+  body like an acorn in its cup;
+- a **pale face mask and belly** over the body colour;
+- two **bead eyes** with a glint, and a small mouth;
+- **twig limbs** a shade darker than the body, ending in a rounded foot or a
+  nub of a hand;
+- a **botanical crown growing from a collar** on the head.
+
+At 1× height every creature stands **1.1 units**, the height of Wildform's
+inhabitants (`src/inhabitants/inhabitantMesh.ts`), so a judgement made at
+Wildform's camera is made at the real size. A test checks it for all five
+shapes.
+
+The ranges are part of the species. They are narrower than the geometry
+could take: body height 0.8–1.3×, width 0.75–1.3×, head 30–62% of the body.
+Repair enforces the rules between numbers. A slender body is never wider
+than it is tall, and a squat one never taller than wide. Eyes are never so
+large for their spacing that they touch. A crown has the number of parts its
+type allows. One rule is measured on the built model rather than on the
+numbers: **the crown stands no taller than 80% of the body**. If it does, it
+is scaled back, so the creature carries the plant, not the other way round.
+
+### Body
+
+The torso is a lathe whose half-width is sin(πu)^fullness, with u = v^γ
+moving the widest point up or down the body. The five shapes are five
+settings of four numbers:
+
+- where the widest point sits;
+- how square the ends are;
+- the depth front to back;
+- a forward bend, for the bean only.
+
+The head is an ellipsoid sunk into the top. The face and belly are vertex
+colours, blended by how far each vertex faces forward. The arms hang from the
+shoulders but splay just enough to clear the widest part of the torso below
+them. That angle is computed per body, because a hanging arm passes inside
+any pear or bean.
+
+### Botanical crown
+
+Six generators, each owning a **different shape class**, so they differ
+before colour is considered:
+
+| | Shape class | Built from | Count | Spread | Curvature | Accent |
+| --- | --- | --- | --- | --- | --- | --- |
+| **A** Leaf crown | broad flat blades, no stalk | ribbons with a leaf outline, cupped | 1–4 leaves | fan angle | bend back + cup | midrib |
+| **B** Curled tendrils | thin spirals | tapered tubes, heading ∝ s^2.4 | 1–4 | lean apart | turns of the spiral | bud at the tip |
+| **C** Seed pods | beads on stalks | tube stalk + lathe teardrop | 2–6 | cluster / fan / ring | stalks bow | ribbed pods |
+| **D** Mushroom cap | one wide dome | stem + two lathes (top, gills) | 1–3 caps | offset of extra caps | flat shelf → deep bell | spots |
+| **E** Drooping foliage | a curtain below its root | ribbons whose heading turns past horizontal | 3–9 strands | ring width | how far they hang | leaflets |
+| **F** Branching twigs | a forked outline | recursive tubes, forks at 55% | 2–5 branches | splay | branch bend | tiny leaves |
+
+Every part is a curve integrated from a heading function θ(s), swept as a
+tube or a ribbon. Each part carries a bend weight per vertex, 0 at its base
+and 1 at its tip, which is what the animation bends it by. The leaf crown
+deliberately has no stalk: the blades grow from the head like a sprout's
+first leaves. A broad leaf on a long thin stem is the image the brief asked
+to avoid.
+
+![The same body with each crown: A two broad leaves, B two curled tendrils with buds, C two seed pods on stalks, D a wide mushroom cap, E drooping strands, F branching twigs with tiny leaves](../images/topic-11-design-crowns.jpg)
+
+### Personality
+
+Two kinds of state, kept apart:
+
+- **Traits** (curiosity, caution, energy, comfort) are who the creature is.
+  They are saved with it, and they change only when you change them. Two
+  more, playfulness and sociability, came with the habitat
+  ([G](#g-design-lab-life)): they shape who plays and who hides, not the
+  posture.
+- **Mood** (excitement, drowsiness, a moment's hesitation) is what it is
+  doing now. It follows the current action, decays when the action ends,
+  and is never saved.
+
+The traits map to a **demeanour** of ten numbers that the animation reads
+(`personality.ts`). Every trait moves at least one thing visible in a still
+frame and one visible in motion:
+
+| Demeanour | From | What it does |
+| --- | --- | --- |
+| Posture (−1 hunched … +1 upright) | +curiosity, −caution, −discomfort | leans the torso, lifts or tucks the head |
+| Drawn in (0–1) | +caution, +discomfort | shorter, wider body; arms closer |
+| Crown perk | +curiosity, +energy, −discomfort | lifts leaning crown parts, or droops all of them (−49° from discomfort alone, at comfort 0) |
+| Bounce, Tempo | +energy, −caution, −discomfort | bob and hop height; speed of every cycle |
+| Gestures | −caution | size of head turns, tilts and arm swing |
+| Glances | +curiosity | looks round per second at idle; tilts the head; looks up |
+| Hesitates | +caution² | stops mid-walk to check |
+| Crown motion | +energy | how hard the crown responds to movement |
+| Walk | +energy, −caution | walking speed |
+
+![One creature with four sets of traits: neutral; curious, upright with its leaves perked; cautious, hunched with its head tucked; uncomfortable, hunched with its leaves drooped flat](../images/topic-11-design-traits.jpg)
+
+The **presets** are design examples, not species. Each one sets a body, a
+crown, a palette and a personality, and anything can be changed afterwards:
+
+| Preset | Body | Crown | Traits |
+| --- | --- | --- | --- |
+| **Explorer** | bean, leaning into the walk | two leaves from the brow | curiosity 0.9, caution 0.15, energy 0.8 |
+| **Homebody** | round, short legs | a mushroom cap | caution 0.7, comfort 0.85, energy 0.3 |
+| **Lookout** | slender, the tallest | high branching twigs | curiosity 0.75, caution 0.45 |
+| **Wanderer** | pear, middle proportions | two curling tendrils | all near the middle |
+
+### Animation
+
+Three layers, all procedural:
+
+1. **Actions.** Each action is a pose written as a function of time:
+   - **idle**: breathing and glances;
+   - **walk**: alternating legs, bob, roll and swinging arms;
+   - **curious**: lean in and tilt the head side to side;
+   - **excited**: hops with squash and stretch, arms up, mouth open;
+   - **rest**: sit, eyes closed, a slow nod.
+
+   The current action fades in over a quarter of a second.
+2. **Personality.** The demeanour scales and offsets every action, so the
+   same walk on two creatures is two walks.
+3. **Secondary motion.** Each crown part is a damped spring of two angles.
+   The head's acceleration, seen in the part's own frame, drives it, and it
+   settles where the personality perks or droops it. Frequency and damping
+   are per type: a twig at 3.8 Hz and stiff, a willow strand at 0.9 Hz and
+   lagging. The bend is written per vertex: each vertex turns about the
+   part's base by the spring angle × its bend weight, so the base holds and
+   the tip moves most. There is no physics engine; each part is four
+   numbers.
+
+![Explorer in each action: idle; walk; curious, head tilted; excited, mid-hop with arms up and mouth open; rest, sitting with eyes closed](../images/topic-11-design-actions.jpg)
+
+### Generation
+
+Deterministic throughout. A gallery deals its crown types, body shapes, names
+and palettes **without replacement**. Six creatures show six different crowns
+and all five shapes, rather than whatever six independent rolls produce.
+Each body is drawn near its shape's norm, and each personality near one of
+the four presets'. Re-rolling a gallery creature from its own seed
+reproduces it exactly, and a test checks this.
+
+### Evaluating silhouettes
+
+Three tools, from coarse to measured:
+
+- **Silhouette view** draws every mesh in one flat ink on paper. Lights,
+  shadow, fog, ground and grid are all off, and orbiting still works.
+- **The Wildform camera** is Wildform's opening view, copied from
+  `BuildViewport.tsx`: a 32° lens, 16° down, 31 units out. At that distance
+  a 1.1-unit creature is 1.1 ÷ (2 · 31 · tan 16°) = **6.2% of the frame's
+  height**. A **loupe** reads back the pixels around the creatures and
+  shows them unsmoothed, so what survives at game scale is what you see.
+- **Measure silhouettes** renders each creature alone, in ink, in its rest
+  pose, from three views at Wildform's 16° (¾ front, side, ¾ back). Each
+  mask is 128 px for 2.8 units, so a 1.1-unit body is 50 px tall. Every
+  pair is then compared by intersection over union (IoU), and
+  **distinctness is 1 − IoU**, averaged over the views.
+
+![The gallery in silhouette from Wildform's camera, with the loupe showing the six creatures at their actual pixels](../images/topic-11-design-silhouettes.png)
+
+![The silhouette comparison for the starter gallery: a 6 × 6 table of distinctness, the closest pair Lumi and Tavi at 0.23](../images/topic-11-design-compare.png)
+
+Measured, with a software rasteriser in Node that reproduces the GPU's masks.
+On the starter gallery the two agree to within 0.01 on every pair.
+
+| Measurement | Result |
+| --- | --- |
+| Starter gallery, closest pair | Lumi (drooping foliage) and Tavi (seed pods), **0.23**; most distinct, Twig and Tavi, 0.62 |
+| The six crowns on **one** body (Wanderer's), pairwise | **0.06–0.25**, mean 0.15. Closest: leaf and tendril, 0.06. The cap stands apart from all, 0.24–0.25 |
+| Galleries of six, seeds 1–40, nearest neighbour | mean **0.29** with crowns, **0.19** with the crowns left out |
+| Same galleries, closest pair in each | median **0.23** with crowns (worst 0.10); median **0.10** without (worst 0.03) |
+| One leaf design, seeds 1–6 | pairwise **0.02**: the seed varies details, not identity |
+
+The crown is a small fraction of a creature's area. On a shared body, five of
+the six crowns differ by less than 0.15. Across a gallery, though, the crowns
+are what pull the closest pair apart: from a median of 0.10 to 0.23. Body
+shape does most of the separating, and the crown does the rest. The one crown
+that changes the outline wholesale is the cap.
+
+IoU is an **area** measure, and it underrates thin features. A tendril and a
+leaf differ in outline far more than in pixels, and to the eye the tendril
+crown is unmistakable in the loupe while the numbers call it close to the
+leaf. A comparison of outlines (edge pixels, or a shape descriptor) would
+score thin crowns more fairly. That is a known gap, not a fix.
+
+### Keeping designs
+
+A design is a parameter record, never a mesh (`params.ts`):
+
+```json
+{ "name": "Pip", "seed": 1, "preset": "explorer", "palette": 0,
+  "body":   { "shape": "bean", "height": 1, "width": 0.95, "head": 0.46, "legs": 0.62, "arms": 0.55, "eyeSize": 1.1, "eyeSpacing": 0.55 },
+  "crown":  { "type": "leaf", "attach": "brow", "size": 1.05, "count": 2, "spread": 0.35, "curl": 0.25, "tilt": 0.42, "asymmetry": 0.15, "accent": true },
+  "traits": { "curiosity": 0.9, "caution": 0.15, "energy": 0.8, "comfort": 0.65 } }
+```
+
+A file wraps one or more records as `{ "format": "wildform-creature-design",
+"version": 1, "creatures": [...] }`. Import also accepts a bare record or a
+bare array. Every way in (the shelf, a file, the worlds library) goes
+through one parser. That parser drops unknown keys, falls back on missing or
+mistyped ones, and repairs the result. A file with a crown type of `"flower"`
+and a height of `"tall"` imports as a valid creature, and a test checks it.
+The **shelf** is this browser's local storage. The worlds library on the
+left saves the whole lab (mode, creatures, view) to your account, like any
+other Topic 11 world. **Screenshot** saves the view as a PNG. GLB export is
+not implemented: the point is the parameters, and a static mesh would lose
+the animation and the personality.
+
+### Cost
+
+Measured in Node over 180 gallery creatures (seeds 1–30, six each):
+
+- **Build:** a creature from its record takes **0.67 ms** on average.
+- **Triangles:** 4,128–7,808 a creature. By crown type, the means are leaf
+  4,410, drooping foliage 4,617, tendrils 4,992, twigs 5,441, pods 5,491,
+  and cap 6,358.
+- **Comparison:** Wildform's inhabitant is 1,948 triangles, so these are 2.1
+  to 4× heavier.
+- **Animation:** one 1/60 s step of a creature (action, personality, crown
+  springs and the per-vertex bend) costs **0.011–0.023 ms**.
+
+The page shows triangles and step cost under **Statistics**.
+
+## G. Design Lab: life
+
+*Readable, still of the world; camouflaged when shy; playful; and growing
+things together.* The Design Lab's sixth section, **6 Life**, puts the
+gallery in a garden and lets them live there. It is a place to explore these
+four ideas before any of them goes into Wildform: none of this touches
+Wildform's own inhabitants.
+
+![The habitat from the studio camera: a low stone wall grown over with ivy across the back, a planter with a mound of growth on it, a dark patch of moss and a patch of flowers and seed heads in a meadow; Pip, Momo, Twig, Nori, Lumi and Tavi about the middle, and a root column with its canopy where two of them met](../images/topic-11-life-habitat.jpg)
+
+### Readable, and still of the world
+
+The first palettes were muted on purpose, and too muted. Measured against
+eleven of Wildform's ground tones (ivy, Spreader and Draper leaves at each
+age, wall and structure stone, structure moss, the lawn): for each ground,
+take the stronger of the body's and the limbs' luminance ratio against it.
+On its worst ground, each original palette scored **1.36–1.66**. Moss sat 6.2
+ΔE from the structures' moss.
+
+The foliage alone spans lightness 38–78, so no single body colour can stand
+out from all of it. A figure with its own light and dark can:
+
+- a **pale body** (lightness 76–83) reads against every leaf but the
+  youngest;
+- **bark-dark limbs** (lightness 27–31) read against exactly those.
+
+One large part always contrasts: **2.50–2.78** on the worst ground. Colour
+stays soft: body chroma 20–27 (Seed's yellow 43), where the plants are
+24–41. The saturation goes into the accent: crown buds and pods.
+
+The six readable palettes take the original six places, so a saved creature
+keeps its index:
+
+| Original | Readable |
+| --- | --- |
+| Moss | Moss |
+| Bark | Mushroom |
+| Lichen | Sage |
+| Clay | Dusty pink |
+| Dusk | Lavender |
+| Fern | Seed |
+
+*Palettes: Readable / Original* switches between the sets, to compare. A
+test recomputes both ranges from the palettes.
+
+Then three things about light, not colour (`look.ts`, one shader patch on
+every material of a creature):
+
+- **A rim.** A little warm sky light where the surface turns away from the
+  eye, so a creature separates from foliage of its own value.
+- **A contact shadow.** A soft ellipse under the feet, which stays on the
+  ground through a hop. The sun's shadow of something this small is a few
+  pixels.
+- **Contrast assist.** A rim more than twice as strong (0.7 against 0.3), a
+  darker shadow, and camouflage held to 30% of the ground instead of 55%.
+
+The **readability view** checks it in the habitat:
+
+- **Values** greys everything, so only value contrast is left.
+- **Spotlight** washes the garden out and draws the creatures again over it,
+  in colour.
+- **Silhouette**, in the habitat, does the same in flat ink rather than on
+  paper.
+
+The second pass keeps the first's depth, so a creature behind the wall stays
+hidden.
+
+![Six views of one paused moment in the habitat. Top: the readable palettes; the same in values only; the original palettes. Bottom: the originals in values only — mid-grey creatures on mid-grey ground; Spotlight, the garden washed out and the creatures in colour; Silhouette, the creatures in ink over the washed garden](../images/topic-11-life-readability.jpg)
+
+At Wildform's own camera, the original palettes (left) and the readable ones
+(right):
+
+![The habitat through Wildform's opening camera, the creatures about 6% of the frame high: on the left with the original palettes, darker and closer to the ground; on the right with the readable ones, pale bodies standing out](../images/topic-11-life-game-scale.jpg)
+
+### The habitat
+
+`habitat.ts` lays out a seeded garden 5.6 units in radius. Each of its five
+grounds is a tone camouflage can blend toward:
+
+| Ground | What |
+| --- | --- |
+| Wall vines | a low stone wall grown over with ivy |
+| Planter clusters | two raised beds, each with a mound of growth |
+| Low moss | a dark patch |
+| Flowers and seed heads | a patch of flowers and seed heads |
+| Meadow | everything else |
+
+The tones are Wildform's colours, a step toward the gaps between leaves.
+*New garden* re-seeds the layout; the creatures stay, and what grew goes.
+
+### Behavior
+
+`life.ts`, plain logic with no three.js, so the tests run it headless. Nine
+states, every change checked against one table (`TRANSITIONS`, 28 rows):
+
+| State | What it does | Animation |
+| --- | --- | --- |
+| Idle | stands, then chooses: rest (more if low energy), wander, or idle a while | idle |
+| Wander | walks somewhere free: cautious ones near cover (wall, planters, moss), curious ones further | walk |
+| Rest | sits 4–10 s | rest |
+| Curious approach | goes over to one it noticed, a brisk walk | walk |
+| Inspect | stands turned toward one coming over, or one that wouldn't play | curious |
+| Playful chase | follows the one who ran, at the chase speed | walk, quicker and bouncier |
+| Flee (playing) | runs 1.5–3.5 units away, stops, looks back, runs on | walk; curious standing |
+| Meeting | steps to its end of the meeting and faces the other while something grows | curious |
+| Celebrate | when it has grown | excited |
+
+The animator plays the matching action in place (`WalkPath` `free`), and the
+habitat moves the creature. Over the pose go: a quicker, bouncier tempo at
+play; a twitch of the crown and widened eyes on noticing something; a hop on
+a tag or on coming out of hiding; and camouflage's posture. Steering goes
+round the wall, the planters and anything grown. A step out of an obstacle
+is always allowed, so nobody is ever trapped inside one (see Notes).
+
+### Camouflage
+
+A state beside the behavior, not one of the nine. A resting creature can be
+camouflaged or not, and a state of its own would have needed a camouflaged
+twin of every still state:
+
+    normal → hiding (1.2 s) → camouflaged → revealing (0.5 s) → normal
+
+- **When.** Only when still: resting, inspecting, or idle for 2.5 s or more.
+  Each second it has a chance of 0.02 + 0.22 × caution − 0.08 × sociability,
+  half as much again when resting. A cautious one that won't play hides at
+  once.
+- **How long.** About 3 s for the most playful, up to about 16 s for the
+  least. Moving at all reveals it, with a shake.
+- **What changes.**
+  - The body and face are drawn toward the ground's tone (a lerp in the
+    shader, after the vertex colours, so the pale face softens too), to 55%
+    at most.
+  - The eyes narrow but stay open.
+  - The crown lies flatter and the body settles.
+  - The rim dims.
+
+  Never the whole way: the player can still find it.
+- **What it's for.** A camouflaged creature is noticed a quarter as often.
+
+![Nori on the moss and Pip by the ivy wall, each normal and then camouflaged: Nori's seed-yellow drifts to olive, Pip's pale green darkens toward the ivy; eyes narrowed to slits, crowns lower, still there](../images/topic-11-life-camouflage.jpg)
+
+### Playful chase
+
+A **pursuit** is one creature going after another for a *motive*. Only
+**play** is built:
+
+1. One notices another within the **detection radius** (3 units by
+   default). Its chance per second is `how often` × 0.3 × playful × (0.4 +
+   0.6 curious) × (1 − 0.6 cautious) × (0.5 + 0.5 sociable) × (0.6 + 0.4
+   energy). A camouflaged creature is noticed a quarter as often.
+2. It goes over, and the other stops and turns to look.
+3. Near, the other answers by its nature. It runs off (an invitation) with
+   chance 0.25 + 0.55 playful + 0.2 sociable − 0.35 cautious. Otherwise the
+   first has a look and leaves it be, and a cautious one may hide.
+4. The chase: the one running stops at the end of each run and looks back
+   for 0.4–1 s. Caught, they swap (a tag), and the one caught waits 0.7 s to
+   give a head start.
+5. After the chase's length (9 s by default), they stop. Most often (85%),
+   something grows where they met.
+
+The pursuit is written for more than one motive (`MOTIVES`): a motive sets
+the pace, whether roles swap, how the one pursued runs, and how likely a
+meeting is to grow. A *territorial* chase would be a pursuit whose chaser
+stays near a spot (a perch, a route) and stops at its edge, with no tag. A
+*resource* chase would end at a place, and a *defensive* response would have
+the pursued turn round. None of them is built.
+
+![The habitat with Behavior labels and Detection radius on: Momo — Playful chase · Tavi; Tavi — Flee (playing) · Momo; Nori — Curious approach · Pip; Pip — Inspect · Nori; Twig and Lumi resting; each creature's detection ring; a root column grown earlier](../images/topic-11-life-debug.png)
+
+### Meetings that grow
+
+Where two meet, something can grow between them: at the end of a chase
+(85%), after an approach (20%), or passing close (12%, once a pair every
+30 s). If there is room, a **growth event** runs in four phases:
+
+| Phase | Seconds | What happens |
+| --- | --- | --- |
+| **Anticipation** | 1.8 | They step apart to either end and turn to face each other; crowns twitch, eyes widen; pollen rises and light pulses between them |
+| **Contact** | 0.4 | A burst of leaves, pollen, spores or seeds, by what is forming, and a glow: the activation point |
+| **Emergence** | 4.5 | The structure is drawn along its curves, never popped in, with motes at the growing tips |
+| **Aftermath** | 2.2 | It settles in a damped sag or swing; leaves fall; they celebrate, then go back to their own devices |
+
+What grows depends on how they came together, and where:
+
+| | Open ground | Moss or flowers | By the wall or a planter |
+| --- | --- | --- | --- |
+| **After playing** | living bridge | root arch | living bridge |
+| **A quiet meeting** | root column | column (moss), pod (flowers) | hanging pod |
+
+- **Living bridge.** Root legs at each end, a deck and two rails, all drawn
+  **from both ends**: each creature's side reaching for the other's. A tube's
+  index is in sections along it, and reordering them 0, n−1, 1, n−2, … draws
+  it from both ends at once.
+- **Root arch.** Three strands from each end twist up to meet at the top,
+  from both ends.
+- **Hanging pod.** A stalk grows up and over in a crook, the pod unfolds at
+  its tip with a slight overshoot, and it swings to rest.
+- **Root column.** Three strands spiral up, and a canopy unfolds on top.
+
+The buds are the two creatures' accent colours, half each. **Who they are
+together colours it too**: two who had just been playing get petals in the
+burst and a larger glow. There is room for six; a seventh sends the oldest
+back into the ground. A meeting with no room clear of the wall, the planters
+and what has grown is logged as such, and nothing grows.
+
+![Each form growing, a row each: living bridge, root arch, hanging pod, root column. In each row: anticipation (pollen and a glow between the two, facing each other), contact (the burst), emergence (the bridge's legs and rails rising from both ends; the arch's strands from both sides; the pod's stalk; the column's spiral), and the aftermath (the bridge's deck and rails with buds in both creatures' colours; the arch closed overhead; the pod hanging from its crook; the column under its canopy)](../images/topic-11-life-growth.jpg)
+
+### Debug and authoring
+
+- **Behavior labels.** Each creature's state, who it is with, and its
+  camouflage when it isn't normal.
+- **Detection radius.** A ring round each creature.
+- **Growth paths and contact.** The curves a structure grows along, a marker
+  at the contact point, and a label with the phase and what it is.
+- **Trigger a meeting.** Makes the nearest pair with room meet now. *Trigger
+  grows* sets what: by situation, or one form, to author it.
+- **Now.** Lists each creature's state, then the latest happenings (play,
+  and each growth event's phases), and the tallies since the habitat opened.
+
+<h3 id="g-design-lab-life-measured">Measured</h3>
+
+`tests/creatureLife.test.ts`, and runs of the same code:
+
+- **Five minutes in each of three gardens**, the starter six, default
+  settings:
+
+  | Measure | Count |
+  | --- | --- |
+  | Approaches | 19–22 |
+  | Chases | 8–9 |
+  | Refusals | 10–12 |
+  | Tags | 17–23 |
+  | Structures grown | 5–7 |
+  | Meetings with no room | 1–4 |
+
+  No change of state outside the table, and nobody ever stood in the wall or
+  a planter (tested at every step). By character, Twig (sociability 0.3)
+  refused most (12 times over the three runs), then Momo the homebody (9).
+- **Switched off**, nobody notices, hides or grows anything (tested).
+- **Camouflage**: 1.7–5.7% of their time over those runs: they are seldom
+  still for long when there is play about. A playful one holds
+  it less than half as long as an unplayful one (tested).
+- **Every form** runs anticipation → contact → emergence → aftermath when
+  triggered, and grows clear of the wall, the planters and the rim (tested).
+  A bridge halfway grown has tips at both ends (tested).
+- **The starter six are unchanged.** Playfulness and sociability are drawn
+  after everything else: a fingerprint of the six starter creatures and a
+  rolled gallery, their bodies, crowns, palettes, names and first four
+  traits, is the same before and after (tested).
+- **Cost.** Life for six creatures: 0.013 ms a step. A structure is
+  820–2,460 triangles (pod 824, column 1,622, arch 2,322, bridge 2,456),
+  built once when its meeting begins, in 3–21 ms. The effects are one pooled
+  `THREE.Points` of 600 particles, one draw call.
+
+<h3 id="g-design-lab-life-limitations">Limitations</h3>
+
+- **Readability is measured on flat colours**, not on rendered pixels:
+  lighting and tone mapping move them. The figures were checked by eye
+  against the numbers.
+- **Camouflage's tone is by ground zone**, five tones, not sampled from the
+  pixels round the creature.
+- **The garden is flat and open**, unlike Wildform's walls and walkways.
+  Steering is local, a few turns tried round an obstacle, so a creature can
+  be slow to find its way round the wall's end.
+- **Structures can't be walked on or climbed.** They are obstacles; their
+  feet and stems block.
+- **What happens isn't saved.** A loaded lab starts its garden afresh.
+- **Readability views apply only in the habitat.** One and Gallery have
+  Colour and Silhouette as before.
+
 ## Debug overlays
 
 | Overlay | What it shows |
@@ -458,6 +1018,14 @@ by key from the defaults: unknown keys are dropped, wrong types fall back,
 and the result goes through repair. A test round-trips the shape and feeds it
 nonsense.
 
+With the Design Lab open, the same world also carries the lab's mode and its
+whole gallery: every creature's record, which one is selected, the view,
+rendering, camera, action and walk — and the habitat's: its seed, the colour
+set, and every Life setting. What happens in the habitat is not saved: a
+loaded lab starts its garden afresh, nothing grown. A world saved before the
+Design Lab, or before the habitat, existed opens with the defaults. Tests
+round-trip all three.
+
 ## Connection to Wildform
 
 The topic is kept independent of Wildform. Nothing here imports from it, and
@@ -471,8 +1039,33 @@ lifted out:
 | `gait.ts`, `animate.ts`, `ik.ts` | Inhabitants that walk over living platforms with feet that stay where they land, whatever their leg count | The ground's height under a foot, where it now assumes 0 |
 | `behavior.ts` | Inhabitant schedules made reactive: perceive plants and structures, decide by rules, ask the body for a speed | Food, obstacles and landmarks as points |
 | the follow-the-leader spine | Anything long that should follow a path: a vine's growing tip, a procession | A path |
+| `design/params.ts`, `generate.ts` | A design record per inhabitant: a population that differs in silhouette, crown and manner, not only in coat colour | Nothing |
+| `design/model.ts`, `crowns.ts`, `geometry.ts` | The inhabitant model itself, built from the record, at the same 1.1-unit height | A lower-detail build for crowds (below) |
+| `design/personality.ts`, `animate.ts` | Traits shown in posture and motion, mapped from the nature its utility layer already has; a crown that springs with any movement, including climbing | Its behaviour mapped to the five actions |
+| `design/silhouette.ts` | A test for a population: no two inhabitants on screen confusable as shapes | Masks from the game's own camera |
+| `design/palettes.ts`, `look.ts` | Readable coats, a rim and a contact shadow on Wildform's inhabitants, measured against its own ground | Its material per inhabitant |
+| `design/life.ts` | Camouflage beside its state machine; play as a pursuit with a motive; a meeting as a growth event in four phases | Its walkable graph in place of the habitat's open ground; its node rules in place of meetings |
+| `design/structureMesh.ts`, `particles.ts` | Living architecture grown along its curves — a bridge from both ends — with effects at contact | Its structures' own curves |
 
 ## Limitations
+
+The Design Lab's:
+
+- **2–4× the triangles of Wildform's inhabitant** (4,128–7,808 against
+  1,948). Fine for a gallery of eight; for a crowd it would want fewer lathe
+  and sphere segments. Whether they would be missed at 6% of the frame is
+  untested.
+- **Silhouettes are measured in the rest pose.** Posture from personality and
+  the current action are not in the masks, though both change the outline.
+- **IoU underrates thin crowns** (see [Evaluating silhouettes](#evaluating-silhouettes)).
+- **No contact with the ground beyond the pose.** Feet slide a little on the
+  walk; this lab is about character, and Topic 11's own IK is the answer
+  when it matters.
+- **Outside the habitat, the walk is in place or round one circle.** In the
+  habitat it steers (G).
+- **The habitat's own** limits are in [G](#g-design-lab-life-limitations).
+
+The anatomy lab's:
 
 - **The ground is flat.** Feet land at height 0, and there is no terrain.
   Walking on Wildform's platforms would need the IK target's height read from
@@ -494,6 +1087,33 @@ lifted out:
   competition, predation or inheritance by selection. Mutation is by hand.
 
 ## Notes
+
+**A creature froze where something grew round it.** Pip stood still for a
+whole approach, 6.7 s, at a distance of 1.38. The structure from its last
+meeting had grown with its feet exactly where Pip stood. Every direction
+then counted as "inside an obstacle", including the ways out. Now the
+creatures stand just beyond a structure's ends while it grows, and a step
+out of any obstacle is always allowed.
+
+**Seventeen of twenty approaches gave up.** The approach had a flat 8 s to
+arrive. At a walk of about 0.35 units a second, a 3-unit detection radius
+took most of that, and any detour took the rest. Now the approach is a brisk
+walk, 1.4× its pace, with time scaled to the distance.
+
+**The trigger did nothing, silently.** It made only the nearest pair meet,
+and next to what had already grown that pair often had no room. It now tries
+pairs outward until one has room.
+
+**Camouflage put them to sleep.** A camouflaged idle creature played the rest
+pose, eyes shut. The brief is that the player can still find them, so it
+stays awake with its eyes narrowed.
+
+**The bridge was all rails.** The deck, 0.42 wide at 0.5–0.6 high, vanished
+behind its own rails from a three-quarter view. It is lower and wider now
+(0.3–0.38 high, 0.6 wide), and reads as something to walk on.
+
+**One walked through a column as it grew.** The others now keep clear of a
+meeting under way, 0.75 round its middle.
 
 **Eight legs gave NaN.** The first eight-legged test creature was the default
 genome with its leg count changed, never repaired: eight legs on three
@@ -547,6 +1167,34 @@ the wrong side. On the default creature it read as shading. On the contact
 sheet of twelve random creatures it was obvious: several looked like empty
 shells. The winding is reversed, and every figure in this chapter was
 recaptured after the fix.
+
+**Design Lab: four crowns vanished at game scale.** The crown unit was first
+a third of the body's height. Close up, all six crowns looked right. In
+silhouette from Wildform's camera, only the twigs and the leaves read; the
+cap, tendrils, pods and drooping strands shrank to a bump on the head. This
+is the trap the brief warned about, and the first time the silhouette view
+was switched on, it showed it. The crown unit is now 0.42 of the body's
+height, and the thin parts were thickened by 36–67% (tendrils 0.032 → 0.046
+of the unit, stalks 0.022 → 0.030, strands 0.03 → 0.05). The tendril preset
+moved from the back of the head to the top, where a front view can see it.
+
+**Design Lab: the arms were inside the body.** A hanging arm from the shoulder
+of a pear or a bean passes through the wider torso below it, leaving only a
+nub at each side. The splay is now computed per body: the widest the torso
+gets over the arm's length, plus a margin.
+
+**Design Lab: a line down every belly.** A lathe's seam, where its first and
+last columns meet with normals that do not agree, starts at +z, the face.
+Every torso had a shading crease down its front. All lathes are now turned
+half a turn, which puts the seam at the back.
+
+**Design Lab: personality was too subtle to see standing still.** With the
+first weights, four trait settings on one creature gave four nearly identical
+still frames. The tests passed, because each trait did move its number the
+right way. The posture, head pitch, compaction and crown-droop weights were
+raised 1.4–1.7×, until the four were distinguishable in a still frame (the
+figure above). The glint on a closed eye had also left a white dot on every
+sleeping creature's eyelid; it now hides below 35% open.
 
 **Random creatures were mostly antennae, and mostly grey.** The first contact
 sheet drew every gene from the middle of its range. That gave three
