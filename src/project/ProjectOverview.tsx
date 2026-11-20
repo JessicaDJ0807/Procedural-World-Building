@@ -16,6 +16,7 @@ const ACTIONS = [
   'run the growth, and watch the plants interact',
   'see living architecture grow where they meet',
   'modify the building, and grow again',
+  'keep what happens — photograph it as a postcard, and look back in the World Journal at what each inhabitant did and what grew',
 ]
 
 const BEHAVIOURS = [

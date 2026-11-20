@@ -36,6 +36,7 @@ The same account, shorter, is the app's **Project → How it works** page.
     - [The landscape](#10b-the-landscape)
 11. [Rendering](#11-rendering)
 12. [Saving](#12-saving)
+    - [The journal](#12b-the-journal)
 13. [The Architecture page's specimens](#13-the-architecture-pages-specimens)
 
 ## 1. Blocks: the voxel town
@@ -474,6 +475,29 @@ a freeze, and a one-step tick. It reads and never decides; see
   into 800,000-character chunks; a save writes a new snapshot first and points
   the world at it last, so a failed save never leaves a broken world.
   Versioned: a newer format is refused, an older one migrated.
+
+## 12b. The journal
+
+`src/journal/`. Kept apart from the saved world, in this browser's IndexedDB,
+so a save is no larger and older saves load unchanged.
+
+- **Events:** the Chronicle reads the goal, the step's season, each living
+  structure's formation record, rescues' status and where each inhabitant
+  stands on the walkable graph, four times a second, and records what is new
+  under a deterministic key (`structure:4`, `inh:3:cross`), once per world.
+  What a world already holds when opened is recorded quietly — real, never
+  suggested.
+- **Suggestions:** the world's milestones only (goal, first season, a new kind,
+  first crossing, rescue), at most one per kind every 45 s, three queued; the
+  scene captured at 1600 px the moment it happened.
+- **Photos:** rendered from the scene at 2400 px on the long side (pixel ratio
+  raised for one frame, copied in the same task), JPEG 0.92, with a 480 px
+  thumbnail; the postcard is composed from it on a 2D canvas whenever shown.
+- **Storage:** events, postcard metadata, images and worlds in four stores,
+  keyed per world; a world's records move to its Firestore id on its first
+  save.
+
+The full account: [journal.md](journal.md).
 
 ## 13. The Architecture page's specimens
 

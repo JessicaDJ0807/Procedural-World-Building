@@ -151,8 +151,11 @@ The project is the app's **Project** section, nine pages:
   inhabitants, blocks and seeds counted, and a proper win. A **Debug** panel
   draws what the simulation is doing — growth nodes and tip directions, surface
   suitability, the node rules' radii and mutation candidates, inhabitants'
-  states and routes — with Pause, Step and a time scale.
-  [`play.md`](docs/project/play.md)
+  states and routes — with Pause, Step and a time scale. **Photo Mode** stops
+  time for a picture, made into a postcard; the **World Journal** keeps them,
+  with each inhabitant's firsts under its name and the living architecture
+  grown so far — and the game offers to keep its milestones as they happen.
+  [`play.md`](docs/project/play.md) · [`journal.md`](docs/project/journal.md)
 - **Lab** — the same game with every control and number showing, the weather
   sliders and the river's and footpaths' parameters included: for taking it
   apart. [`build.md`](docs/project/build.md)
@@ -225,7 +228,7 @@ with a description of what each document covers — is in
 | --- | --- |
 | [`docs/topics/`](docs/topics/) | One chapter per topic: what it does, how it works, and the decisions behind it |
 | [`docs/analysis/`](docs/analysis/) | Measurement and comparison reports that outgrew their chapter |
-| [`docs/project/`](docs/project/) | The project — Wildform: Play, the Lab, Architecture, Inhabitants, the Roosevelt Island site, the archived midterm, the growth model underneath and the ideas notebook — plus infrastructure: the showcase worlds, the visual system, how the app is divided into Playground and Project, Firebase setup and auth, and the survey that preceded it |
+| [`docs/project/`](docs/project/) | The project — Wildform: Play and its journal, the Lab, Architecture, Inhabitants, the Roosevelt Island site, the archived midterm, the growth model underneath and the ideas notebook — plus infrastructure: the showcase worlds, the visual system, how the app is divided into Playground and Project, Firebase setup and auth, and the survey that preceded it |
 | [`docs/images/`](docs/images/) | Screenshots, all captured from the running app |
 
 ## Keyboard
@@ -488,7 +491,19 @@ src/
 │   ├── MindPanel.tsx         Goals scored with their reasons; experiments; history
 │   ├── InhabitantsPage.tsx   The studio: portrait, scenes, inspector, notes
 │   └── inhabitants.css       The studio's look
+├── journal/                  Play's postcards and World Journal
+│   ├── model.ts              Events, postcards, worlds: the records, versioned
+│   ├── chronicle.ts          What happened, read off the world: events keyed to be recorded once
+│   ├── names.ts              Inhabitants' names by seed; a nature in a word
+│   ├── wording.ts            Memories, milestones and formations in words
+│   ├── store.ts              IndexedDB, per world: events, postcards, images
+│   ├── postcard.ts           The four postcard styles, drawn on a canvas
+│   ├── PhotoMode.tsx         Photo Mode's bar: presets, lens, shutter
+│   ├── PostcardEditor.tsx    Style, title, caption; save or download
+│   ├── Journal.tsx           The World Journal: postcards, inhabitants, architecture
+│   └── journal.css           Their look; the interface hidden in Photo Mode
 ├── architecture/             Project Architecture: the atlas of living structures
+│   ├── entries.ts            The eight kinds in words, shared with the journal
 │   ├── specimens.ts          Recipes, each grown as a real game until its structure forms
 │   ├── SpecimenViewport.tsx  The studio: views, timeline, labels, camera
 │   ├── ArchitecturePage.tsx  The page: plates, stage, variations, texts
@@ -578,6 +593,7 @@ docs/
 │   ├── how-it-works.md
 │   ├── wildform.md
 │   ├── play.md
+│   ├── journal.md
 │   ├── build.md
 │   ├── architecture.md
 │   ├── inhabitants.md
@@ -602,6 +618,7 @@ tests/
 ├── space.test.ts             Room for a body: the measured body, settling apart, taken spots, the bridge scene's overlaps
 ├── rescue.test.ts            Rescue: A–E, bare lawn never walkable, touching isn't joining, save and load, untouched without one
 ├── debug.test.ts             The Debug layer reads the game's own answers and changes nothing
+├── journal.test.ts           The journal's events: quiet on opening, dated by formation, once each, renamed on first save, inhabitants' firsts, names
 ├── seeds.test.ts             Seed counting: planting, refusals, growth, undo, save and load (npm test)
 ├── agents.test.ts            Topic 9: determinism, no agent in a wall, states, evaporation, emergence, blocks, saved shape
 ├── city.test.ts              Topic 10: polygon split, planar roads on land, plots off roads, threshold, coherence, buildings, saved shape

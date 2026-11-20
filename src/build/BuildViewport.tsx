@@ -20,6 +20,8 @@ import { Landscape, landShapeKey } from './landscape'
 import { LandscapeDecor } from './landscapeDecor'
 import { SeasonFx, type SeasonLook } from './seasonFx'
 import { Population } from '../inhabitants/population'
+import type { Inhabitant } from '../inhabitants/agent'
+import type { NavGraph } from '../inhabitants/nav'
 import { InhabitantsView } from '../inhabitants/inhabitantMesh'
 import { KINDS, KIND_NAMES, type Combo, type Kind } from './living'
 import { livingObject, type LivingObject } from './livingMesh'
@@ -110,6 +112,31 @@ type Props = {
    * counter. Undefined, or all off at scale 1: the scene and its timing as they always were.
    */
   debug?: DebugOptions
+  /**
+   * Photo Mode (game/PhotoMode.tsx): time stops for everything that moves with it — growth,
+   * inhabitants, weather, water — as the Debug layer's Pause does, without touching whether the
+   * game is running; clicks don't build or plant, and no ghost block shows. The camera moves.
+   */
+  photo?: boolean
+  /** The viewport's handle, once its scene is up: for capturing and composing photos. */
+  onApi?: (api: ViewportApi | null) => void
+  /** Called a few times a second with the world and its inhabitants: the journal's Chronicle reads them here. */
+  observe?: (game: BuildGame, agents: Inhabitant[], nav: NavGraph | null) => void
+}
+
+export type CameraPreset = 'overview' | 'architecture' | 'inhabitant'
+
+/** What a page can ask of the viewport for photos. */
+export type ViewportApi = {
+  /** The scene as the camera sees it, with no ghost block, cursor marker or debug overlay: the canvas's shape, `longSide` px on its long side. */
+  capture: (longSide?: number) => Promise<{ blob: Blob; width: number; height: number }>
+  /** Frames a preset; for architecture and inhabitants, the `n`th one there is. What it framed, or null if there's nothing to frame. */
+  preset: (p: CameraPreset, n?: number) => { structure?: number; inhabitant?: number } | null
+  fov: (degrees?: number) => number
+  /** Lets the camera come close (portraits) or puts its usual limits back. */
+  closeUps: (on: boolean) => void
+  /** The inhabitants now, for the journal's memory book. */
+  agents: () => Inhabitant[]
 }
 
 /** A press that moves less than this many pixels is a click, not an orbit. */
@@ -737,6 +764,11 @@ export function BuildViewport(props: Props) {
       down = { x: e.clientX, y: e.clientY, button: e.button }
     }
     const onUp = (e: PointerEvent) => {
+      // Composing a photo: the scene is looked at, not built on.
+      if (latest.current.photo) {
+        down = null
+        return
+      }
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP) {
         down = null
         return
@@ -781,6 +813,11 @@ export function BuildViewport(props: Props) {
     }
     const onMove = (e: PointerEvent) => {
       shift = e.shiftKey
+      if (latest.current.photo) {
+        ghost.visible = false
+        marker.visible = false
+        return
+      }
       showGhost(e)
     }
     const onLeave = () => {
@@ -822,6 +859,7 @@ export function BuildViewport(props: Props) {
       if (camera.position.y < floor) camera.position.y = floor
     }
 
+    let observedAt = 0
     const loop = startRenderLoop((delta) => {
       // The sun follows the weather as it changes — the game's seasons ease it — not only on a refresh.
       if (game.env.sunAzimuth !== placedAzimuth) placeSun()
@@ -833,7 +871,8 @@ export function BuildViewport(props: Props) {
       // inhabitants, weather, water — and a freeze that stops them all (the camera and the
       // overlays carry on). Off (scale 1, not frozen), `simDelta` is `delta`: as it always was.
       const dbg = latest.current.debug
-      const frozen = !!dbg?.paused
+      // Photo Mode freezes time too, for a still to compose — the game's own running untouched.
+      const frozen = !!dbg?.paused || !!latest.current.photo
       const simDelta = frozen ? 0 : delta * (dbg?.timeScale ?? 1)
       // Inhabitants keep the loop awake: at 30 fps shown, and slowly while hidden, since they carry on.
       const living = !!population && population.agents.length > 0
@@ -900,6 +939,11 @@ export function BuildViewport(props: Props) {
       renderer.render(scene, camera)
       debugLayer.update(game, population, dbg ?? DEBUG_NONE, latest.current.species, camera, container.clientWidth, container.clientHeight, delta)
       const noting = placeNote(now)
+      // The journal's Chronicle: what happened, a few times a second — not every frame.
+      if (latest.current.observe && now - observedAt > 250) {
+        observedAt = now
+        latest.current.observe(game, population?.agents ?? [], population?.nav ?? null)
+      }
       if (running && now - reportAt > 300) {
         reportAt = now
         report()
@@ -922,6 +966,7 @@ export function BuildViewport(props: Props) {
       // Dev only: edit, plant and run exactly, and place the camera — for checks and figures.
       const w = window as unknown as Record<string, unknown>
       w.__buildGame = game
+      w.__buildPopulation = population
       w.__buildRefresh = refresh
       w.__inhabitants = population
       w.__debugLayer = debugLayer
@@ -989,6 +1034,165 @@ export function BuildViewport(props: Props) {
       }
     }
 
+    // --- photos ---
+    const OPENING_POSITION = camera.position.clone()
+    const BASE_FOV = camera.fov
+    const capture = async (longSide = 2400) => {
+      const w = container.clientWidth
+      const h = container.clientHeight
+      const base = renderer.getPixelRatio()
+      const gl = renderer.getContext()
+      const maxBuffer = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number, 8192)
+      const ratio = Math.max(0.5, Math.min(longSide / Math.max(w, h), maxBuffer / Math.max(w, h)))
+      // Nothing that is the interface: the ghost block, the cursor's marker, the debug overlays.
+      const hide: [THREE.Object3D, boolean][] = [ghost, marker, debugLayer.group].map((o) => [o, o.visible])
+      for (const [o] of hide) o.visible = false
+      // Drawn once at the photo's size and copied in the same task — before the browser can clear
+      // a WebGL canvas (no preserveDrawingBuffer, so nothing is kept every frame for this).
+      renderer.setPixelRatio(ratio)
+      renderer.setSize(w, h, false)
+      fx?.update(0, renderer.domElement.height)
+      renderer.shadowMap.needsUpdate = true
+      renderer.render(scene, camera)
+      const out = document.createElement('canvas')
+      out.width = renderer.domElement.width
+      out.height = renderer.domElement.height
+      out.getContext('2d')!.drawImage(renderer.domElement, 0, 0)
+      renderer.setPixelRatio(base)
+      renderer.setSize(w, h, false)
+      fx?.update(0, renderer.domElement.height)
+      for (const [o, v] of hide) o.visible = v
+      renderer.render(scene, camera)
+      const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error('The photo couldn’t be encoded.'))), 'image/jpeg', 0.92))
+      const size = { width: out.width, height: out.height }
+      out.width = out.height = 0
+      return { blob, ...size }
+    }
+    const frameAt = (target: THREE.Vector3, position: THREE.Vector3) => {
+      controls.target.copy(target)
+      camera.position.copy(position)
+      controls.update()
+      loop.wake()
+    }
+    /**
+     * Of some camera positions all looking at `target`, the one with least in the way. Two kinds of
+     * ray: a 3 × 3 cluster aimed at the subject itself (a disc of `radius` round the target),
+     * stopped just short of it — anything they hit hides the subject, so each counts four; and a
+     * 5 × 5 grid across the frame, stopped at three quarters of the way, for the foreground clutter
+     * that hides nothing but fills the picture. The first view with neither wins.
+     * Measured on the first try: a single ray to the target missed a building standing beside the
+     * line of sight that filled half the frame; the frame grid alone missed a Climber's stem lying
+     * across a creature's face, close enough to the creature to be past the three-quarter mark.
+     */
+    const clearest = (target: THREE.Vector3, views: THREE.Vector3[], radius: number): THREE.Vector3 => {
+      const ray = new THREE.Raycaster()
+      // The town and every mesh grown on it: the plants' stems as well as the living architecture.
+      // Meshes only — the falling leaves are Points, which have nothing to hit (and throw if asked).
+      const solids: THREE.Object3D[] = [townMesh]
+      grown.traverseVisible((o) => {
+        if ((o as THREE.Mesh).isMesh) solids.push(o)
+      })
+      const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.85
+      const tanX = tanY * camera.aspect
+      let best = views[0], fewest = Infinity
+      for (const at of views) {
+        const fwd = target.clone().sub(at)
+        const dist = fwd.length()
+        fwd.normalize()
+        const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0))
+        if (right.lengthSq() < 1e-6) right.set(1, 0, 0)
+        right.normalize()
+        const upv = new THREE.Vector3().crossVectors(right, fwd)
+        let blocked = 0
+        for (let i = -1; i <= 1; i++)
+          for (let j = -1; j <= 1; j++) {
+            const aim = target.clone().addScaledVector(right, i * radius * 0.7).addScaledVector(upv, j * radius * 0.7).sub(at)
+            ray.set(at, aim.clone().normalize())
+            ray.far = aim.length() - radius
+            if (ray.intersectObjects(solids, false).length) blocked += 4
+          }
+        for (let i = -2; i <= 2; i++)
+          for (let j = -2; j <= 2; j++) {
+            ray.set(at, fwd.clone().addScaledVector(right, (tanX * i) / 2).addScaledVector(upv, (tanY * j) / 2).normalize())
+            ray.far = dist * 0.75
+            if (ray.intersectObjects(solids, false).length) blocked++
+          }
+        if (blocked < fewest) {
+          fewest = blocked
+          best = at
+          if (blocked === 0) break
+        }
+      }
+      return best
+    }
+    const preset = (p: CameraPreset, n = 0): { structure?: number; inhabitant?: number } | null => {
+      if (p === 'overview') {
+        frameAt(OPENING_TARGET, OPENING_POSITION)
+        return {}
+      }
+      if (p === 'architecture') {
+        const all = game.living.filter((l) => l.matured).concat(game.living.filter((l) => !l.matured))
+        const l = all[n % Math.max(1, all.length)]
+        if (!l) return null
+        // Its decks' middle (growth units, drawn at 1/TOWN_SCALE), seen from the side its wall faces, a little above.
+        const pts = l.decks.flatMap((d) => d.centre)
+        const c = pts.length ? pts.reduce((a, q) => [a[0] + q[0] / pts.length, a[1] + q[1] / pts.length, a[2] + q[2] / pts.length], [0, 0, 0]) : l.node
+        const target = new THREE.Vector3(c[0], c[1], c[2]).divideScalar(TOWN_SCALE)
+        const base = new THREE.Vector3(l.normal[0], 0, l.normal[2])
+        if (base.lengthSq() < 1e-4) base.set(0.6, 0, 0.8)
+        base.normalize()
+        // From the side its wall faces, turned a little either way: whichever view has least in
+        // the way. Aimed straight out at a fixed angle, the neighbouring building filled half the frame.
+        const up = new THREE.Vector3(0, 1, 0)
+        const views = [0.5, -0.5, 0, 1.0, -1.0, 1.5, -1.5, 2.2, -2.2, Math.PI].map((turn) =>
+          target.clone().add(base.clone().applyAxisAngle(up, turn).multiplyScalar(7).add(new THREE.Vector3(0, 2.4, 0))),
+        )
+        frameAt(target, clearest(target, views, 0.6))
+        return { structure: l.id }
+      }
+      const agents = (population?.agents ?? []).filter((a) => a.cell >= 0)
+      const a = agents[n % Math.max(1, agents.length)]
+      if (!a) return null
+      // In front of it, at its own height: looking at its face. Growth units to town units.
+      const up = new THREE.Vector3(...a.up)
+      const at = new THREE.Vector3(a.pos[0] + a.offset[0], a.pos[1] + a.offset[1], a.pos[2] + a.offset[2]).divideScalar(TOWN_SCALE).addScaledVector(up, 0.3)
+      const fwd = new THREE.Vector3(...a.heading)
+      // In front first, a little above; then turned toward either side, raised off its surface,
+      // and further back — whichever has least in the way. "Above" is off its own surface: for a
+      // creature on a wall, out from the wall.
+      const views: THREE.Vector3[] = []
+      for (const d of [1.6, 2.4])
+        for (const lift of [0.25, 0.7, 1.1])
+          for (const turn of [0.35, -0.35, 1.0, -1.0]) {
+            const dir = fwd.clone().applyAxisAngle(up, turn).multiplyScalar(Math.cos(lift)).addScaledVector(up, Math.sin(lift))
+            views.push(at.clone().addScaledVector(dir, d))
+          }
+      frameAt(at, clearest(at, views, 0.3))
+      return { inhabitant: a.id }
+    }
+    const photoApi: ViewportApi = {
+      capture,
+      preset,
+      fov: (degrees) => {
+        if (degrees !== undefined) {
+          camera.fov = Math.max(18, Math.min(60, degrees))
+          camera.updateProjectionMatrix()
+          loop.wake()
+        }
+        return camera.fov
+      },
+      closeUps: (on) => {
+        controls.minDistance = on ? 0.6 : 4
+        if (!on && Math.abs(camera.fov - BASE_FOV) > 1e-3) {
+          camera.fov = BASE_FOV
+          camera.updateProjectionMatrix()
+        }
+        loop.wake()
+      },
+      agents: () => population?.agents ?? [],
+    }
+    latest.current.onApi?.(photoApi)
+
     api.current = {
       refresh,
       stepOnce: () => {
@@ -1003,6 +1207,7 @@ export function BuildViewport(props: Props) {
     refresh()
 
     return () => {
+      latest.current.onApi?.(null)
       api.current = null
       stopWaking()
       canvas.removeEventListener('pointerdown', onDown)

@@ -210,6 +210,20 @@ const STAGES: Stage[] = [
     numbers: ['22 bytes a layer', '800,000-character chunks', 'one save, the same every load'],
     code: ['src/build/worldState.ts', 'src/firebase/worlds.ts'],
   },
+  {
+    id: 'journal',
+    title: 'The journal',
+    technique: 'Event log with deterministic keys · offscreen capture · IndexedDB',
+    summary: 'What happened in a world, recorded once each, and the postcards the player keeps of it.',
+    how: [
+      'A Chronicle reads what the simulation already tracks — the goal, the step’s season, each structure’s formation (what met, where, and whether it reached another building), rescues, and where each inhabitant stands on the walkable graph — four times a second, and turns it into events keyed so each is recorded once per world.',
+      'Opening a world records what is already there quietly: real, but not seen happening, so nothing is suggested for it. A real milestone — the buildings joined, a first season, a new kind of structure, the first crossing, a rescue — offers a postcard, at most once per kind every 45 seconds, captured the moment it happens.',
+      'Photo Mode stops time and hides the interface; the photo is drawn from the scene itself at 2400 px, so no button can be in it. The postcard is composed on a 2D canvas in one of four styles.',
+      'Kept in this browser’s IndexedDB, per world — events, postcards and images in separate stores — not in the saved world, so a save is no larger and older saves load as before.',
+    ],
+    numbers: ['observe ≤ 0.004 ms', '45 s between suggestions of a kind', 'photo 2400 × 1500, ~0.5 MB JPEG', 'thumbnail 480 px, ~25 KB'],
+    code: ['src/journal/chronicle.ts', 'src/journal/store.ts', 'src/journal/postcard.ts', 'src/build/BuildViewport.tsx'],
+  },
 ]
 
 /** The techniques, named, and where each lives. */
@@ -227,10 +241,11 @@ const TECHNIQUES: [string, string][] = [
   ['Masked, warped Perlin terrain; ridged landforms; a carved stream; A*-routed paths; seeded scatter', 'The landscape round the town'],
   ['GPU instancing and age shaders; fBm and value noise', 'Rendering growth, sky and ground'],
   ['State-not-scene serialisation', 'Saving and loading'],
+  ['An event log with deterministic keys; offscreen capture; IndexedDB', 'Postcards and the World Journal'],
 ]
 
 const LOOP = ['blocks', 'rules', 'cells', 'fields', 'growth', 'grammar', 'living']
-const ALONGSIDE = ['draper', 'seasons', 'inhabitants', 'landscape', 'rendering', 'saving']
+const ALONGSIDE = ['draper', 'seasons', 'inhabitants', 'landscape', 'rendering', 'saving', 'journal']
 
 export function ProjectHowItWorks({ navigate }: { navigate: (route: Route) => void }) {
   const go = (id: string) => document.getElementById(`how-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })

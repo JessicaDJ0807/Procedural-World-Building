@@ -367,6 +367,12 @@ drooping leaf with no route, or stranded.
 - **They only read the game.** Nothing about them is saved; a loaded or new
   world gets new inhabitants (`game.epoch`) — with the same natures, which come
   from the world's seed and their number, but fresh needs and new places.
+- **They are remembered.** Each has a name in the World Journal — from a list
+  of 24 shuffled by the world's seed, so the same in a reloaded world — and a
+  memory book of its firsts: each kind of structure walked onto, a crossing to
+  another building, a rescue. They are read from where it stands on the
+  walkable graph, never from its state machine's moment-to-moment states. See
+  [journal.md](journal.md#f-inhabitant-memories).
 - **Show Inhabitants** — in Play's Worlds menu, and a checkbox under the
   Lab's Growth controls — hides the models only: the inhabitants carry on
   walking underneath, and reappear where they have got to. It is a display

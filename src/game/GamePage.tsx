@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BuildViewport, DRAPER, type GameReport, type Tool } from '../build/BuildViewport'
+import { BuildViewport, DRAPER, type GameReport, type Tool, type ViewportApi } from '../build/BuildViewport'
+import type { BuildGame as Game } from '../build/game'
+import type { Inhabitant } from '../inhabitants/agent'
+import type { NavGraph } from '../inhabitants/nav'
+import { KIND_TITLES } from '../build/living'
+import { Chronicle, eventCaption, suggestible } from '../journal/chronicle'
+import { JOURNAL_VERSION, type WorldEvent } from '../journal/model'
+import { nameFor } from '../journal/names'
+import { decode, thumbnail } from '../journal/postcard'
+import { eventsOf, putEvents, rekeyWorld, savePostcard, touchWorld } from '../journal/store'
+import { PhotoMode } from '../journal/PhotoMode'
+import { PostcardEditor, type CardChoice, type Draft } from '../journal/PostcardEditor'
+import { Journal } from '../journal/Journal'
+import '../journal/journal.css'
 import { DRAPER_SWATCH } from '../build/draperMesh'
 import { BuildGame } from '../build/game'
 import { BUDGET } from '../build/town'
@@ -46,6 +59,15 @@ const BEATS = [
 
 
 type Toast = { id: number; text: string }
+
+/** A moment the game offers to remember: the event, and the scene kept at the time (if it could be). */
+type Suggestion = { event: WorldEvent; moment: { blob: Blob; width: number; height: number } | null }
+/** At most one suggestion of a kind this often, real seconds: a run of new structures is one offer, not five. */
+const SUGGEST_COOLDOWN = 45_000
+/** Suggestions waiting behind the one showing, at most. */
+const SUGGEST_QUEUE = 2
+
+const newLocalKey = () => `local:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
 function safeGet(key: string) {
   try {
@@ -105,6 +127,54 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const onSession = useCallback((s: WorldSession) => {
     session.current = s
   }, [])
+  // --- the journal: photos, postcards, memories (src/journal) ---
+  const viewport = useRef<ViewportApi | null>(null)
+  const [api, setApi] = useState<ViewportApi | null>(null)
+  const onApi = useCallback((a: ViewportApi | null) => {
+    viewport.current = a
+    setApi(a)
+  }, [])
+  /** The inhabitants as the journal was opened: their names, natures and what they're doing. */
+  const [journalAgents, setJournalAgents] = useState<Inhabitant[]>([])
+  const [journalName, setJournalName] = useState('Untitled world')
+  const [photo, setPhoto] = useState(false)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [journalOpen, setJournalOpen] = useState(false)
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  /** Events a photo taken now belongs to: the suggestion it was taken for. */
+  const photoFor = useRef<WorldEvent | null>(null)
+  /**
+   * Which journal this world's records go to: the saved world's own id (renames keep it;
+   * a duplicate gets its own), or a key of its own while it has never been saved —
+   * moved to the world's id on its first save (rekeyWorld).
+   */
+  const [worldKey, setWorldKey] = useState(newLocalKey)
+  const localKey = useRef(worldKey)
+  const replaced = useRef(true)
+  const worldKeyRef = useRef(worldKey)
+  /**
+   * This world's chronicle. `pending` holds what it saw before the journal's own records for the
+   * world were read (an IndexedDB read: a moment, but not none) — kept back, then checked against
+   * them, so nothing already in the journal is recorded twice and nothing new is lost.
+   */
+  const chronicle = useRef<{ c: Chronicle; pending: WorldEvent[] | null } | null>(null)
+  const lastSuggested = useRef(new Map<string, number>())
+  const syncWorldKey = useCallback(() => {
+    const s = session.current
+    const key = s?.id ? `world:${s.id}` : localKey.current
+    const was = worldKeyRef.current
+    if (key === was) return
+    worldKeyRef.current = key
+    // Its first save: the same world, so its records follow it, and so does its chronicle — renamed,
+    // not started again. A world opened or started instead starts its own.
+    if (!replaced.current && was.startsWith('local:') && key.startsWith('world:')) {
+      void rekeyWorld(was, key, s?.name ?? 'A world').catch(() => undefined)
+      chronicle.current?.c.rename(key)
+    } else chronicle.current = null
+    replaced.current = false
+    setWorldKey(key)
+  }, [])
+
   /** The unsaved-changes warning, open for leaving or for a fresh lawn. */
   const [unsaved, setUnsaved] = useState<null | { action: 'leave' | 'fresh' }>(null)
   const leaveNow = useCallback(() => navigate({ section: 'project', page: 'play' }), [navigate])
@@ -143,6 +213,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const onReport = useCallback(
     (r: GameReport) => {
       setReport(r)
+      syncWorldKey()
       const keys = r.events.map((e) => `${e.step}|${e.text}`)
       // The first report (a fresh or loaded world) says nothing about its history.
       if (!seen.current) {
@@ -173,11 +244,157 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       }
       wasGoal.current = r.goal
     },
-    [say],
+    [say, syncWorldKey],
   )
+
+  const worldName = () => session.current?.name ?? 'Untitled world'
+
+  const offer = useCallback(async (e: WorldEvent) => {
+    const t = Date.now()
+    const kind = e.type === 'discovery' ? 'discovery' : e.type
+    if (t - (lastSuggested.current.get(kind) ?? -Infinity) < SUGGEST_COOLDOWN) return
+    lastSuggested.current.set(kind, t)
+    // The scene now, kept: a brief moment is gone by the time the player looks. One picture, not a recording.
+    let moment: Suggestion['moment'] = null
+    try {
+      moment = (await viewport.current?.capture(1600)) ?? null
+    } catch {
+      moment = null
+    }
+    setSuggestions((q) => (q.some((s) => s.event.id === e.id) ? q : [...q, { event: e, moment }].slice(0, SUGGEST_QUEUE + 1)))
+  }, [])
+
+  /** Into the journal, and a postcard offered for the milestones among them. */
+  const record = useCallback(
+    (c: Chronicle, events: WorldEvent[]) => {
+      if (!events.length) return
+      void putEvents(events)
+        .then(() => touchWorld({ key: c.world, name: session.current?.name ?? 'Untitled world', at: Date.now(), saved: c.world.startsWith('world:') }))
+        .catch(() => undefined)
+      for (const e of events) if (suggestible(e)) void offer(e)
+    },
+    [offer],
+  )
+
+  // The chronicle for this world, started — and primed with the world as it stands — at once, then
+  // reconciled with what the journal already holds for it. Primed on its first look instead (in the
+  // frame loop), it waited for a frame, and an idle world draws none; started only once the journal
+  // was read, it missed whatever happened during the read. Either way growth run straight after
+  // starting was primed as "already there", and none of it was suggested.
+  useEffect(() => {
+    // Renamed on its first save — or this effect run again for another reason: already the right one.
+    if (chronicle.current?.c.world === worldKey) return
+    const c = new Chronicle(worldKey)
+    // Inhabitants are picked up on first sight, by observe.
+    const state = { c, pending: c.prime(game) as WorldEvent[] | null }
+    chronicle.current = state
+    // Whether this is still the chronicle in use is the test, not a cleanup flag: the effect running
+    // again for another reason returns above, and a flag cleared by its cleanup left the records
+    // never read and everything held back for good.
+    void eventsOf(worldKey)
+      .then((known) => {
+        if (chronicle.current !== state) return
+        const keys = new Set(known.map((e) => e.key))
+        c.adopt(keys)
+        const fresh = state.pending!.filter((e) => !keys.has(e.key))
+        state.pending = null
+        record(c, fresh)
+      })
+      .catch(() => {
+        // No journal storage (a private window): the game plays on, with nothing remembered.
+        if (chronicle.current === state) chronicle.current = null
+      })
+  }, [worldKey, game, record])
+
+  const observe = useCallback(
+    (g: Game, agents: Inhabitant[], nav: NavGraph | null) => {
+      const ch = chronicle.current
+      if (!ch || ch.c.world !== worldKeyRef.current) return
+      const events = ch.c.observe(g, agents, nav)
+      if (!events.length) return
+      if (ch.pending) ch.pending.push(...events)
+      else record(ch.c, events)
+    },
+    [record],
+  )
+
+  const seasonLabel = () => {
+    const s = seasonAt(game.sim.step)
+    return `${s.season.name} · Year ${s.year}`
+  }
+  const describe = (framed: { structure?: number; inhabitant?: number }) => {
+    if (framed.inhabitant !== undefined) return nameFor(game.seed, framed.inhabitant)
+    const l = game.living.find((x) => x.id === framed.structure)
+    return l ? `The ${KIND_TITLES[l.kind].toLowerCase()}` : ''
+  }
+  const takePhoto = async (framed: { structures: number[]; inhabitants: number[] }) => {
+    const api = viewport.current
+    if (!api) throw new Error('The camera isn’t ready yet.')
+    const shot = await api.capture(2400)
+    const e = photoFor.current
+    const base = e ? eventCaption(e) : { title: framed.inhabitants.length ? `${nameFor(game.seed, framed.inhabitants[0])} in ${seasonAt(game.sim.step).season.name.toLowerCase()}` : 'A day in Wildform', caption: '' }
+    setDraft({
+      ...shot,
+      source: 'photo',
+      title: base.title,
+      caption: base.caption,
+      seasonLabel: seasonLabel(),
+      worldName: worldName(),
+      events: e ? [e.id] : [],
+      inhabitants: [...new Set([...framed.inhabitants, ...(e?.inhabitant !== undefined ? [e.inhabitant] : [])])],
+      structures: [...new Set([...framed.structures, ...(e?.structure !== undefined ? [e.structure] : [])])],
+    })
+  }
+  const saveCard = async (d: Draft, c: CardChoice) => {
+    const bitmap = await decode(d.blob)
+    const thumb = await thumbnail(bitmap)
+    bitmap.close()
+    const s = seasonAt(game.sim.step)
+    const key = worldKeyRef.current || worldKey
+    await savePostcard(
+      {
+        id: `pc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        world: key,
+        at: Date.now(),
+        step: game.sim.step,
+        season: s.season.name,
+        year: s.year,
+        title: c.title,
+        caption: c.caption,
+        style: c.style,
+        showSeason: c.showSeason,
+        showWorld: c.showWorld,
+        worldName: d.worldName,
+        source: d.source,
+        events: d.events,
+        inhabitants: d.inhabitants,
+        structures: d.structures,
+        width: d.width,
+        height: d.height,
+        v: JOURNAL_VERSION,
+      },
+      { photo: d.blob, thumb },
+    )
+    await touchWorld({ key, name: worldName(), at: Date.now(), saved: key.startsWith('world:') })
+    say('Kept in your journal.')
+  }
+  const enterPhoto = (e: WorldEvent | null = null) => {
+    photoFor.current = e
+    setPhoto(true)
+  }
+  const exitPhoto = useCallback(() => {
+    photoFor.current = null
+    setPhoto(false)
+  }, [])
 
   /** A new or loaded world: paused, the voice starting over, the seasons picked up from its step. */
   const onReplaced = useCallback(() => {
+    // A new journal key until the world's own is known; the old world's suggestions go.
+    localKey.current = newLocalKey()
+    replaced.current = true
+    worldKeyRef.current = ''
+    chronicle.current = null
+    setSuggestions([])
     setRunning(false)
     setCelebrate(false)
     seen.current = null
@@ -185,6 +402,14 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     weatherBucket.current = -1
     setRevision((v) => v + 1)
   }, [])
+
+  // A new or opened world gets its journal key at once, not at the next report: growth in between
+  // would otherwise be primed as "already there" — found when a world grown straight after
+  // starting had none of its milestones suggested. WorldMenu's session is current by now (a
+  // child's effects run before its parent's).
+  useEffect(() => {
+    if (worldKeyRef.current === '') syncWorldKey()
+  }, [revision, syncWorldKey])
 
   // --- the seasons: weather from the step (seasons.ts) ---
   // Eased across each change (weatherAt), applied as growth advances, every
@@ -279,9 +504,12 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     [game, say],
   )
 
+  const suggestion = !photo && !draft && !journalOpen ? suggestions[0] : undefined
+  const dismiss = () => setSuggestions((q) => q.slice(1))
+
   return (
-    <div className="game">
-      <BuildViewport game={game} tool={tool} species={species} running={running} speed={speed} stepToken={0} revision={revision} surfaceView="off" onPlanted={onPlanted} onAdvance={applyWeather} look={look} inhabitants={showInhabitants} decorations={showDecorations} onReport={onReport} debug={debug} />
+    <div className={`game${photo || draft ? ' is-photo' : ''}`}>
+      <BuildViewport game={game} tool={tool} species={species} running={running} speed={speed} stepToken={0} revision={revision} surfaceView="off" onPlanted={onPlanted} onAdvance={applyWeather} look={look} inhabitants={showInhabitants} decorations={showDecorations} onReport={onReport} debug={debug} photo={photo || !!draft} onApi={onApi} observe={observe} />
 
       <div className="game-top-left">
         <button type="button" className="game-chip" onClick={exit} aria-label="Leave the game">
@@ -324,6 +552,74 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
             { label: 'New landscape', onClick: () => (newLandscape(game), landBump((n) => n + 1)) },
           ]} initialBrowse={initialBrowse} />
       </div>
+
+      <div className="game-memories" role="group" aria-label="Photos and journal">
+        <button type="button" className="game-chip" onClick={() => enterPhoto()} title="Photo Mode: stop time and frame a photo">
+          <span aria-hidden="true">📷</span> Photo
+        </button>
+        <button
+          type="button"
+          className="game-chip"
+          onClick={() => {
+            setJournalAgents([...(viewport.current?.agents() ?? [])])
+            setJournalName(session.current?.name ?? 'Untitled world')
+            setJournalOpen(true)
+          }}
+          title="Your postcards, your inhabitants’ adventures, and what has grown"
+        >
+          <span aria-hidden="true">📖</span> Journal
+        </button>
+      </div>
+
+      {suggestion && (
+        <aside className="game-suggestion" role="status" aria-label="A moment worth remembering">
+          <p className="game-suggestion-kicker">A moment worth remembering!</p>
+          <p className="game-suggestion-title">{eventCaption(suggestion.event).title}</p>
+          <div className="game-suggestion-actions">
+            {suggestion.moment && (
+              <button
+                type="button"
+                className="is-primary"
+                onClick={() => {
+                  const e = suggestion.event
+                  const c = eventCaption(e)
+                  setDraft({ ...suggestion.moment!, source: 'moment', title: c.title, caption: c.caption, seasonLabel: `${e.season} · Year ${e.year}`, worldName: worldName(), events: [e.id], inhabitants: e.inhabitant !== undefined ? [e.inhabitant] : [], structures: e.structure !== undefined ? [e.structure] : [] })
+                  dismiss()
+                }}
+                title="The scene as it was when it happened, from your view then"
+              >
+                Keep this moment
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                enterPhoto(suggestion.event)
+                dismiss()
+              }}
+            >
+              Take a photo
+            </button>
+            <button type="button" onClick={dismiss} aria-label="Dismiss">
+              Not now
+            </button>
+          </div>
+        </aside>
+      )}
+
+      {photo && !draft && api && <PhotoMode api={api} describe={describe} onCapture={takePhoto} onExit={exitPhoto} />}
+      {draft && (
+        <PostcardEditor
+          draft={draft}
+          onSave={(c) => saveCard(draft, c)}
+          onBack={() => {
+            // From a suggested moment, back is back to the game; from a photo, back to composing.
+            if (draft.source === 'moment') setPhoto(false)
+            setDraft(null)
+          }}
+        />
+      )}
+      {journalOpen && <Journal world={worldKey} worldName={journalName} seed={game.seed} agents={journalAgents} onClose={() => setJournalOpen(false)} />}
 
       {beat < BEATS.length && !celebrate && (
         <div className="game-coach" role="dialog" aria-label={BEATS[beat].title}>

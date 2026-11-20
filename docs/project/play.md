@@ -24,6 +24,7 @@ navigation.
 - [Seeds planted](#seeds-planted)
 - [Inhabitants](#inhabitants)
 - [The landscape](#the-landscape)
+- [Postcards and the journal](#postcards-and-the-journal)
 - [Leaving with unsaved changes](#leaving-with-unsaved-changes)
 - [The Debug layer](#the-debug-layer)
 - [Type](#type)
@@ -294,6 +295,20 @@ shrubs, ferns, saplings, rocks and flowers kept clear of the buildings (see [bui
 unsaved change), changes their density, or draws a new landscape — those two
 are saved with the world. Nothing in the land touches the game.
 
+## Postcards and the journal
+
+Two chips under the world menu: **📷 Photo** stops time, hides the interface
+and lets the player frame a picture — World, Architecture and Inhabitant
+presets, a lens slider — which becomes a postcard in one of four styles, kept
+in the journal or downloaded as PNG. **📖 Journal** opens the World Journal:
+this world's postcards, a memory book for each inhabitant (a name, a nature,
+its firsts), and the living architecture grown so far, with the kinds not yet
+found. When something worth keeping happens — the buildings joined, a first
+season, a new kind of structure, the first crossing, a rescue — a small card in
+the corner offers to keep the moment, at most once per kind every 45 seconds.
+It is all kept in this browser, apart from the saved world. See
+[Postcards and the World Journal](journal.md).
+
 ## Leaving with unsaved changes
 
 Leaving the game — the ← chip or the browser's Back — or starting a fresh
@@ -427,6 +442,8 @@ The Debug layer: `src/build/debugLayer.ts` (the views), `src/game/DebugPanel.tsx
 | `seasonLook.ts` | What each season looks like, blended by step |
 | `UnsavedDialog.tsx` | The warning before unsaved work is lost: leave, save and leave, or sign in to save |
 | `PlayPage.tsx` | The front door in the Project tabs |
+
+The journal — Photo Mode, the postcard editor, the World Journal and the Chronicle that records events — is `src/journal/`; see [journal.md](journal.md#code).
 | `game.css` | Both, in the game's look |
 
 `routes.ts` gains a third kind of route, the game at `/play`, which `App`
