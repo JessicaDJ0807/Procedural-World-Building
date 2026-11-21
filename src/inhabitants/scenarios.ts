@@ -1,4 +1,3 @@
-import type { BuildGame } from '../build/game'
 import { Town } from '../build/town'
 import { RECIPES, recipeGame, type Recipe } from '../architecture/specimens'
 import { navFromGame, type NavGraph } from './nav'
@@ -9,6 +8,9 @@ import { groundY } from '../build/rescue'
 import { deserializeWorld, serializeWorld } from '../build/worldState'
 import { giveRescuePlant, restoreFallen, tendRescues } from './rescue'
 import { settle } from './space'
+import { FRAME, GLASS } from '../green/building'
+import { BuildGame } from '../build/game'
+import { Population } from './population'
 
 /**
  * The Inhabitants studio's test scenes: each a real Build game, set up from
@@ -38,6 +40,12 @@ export type Scenario = {
   downpour?: boolean
   /** A rescue experiment: who has fallen, where to, and from where (inhabitants/rescue.ts). */
   rescue?: RescueSetup
+  /**
+   * The Homes & Awakening experiment: Play's own lawn world with this seed — its two buildings,
+   * their residents asleep in their nests — run by Play's own population (population.ts), not the
+   * studio's agents. The recipe and starts are unused.
+   */
+  homes?: { seed: number }
 }
 
 /**
@@ -168,6 +176,22 @@ export const RESCUES: Scenario[] = [
   },
 ]
 
+/**
+ * Homes & Awakening: the lawn as Play starts it, nobody planted yet, everyone asleep. Grow by a nest
+ * (`growBy`) and watch its sleeper's habitat fill in, and it wake — or not, if the green doesn't
+ * reach. Growth runs whenever something is planted.
+ */
+export const HOMES: Scenario = {
+  id: 'homes',
+  name: 'Homes & Awakening',
+  blurb: 'Play’s two buildings as a world begins: two inhabitants asleep in nests on each. Nothing is planted. Pick a sleeper and grow by its nest — it wakes when the green round its nest is somewhere it can live.',
+  recipe: TOWER,
+  growTo: 0,
+  growth: { rate: 12, until: 4000 },
+  starts: [],
+  homes: { seed: 7 },
+}
+
 /** How often the graph is rebuilt while growth runs, seconds. */
 const REBUILD_SECONDS = 0.25
 
@@ -188,8 +212,21 @@ export class StudioSim {
   homes = new Map<number, [number, number, number]>()
   wintered = false
 
+  /** The homes experiment's population — Play's own — or null. */
+  population: Population | null = null
+
   constructor(scenario: Scenario) {
     this.scenario = scenario
+    if (scenario.homes) {
+      this.game = new BuildGame()
+      this.game.newWorld(scenario.homes.seed)
+      this.population = new Population()
+      this.population.update(this.game, 0)
+      this.nav = this.population.nav!
+      this.navStep = this.game.sim.step
+      this.agents = this.population.agents
+      return
+    }
     this.game = recipeGame(scenario.recipe)
     this.game.advance(scenario.growTo)
     this.setWeather(scenario.season ?? 0, !!scenario.downpour, false)
@@ -306,7 +343,8 @@ export class StudioSim {
       // The sunlight changed with the sun's direction: the graph reads it.
       this.nav = navFromGame(this.game)
       this.rebuilds++
-      for (const a of this.agents) rehome(a, this.nav)
+      // Only the awake are on the graph: a sleeper stays in its nest whatever the weather.
+      for (const a of this.agents) if (a.life === 'awake') rehome(a, this.nav)
     }
   }
 
@@ -320,16 +358,45 @@ export class StudioSim {
     return !!g && this.game.sim.step < g.until
   }
 
+  /**
+   * Homes: plants at the foot of the wall under a resident's nest, as a player would — a Climber
+   * and a Spreader each side of it, on the four nearest feet clear of doors and window frames — and
+   * the growth does the rest, or doesn't: a face in shade may grow too slowly to wake anyone soon.
+   * False if there is nowhere to plant.
+   */
+  growBy(a: Inhabitant): boolean {
+    if (!a.nest) return false
+    const b = this.game.building
+    const n = a.nest.normal
+    // Not on an opening or its frame: nothing grows on glass, and a seed in a doorway — where the
+    // first try put #1's — never got past its own cell.
+    const feet = [...b.ground]
+      .filter((c) => Math.round(b.nx[c]) === Math.round(n[0]) && Math.round(b.nz[c]) === Math.round(n[2]) && !(b.flags[c] & (GLASS | FRAME)))
+      .sort((p, q) => Math.hypot(b.px[p] - a.nest!.pos[0], b.pz[p] - a.nest!.pos[2]) - Math.hypot(b.px[q] - a.nest!.pos[0], b.pz[q] - a.nest!.pos[2]))
+    if (feet.length < 2) return false
+    const ok = feet.slice(0, 4).map((c, k) => this.game.plant(k % 2, c))
+    return ok.some(Boolean)
+  }
+
   /** Advances by `dt` seconds: the growth, if this scenario grows; the graph, when the world changed; the inhabitants. */
   update(dt: number) {
     const g = this.scenario.growth
-    if (g && this.game.sim.step < g.until) {
+    // Homes: growth runs once something is planted — a lawn with nothing on it has nothing to grow.
+    const planted = !this.population || this.game.sim.growth.occupied > 0
+    if (g && planted && this.game.sim.step < g.until) {
       this.pendingSteps += dt * g.rate
       const n = Math.min(Math.floor(this.pendingSteps), g.until - this.game.sim.step)
       if (n > 0) {
         this.game.advance(n)
         this.pendingSteps -= n
       }
+    }
+    if (this.population) {
+      this.population.update(this.game, dt)
+      this.nav = this.population.nav!
+      this.agents = this.population.agents
+      this.rebuilds = this.population.rebuilds
+      return
     }
     // Winter, on cue: some steps after the first rescue went in.
     const w = this.scenario.rescue?.winterAfter

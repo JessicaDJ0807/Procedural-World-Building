@@ -158,11 +158,12 @@ const STAGES: Stage[] = [
       'A flood fill splits it into regions; two buildings are separate until growth or a structure joins them. Routes are A* within a region.',
       'What it wants: a utility system scores four goals — explore, rest, seek shelter, observe — from its needs (energy, comfort, curiosity), its nature (curious, cautious) and the game’s weather, over places it can reach: cover from the building’s own surfaces, sunlight from the growth model, height, and what each structure is for.',
       'How it goes about it: a state machine — idle, exploring, discovering, travelling, resting, observing, no route, stranded, and after a fall recovering, planting, waiting for growth — whose transitions are one table every change is checked against, and the Inhabitants page draws its graph from.',
-      'Room for a body: a capsule measured from the model itself, so a new design brings its own. Each frame, bodies closer than two radii slide apart along their surfaces and walls push them out — an eased offset on where each is drawn, never off its footing; places to stay need headroom, and a spot another has taken costs more. In the bridge scene, two bodies overlapping went from 29.6% of the time to 4.6%.',
+      'Room for a body: a capsule measured from the model itself, so a new design brings its own. Each frame, bodies closer than two radii slide apart along their surfaces and walls push them out — an eased offset on where each is drawn, never off its footing; places to stay need headroom, and a spot another has taken costs more. In the bridge scene, two bodies overlapping went from 29.6% of the time to 4.6%. A roof terrace’s parapet, drawn but with no cells, is kept clear too: on Play’s roofs, bodies in one went from 20–30% of the time to 0.1% or less. And no shaking on a complex surface: the shift is cut back only as far as its footing needs and the push is averaged over 0.08 s, so a body’s shift turned back on itself 13 times in two minutes, not 555.',
+      'Homes: each of the two buildings has two inhabitants asleep in nests on its ledge from the start. One wakes when the growth round its nest is somewhere it can live — mature leaves near, a walkable cell to step onto with room for its body, on green that goes somewhere — read off the walkable graph, never off how green the world is. Waking, it joins the state machine at Idle for good; winter can strand it, not put it back to sleep.',
       'Rescue: one that lands on bare lawn can be given a plant. A strip of lawn along an A* route (round obstacles, shade costing 4×, at most 12 units) joins the cell graph like any patch; a Spreader grows on it by the ordinary rules, and its mature mat becomes a way home only where it meets growth at the wall’s foot. Falling itself isn’t simulated: the Inhabitants page’s experiments place them.',
     ],
-    numbers: ['graph rebuild 1–2 ms', 'a decision ~0.03 ms', 'curious 47% exploring, cautious 0%', 'one per 120 walkable cells, up to 6'],
-    code: ['src/inhabitants/nav.ts', 'src/inhabitants/mind.ts', 'src/inhabitants/agent.ts', 'src/inhabitants/population.ts'],
+    numbers: ['graph rebuild 1–2 ms', 'a decision ~0.03 ms', 'curious 47% exploring, cautious 0%', '2 per building, asleep in nests', 'wakes at 6+ mature cells within 2.5 units'],
+    code: ['src/inhabitants/nav.ts', 'src/inhabitants/mind.ts', 'src/inhabitants/agent.ts', 'src/inhabitants/population.ts', 'src/inhabitants/homes.ts'],
   },
   {
     id: 'landscape',
@@ -191,10 +192,10 @@ const STAGES: Stage[] = [
     how: [
       'Leaves and stems are instanced meshes; each instance carries its birth step, and a vertex shader opens leaves and thickens stems with age — no geometry rebuilt as plants grow.',
       'The sky is a shader dome with fBm clouds; ground cover is a tile grid broken into patches by value noise, a leaf per tile fixed by a hash so leaves never jump.',
-      'The render loop draws only while something moves; idle, nothing is drawn. Shadow maps refresh only while a structure is still growing.',
+      'The render loop draws only while something moves; idle, nothing is drawn. Inhabitants count as moving — sleepers breathing in their nests at up to 10 fps, awake ones at 30 — and hidden, a world where all are asleep draws nothing. Shadow maps refresh only while a structure is still growing.',
       'Play’s Debug panel draws the simulation’s own data over the scene — every growth layer, each tip’s direction, each cell’s suitability, the node rules’ radii and candidates (shared with the game’s findNode), the inhabitants’ states and routes — and meters its time: pause, one step, a shared time scale. It reads, never decides.',
     ],
-    numbers: ['leaves open over 30 steps', 'ground tiles 0.5 units', '0 frames drawn when idle', 'debug views rebuilt ≤ 4×/s, ≤ 6.6 ms'],
+    numbers: ['leaves open over 30 steps', 'ground tiles 0.5 units', '0 frames drawn when idle, inhabitants hidden', 'debug views rebuilt ≤ 4×/s, ≤ 6.6 ms'],
     code: ['src/wildform/wildVegetation.ts', 'src/green/vegetation.ts', 'src/build/sky.ts', 'src/build/groundCover.ts', 'src/renderLoop.ts', 'src/build/debugLayer.ts'],
   },
   {

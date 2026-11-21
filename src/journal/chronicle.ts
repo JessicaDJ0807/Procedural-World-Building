@@ -24,8 +24,8 @@ import { nameFor } from './names'
  *
  * The per-inhabitant memories are a small set of firsts — the first time
  * walking onto each kind of structure, the first crossing from one building to
- * another, the first time on a building other than its own, a rescue — never
- * every step or decision.
+ * another, the first time on a building other than its own, a rescue, its
+ * waking — never every step or decision.
  */
 export class Chronicle {
   world: string
@@ -98,6 +98,8 @@ export class Chronicle {
       const e = this.event(game, 'connection', 'connection', { quiet: true })
       if (e) out.push(e)
     }
+    // Already awake when the world was opened: real, but not seen happening.
+    out.push(...this.wakings(game, true))
     const s = seasonAt(game.sim.step)
     this.seasonIndex = s.index
     // Seasons already reached (the first year's, up to now) count as seen, quietly — not recorded:
@@ -114,6 +116,20 @@ export class Chronicle {
     if (a.cell < 0 || this.walk.has(a.id)) return
     const s = standingOn(a, nav)
     this.walk.set(a.id, { first: s.mass, last: s.mass, via: -1 })
+  }
+
+  /** The residents awake and not yet recorded: one event each, and the world's first waking. */
+  private wakings(game: BuildGame, quiet: boolean): WorldEvent[] {
+    const out: WorldEvent[] = []
+    for (const r of [...game.residents].sort((a, b) => (a.awakenedAt ?? 0) - (b.awakenedAt ?? 0) || a.id - b.id)) {
+      if (r.awakenedAt === null) continue
+      const extra: Partial<WorldEvent> = { inhabitant: r.id, name: nameFor(game.seed, r.id), home: r.home, nest: r.nest.id, step: r.awakenedAt, quiet }
+      const own = this.event(game, `inh:${r.id}:awakened`, 'inhabitant_awakened', extra)
+      if (own) out.push(own)
+      const first = this.event(game, 'first-awakening', 'inhabitant_awakened', extra)
+      if (first) out.push(first)
+    }
+    return out
   }
 
   /** What happened since the last look. Cheap: a handful of inhabitants and structures. */
@@ -147,6 +163,9 @@ export class Chronicle {
         push(this.event(game, `rescue:${r.id}`, 'rescue', { inhabitant: r.inhabitant, name: nameFor(game.seed, r.inhabitant) }))
       }
     }
+
+    // Wakings: each inhabitant's once, dated by the step it finished waking (homes.ts), and the world's first.
+    for (const e of this.wakings(game, false)) push(e)
 
     // Each inhabitant's firsts.
     if (nav) {
@@ -187,7 +206,7 @@ const townIndex = ([x, y, z]: [number, number, number]) => Town.index(x, y, z)
 /** Whether an event is worth suggesting a postcard for: the world's milestones, not every inhabitant's first. */
 export function suggestible(e: WorldEvent): boolean {
   if (e.quiet) return false
-  return e.type === 'connection' || e.type === 'season' || e.type === 'discovery' || e.type === 'rescue' || (e.type === 'crossing' && e.key === 'first-crossing')
+  return e.type === 'connection' || e.type === 'season' || e.type === 'discovery' || e.type === 'rescue' || (e.type === 'crossing' && e.key === 'first-crossing') || e.key === 'first-awakening'
 }
 
 /** A title and caption for an event, from authored templates and its own data. Editable afterwards. */
@@ -204,6 +223,8 @@ export function eventCaption(e: WorldEvent): { title: string; caption: string } 
       return { title: `${e.name} made it across!`, caption: `Over the ${kind}, from one building to the other.` }
     case 'rescue':
       return { title: 'A little help goes a long way.', caption: `${e.name} walked home over the Spreader it was given.` }
+    case 'inhabitant_awakened':
+      return { title: `${e.name} woke up!`, caption: 'Out of its nest, and into the green.' }
     default:
       return { title: 'A moment worth remembering', caption: '' }
   }

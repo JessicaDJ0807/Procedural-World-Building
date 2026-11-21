@@ -24,10 +24,15 @@ import { COATS, type Behavior, type Inhabitant } from './agent'
  * it has no route or is stranded.
  */
 
-export type Pose = 'idle' | 'walk' | 'discover' | 'puzzled' | 'plant'
+export type Pose = 'idle' | 'walk' | 'discover' | 'puzzled' | 'plant' | 'sleep' | 'wake'
 
-export const POSES: Pose[] = ['idle', 'walk', 'discover', 'puzzled', 'plant']
-export const POSE_NAMES: Record<Pose, string> = { idle: 'Idle', walk: 'Walk', discover: 'Discover', puzzled: 'Puzzled', plant: 'Plant' }
+export const POSES: Pose[] = ['idle', 'walk', 'discover', 'puzzled', 'plant', 'sleep', 'wake']
+export const POSE_NAMES: Record<Pose, string> = { idle: 'Idle', walk: 'Walk', discover: 'Discover', puzzled: 'Puzzled', plant: 'Plant', sleep: 'Asleep', wake: 'Waking' }
+
+/** The pose of one in its nest: curled up asleep, or waking (homes.ts' `life`); null when awake. */
+export function lifePose(a: Inhabitant): Pose | null {
+  return a.life === 'dormant' ? 'sleep' : a.life === 'waking' ? 'wake' : null
+}
 
 /** The pose a behavior shows: moving behaviors walk, the stuck ones puzzle, a planting one bows to the ground. */
 export function poseOf(behavior: Behavior, moving: boolean): Pose {
@@ -111,7 +116,6 @@ const shared = (() => {
   leaf.scale(0.26, 0.26, 0.26)
   return {
     body: new THREE.SphereGeometry(0.2, 22, 16),
-    belly: new THREE.SphereGeometry(0.15, 18, 12),
     eye: new THREE.SphereGeometry(0.045, 12, 8),
     glint: new THREE.SphereGeometry(0.014, 8, 6),
     cheek: new THREE.CircleGeometry(0.03, 12),
@@ -126,9 +130,35 @@ const white = new THREE.MeshBasicMaterial({ color: '#ffffff' })
 const cheekMat = new THREE.MeshBasicMaterial({ color: '#f0a3a0', transparent: true, opacity: 0.75 })
 const leafMat = new THREE.MeshStandardMaterial({ color: '#6f9e4a', roughness: 0.7, side: THREE.DoubleSide })
 const stemMat = new THREE.MeshStandardMaterial({ color: '#5d7a3a', roughness: 0.8 })
+/**
+ * The body in one coat: its paler belly painted on, a soft patch low on its front, not a second
+ * sphere. The belly was one, tucked into the body so the seam wouldn't show — so far in that only
+ * its lower edge broke the surface, a jagged grey line under the face that read as teeth.
+ */
+function coatBody(c: (typeof COATS)[number]) {
+  const g = new THREE.SphereGeometry(0.2, 32, 24)
+  const coat = new THREE.Color(c.body)
+  const pale = new THREE.Color(c.belly)
+  const p = g.attributes.position
+  const colours = new Float32Array(p.count * 3)
+  const k = new THREE.Color()
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) / 0.2
+    const y = p.getY(i) / 0.2
+    const z = p.getZ(i) / 0.2
+    // An oval on the front, from below the cheeks to near the feet, its edge blended over a band.
+    const d = Math.hypot(x / 0.62, (y + 0.55) / 0.5)
+    const w = (1 - THREE.MathUtils.smoothstep(d, 0.7, 1)) * THREE.MathUtils.smoothstep(z, 0.1, 0.45)
+    k.copy(coat).lerp(pale, w)
+    colours.set([k.r, k.g, k.b], i * 3)
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colours, 3))
+  return g
+}
+
 const coatMats = COATS.map((c) => ({
-  body: new THREE.MeshStandardMaterial({ color: c.body, roughness: 0.75 }),
-  belly: new THREE.MeshStandardMaterial({ color: c.belly, roughness: 0.85 }),
+  bodyGeometry: coatBody(c),
+  body: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.78 }),
   foot: new THREE.MeshStandardMaterial({ color: new THREE.Color(c.body).multiplyScalar(0.6), roughness: 0.8 }),
 }))
 
@@ -150,14 +180,10 @@ export function inhabitantModel(coat: number): InhabitantModel {
   figure.add(torso)
   const mats = coatMats[coat % coatMats.length]
 
-  const body = new THREE.Mesh(shared.body, mats.body)
+  const body = new THREE.Mesh(mats.bodyGeometry, mats.body)
   body.scale.set(1, 1.18, 0.95)
   body.position.y = 0.27
-  const belly = new THREE.Mesh(shared.belly, mats.belly)
-  // Tucked into the body, so only its front shows: further out, the two spheres' intersection showed as a ragged edge.
-  belly.scale.set(0.95, 1.05, 0.62)
-  belly.position.set(0, 0.235, 0.083)
-  torso.add(body, belly)
+  torso.add(body)
 
   const eyes: THREE.Mesh[] = []
   for (const s of [-1, 1]) {
@@ -198,7 +224,78 @@ export function inhabitantModel(coat: number): InhabitantModel {
     o.traverse((x) => (x.castShadow = true))
   }
 
+  /**
+   * Asleep, curled down into itself: sunk a little, head bowed, eyes shut, its crown drooped and
+   * barely swaying, breathing slow and deep — the same creature, its own coat, at rest.
+   */
+  const sleep = (t: number, k = 1) => {
+    torso.position.y = -0.07 * k
+    torso.rotation.set(0.28 * k, 0, 0)
+    const breathe = 1 + Math.sin(t * 1.3) * 0.045
+    body.scale.set(1.04 / Math.sqrt(breathe), 1.18 * breathe * (1 - 0.1 * k), 0.95 / Math.sqrt(breathe))
+    for (const e of eyes) e.scale.y = 0.12 + (1.15 - 0.12) * (1 - k)
+    sprout.rotation.set(0.75 * k + Math.sin(t * 0.8) * 0.05, 0, 0.15 * k)
+    for (const f of feet) f.position.set(f.position.x, 0.03, -0.02 * k)
+  }
+  const mix = (a: number, b: number, u: number) => a + (b - a) * Math.min(1, Math.max(0, u))
+
+  /**
+   * Waking, `t` seconds in (homes.ts' WAKE_BEATS): a stir and a wriggle; a stretch up; the crown
+   * perking up past upright and settling, eyes opening; a peek out and up; then the walk out onto
+   * the green, and a quick look round.
+   */
+  const wake = (t: number) => {
+    if (t < 0.8) {
+      sleep(t)
+      torso.rotation.z = Math.sin(t * 16) * 0.07 * (1 - t / 0.8)
+      return
+    }
+    if (t < 2.0) {
+      const u = (t - 0.8) / 1.2
+      sleep(t, Math.max(0, 1 - u * 1.6))
+      // The stretch: taller for a moment.
+      const st = Math.sin(Math.min(1, (t - 0.8) / 0.4) * Math.PI)
+      body.scale.y *= 1 + 0.12 * st
+      torso.position.y += 0.03 * st
+      // The crown: from drooped to upright, a little past, and back.
+      const p = (t - 1.2) / 0.4
+      sprout.rotation.x = t < 1.2 ? 0.75 : mix(0.75, -0.45, p) + (p > 1 ? Math.sin((t - 1.6) * 12) * 0.12 * Math.max(0, 1 - (t - 1.6) / 0.4) : 0)
+      // The peek: up and out.
+      torso.rotation.x = t < 1.6 ? torso.rotation.x : mix(0.1, -0.18, (t - 1.6) / 0.4)
+      return
+    }
+    if (t < 2.8) {
+      walkPose(t * 9)
+      return
+    }
+    idleBase(t)
+    torso.rotation.y = Math.sin((t - 2.8) * 7) * 0.45
+  }
+  const idleBase = (t: number) => {
+    torso.position.y = 0
+    torso.rotation.set(0, 0, 0)
+    const breathe = 1 + Math.sin(t * 2.2) * 0.025
+    body.scale.set(1 / Math.sqrt(breathe), 1.18 * breathe, 0.95 / Math.sqrt(breathe))
+    for (const e of eyes) e.scale.y = 1.15
+    sprout.rotation.set(Math.sin(t * 1.3) * 0.08, 0, 0)
+    for (const f of feet) f.position.set(f.position.x, 0.03, 0.02)
+  }
+  const walkPose = (ph: number) => {
+    torso.position.y = Math.abs(Math.sin(ph)) * 0.035
+    torso.rotation.set(0, 0, Math.sin(ph) * 0.09)
+    body.scale.set(1, 1.18, 0.95)
+    for (const e of eyes) e.scale.y = 1.15
+    sprout.rotation.set(Math.sin(ph * 0.5) * 0.25, 0, Math.cos(ph * 0.5) * 0.2)
+    for (let k = 0; k < 2; k++) {
+      const s = k === 0 ? 1 : -1
+      feet[k].position.z = 0.02 + Math.sin(ph) * 0.07 * s
+      feet[k].position.y = 0.03 + Math.max(0, Math.sin(ph) * s) * 0.04
+    }
+  }
+
   const animate = (pose: Pose, t: number) => {
+    if (pose === 'sleep') return sleep(t)
+    if (pose === 'wake') return wake(t)
     const walking = pose === 'walk' || pose === 'discover'
     const rate = pose === 'discover' ? 13 : 9
     const ph = t * rate
@@ -232,8 +329,8 @@ export function inhabitantModel(coat: number): InhabitantModel {
     animate,
     setCoat: (c: number) => {
       const m = coatMats[c % coatMats.length]
+      body.geometry = m.bodyGeometry
       body.material = m.body
-      belly.material = m.belly
       for (const f of feet) f.material = m.foot
     },
   }
@@ -280,7 +377,8 @@ export class InhabitantsView {
         this.group.add(m.group)
       }
       // Fallen ones are off the graph on purpose — on the lawn, getting up, planting, waiting.
-      m.group.visible = a.cell >= 0 || a.behavior === 'stranded' || !!a.fallen
+      // Asleep or waking, it is in its nest, off the graph: drawn there.
+      m.group.visible = a.cell >= 0 || a.behavior === 'stranded' || !!a.fallen || a.life !== 'awake'
       const needsHelp = !!a.fallen && a.behavior === 'stranded'
       let help = this.helps.get(a.id)
       if (needsHelp && !help) {
@@ -308,7 +406,8 @@ export class InhabitantsView {
       const lift = (a.fallen && a.cell < 0 ? 0.04 : a.stand) + FOOT
       const o = add3(a.offset, a.exit)
       m.group.position.set(a.pos[0] + o[0] + vUp.x * lift, a.pos[1] + o[1] + vUp.y * lift, a.pos[2] + o[2] + vUp.z * lift)
-      m.animate(poseOf(a.behavior, a.next >= 0), this.time + a.id * 1.7)
+      const life = lifePose(a)
+      m.animate(life ?? poseOf(a.behavior, a.next >= 0), life === 'wake' ? a.wake : this.time + a.id * 1.7)
     }
     for (const [id, m] of this.models) {
       if (seen.has(id)) continue

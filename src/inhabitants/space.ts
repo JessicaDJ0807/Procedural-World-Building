@@ -2,6 +2,7 @@ import type { Building, Volume } from '../green/building'
 import type { V3 } from '../build/living'
 import type { Inhabitant } from './agent'
 import type { NavGraph } from './nav'
+import type { Parapet } from '../build/townBuilding'
 
 /**
  * Room for a body. An inhabitant is a point on a cell — its route, its
@@ -22,6 +23,9 @@ import type { NavGraph } from './nav'
  *   where something overhead is lower than the body (nav.ts' `fits`, mind.ts).
  *   It can still pass under; as a walkable rule it cut bridges off.
  * - **Cover** counts only above the body's top (mind.ts).
+ * - **Clear of the parapets** (`settle`): a terrace's parapet is drawn but has
+ *   no cells, so the push from the building's surfaces can't see it; its box
+ *   is kept a radius from the body's axis instead, along its surface.
  * - **Out of the solids** (`settle`, `exitFrom`): a structure's cells lie on
  *   every side of it, some against or inside the wall; a body is moved out of
  *   any block or slab by the shortest way; and agent.ts' `facing` keeps it on
@@ -137,6 +141,10 @@ const EASE = 14
 const RELAX = 1.2
 
 const scratch: number[] = []
+/** How long the building's push is averaged over, seconds. */
+const PUSH_TAU = 0.08
+/** Per inhabitant, the building's push as it has been felt (averaged). */
+const pushes = new WeakMap<Inhabitant, V3>()
 
 /**
  * The shortest way out of the solids a point is in: up over a solid's top, down under its
@@ -187,6 +195,51 @@ function exitFrom(solids: Volume[], p: V3, margin: number): V3 | null {
 const MAX_EXIT = 1.5
 /** Below this, along its up, a surface facing its own way is floor, not an obstacle. */
 export const KNEE = 0.35
+
+const boxDist = (lo: V3, hi: V3, p: V3) => Math.hypot(Math.max(lo[0] - p[0], 0, p[0] - hi[0]), Math.max(lo[1] - p[1], 0, p[1] - hi[1]), Math.max(lo[2] - p[2], 0, p[2] - hi[2]))
+
+/**
+ * The least move along a surface (flat to `up`), off a parapet to its own side, that keeps a capsule —
+ * its axis from `bottom` along `axis`, its radius `r` — clear of the parapet; [0,0,0] if only
+ * touching (within 0.1), null if well clear. Searched for, not a push away from the nearest point:
+ * a body standing just over a parapet's top is pushed from it straight up, which is nothing laid
+ * flat on a roof. And only toward its own side (its cell's): the shortest way out of one it stood
+ * in from the roof was often outward, off the building, which its footing refused — and there it stayed.
+ */
+function clearOf(pp: Parapet, bottom: V3, axis: V3, up: V3, r: number, cell: V3): V3 | null {
+  const v = pp.solid
+  const lo: V3 = [Infinity, v.y0, Infinity]
+  const hi: V3 = [-Infinity, v.y1, -Infinity]
+  for (const [x, z] of v.polygon) {
+    lo[0] = Math.min(lo[0], x)
+    hi[0] = Math.max(hi[0], x)
+    lo[2] = Math.min(lo[2], z)
+    hi[2] = Math.max(hi[2], z)
+  }
+  const samples: V3[] = []
+  for (let s = 0; s <= 6; s++) samples.push(add(bottom, scale(axis, s / 6)))
+  const gap = (shift: V3) => Math.min(...samples.map((p) => boxDist(lo, hi, add(p, shift)))) - r
+  const g0 = gap([0, 0, 0])
+  if (g0 > 0.1) return null
+  if (g0 >= 0) return [0, 0, 0]
+  // Toward the side its cell is on: inward from the roof, outward from a structure's deck that runs
+  // out past the edge at the roof's height (a living terrace), which inward drove back through it.
+  // Its cell, not where it is drawn: nudged into the parapet from the roof, its middle was past the centre line.
+  const side = (cell[0] - (lo[0] + hi[0]) / 2) * pp.inward[0] + (cell[2] - (lo[2] + hi[2]) / 2) * pp.inward[1] >= 0 ? 1 : -1
+  const f = flat([pp.inward[0] * side, 0, pp.inward[1] * side], up)
+  const l = len(f)
+  if (l < 1e-3) return [0, 0, 0]
+  const u = scale(f, 1 / l)
+  let far = 2 * r + Math.max(hi[0] - lo[0], hi[2] - lo[2])
+  if (gap(scale(u, far)) < 0) return [0, 0, 0]
+  let near = 0
+  for (let k = 0; k < 14; k++) {
+    const m = (near + far) / 2
+    if (gap(scale(u, m)) < 0) near = m
+    else far = m
+  }
+  return scale(u, far)
+}
 
 /**
  * Personal space, one frame. For each inhabitant on the graph, where its body
@@ -280,8 +333,24 @@ export function settle(agents: Inhabitant[], nav: NavGraph, dt: number, bd: Body
         if (Math.abs(v) > Math.abs(push[i])) push[i] = v
       }
     }
+    // The parapets: no cells of their own, so the loop above never saw them, and a body on the
+    // roof's outermost row stood in one (in Play's world, 23% of the time on a roof; up to its
+    // full radius). Its whole width kept clear of each, by the least move along its surface.
+    for (const v of nav.parapets) {
+      const c = clearOf(v, bottom, axis, up, bd.radius, a.pos)
+      if (c === null) continue
+      near.add(a)
+      for (let i = 0; i < 3; i++) if (Math.abs(c[i]) > Math.abs(push[i])) push[i] = c[i]
+    }
     settleStats.set(a.id, { others: len(want.get(a)!), building: len(push), held: false })
-    want.set(a, add(want.get(a)!, push))
+    // Averaged over a few frames. Deep in a curved structure, the surface points nearest its axis
+    // push it away in directions that turn over as it moves, and the deepest of them changed sides
+    // every frame; followed as it came, the shift zigzagged with them.
+    const was = pushes.get(a) ?? push
+    const k = 1 - Math.exp(-dt / PUSH_TAU)
+    const felt = add(was, scale(sub(push, was), k))
+    pushes.set(a, felt)
+    want.set(a, add(want.get(a)!, felt))
   }
   // Out of the solids. A structure meets a building in many ways — its root plate pressed on the
   // wall, its support against it, the wall cells behind its deck — and its cells are laid on every
@@ -324,9 +393,21 @@ export function settle(agents: Inhabitant[], nav: NavGraph, dt: number, bd: Body
     const l = len(target)
     const cap = MAX_SHIFT * bd.radius
     if (l > cap) target = scale(target, cap / l)
-    // Never shifted off its footing: the shifted spot must have a walkable cell under it.
-    if (len(target) > 0.05 && nav.nearest(add(a.pos, target), 0.35) < 0) {
-      target = scale(target, 0.4)
+    // Never shifted off its footing: the shifted spot must have a walkable cell under it. Cut back to
+    // as much of the shift as keeps it — searched for, so it comes to rest at its footing's edge. A
+    // fixed cut (to 0.4 of it) was a switch: cut, it was back on its footing, so the push came back
+    // in full and was cut again, every other frame — a shake of about 0.03 units at 30 Hz, mostly on
+    // a structure pressed against the building.
+    const footed = (s: V3) => nav.nearest(add(a.pos, s), 0.35) >= 0
+    if (len(target) > 0.05 && !footed(target)) {
+      let lo = 0
+      let hi = 1
+      for (let k = 0; k < 8; k++) {
+        const m = (lo + hi) / 2
+        if (footed(scale(target, m))) lo = m
+        else hi = m
+      }
+      target = scale(target, lo)
       const st = settleStats.get(a.id)
       if (st) st.held = true
     }

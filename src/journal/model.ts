@@ -36,6 +36,8 @@ export type EventType =
   | 'visit'
   /** A fallen inhabitant's rescue plant joined it back to the building. */
   | 'rescue'
+  /** An inhabitant woke in its nest for the first time and stepped out onto the green (inhabitants/homes.ts). */
+  | 'inhabitant_awakened'
 
 export type WorldEvent = {
   /** `${world}|${key}`. */
@@ -52,6 +54,9 @@ export type WorldEvent = {
   inhabitant?: number
   /** The inhabitant's name then (names are seeded, so it is stable; kept for a journal that outlives its world). */
   name?: string
+  /** For a waking: its home building (by number, west to east) and its nest. */
+  home?: number
+  nest?: string
   structure?: number
   kind?: Kind
   /** Formation metadata, where the engine has it: the plants that met, the step its node formed, where, what it joins. */

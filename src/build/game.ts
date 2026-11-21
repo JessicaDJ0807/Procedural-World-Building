@@ -10,6 +10,7 @@ import { COMBOS, COMBO_NAMES, KIND_TITLES, MATURE_AT, connects, findNode, living
 import { findDraperLiving } from './draperLiving'
 import type { Density, LandscapeSettings, PathSettings, StreamSettings } from './landscape'
 import { GUIDE, groundKey, groundPatch, progress, type RescueRecord } from './rescue'
+import { carryResidents, residentsFor, type ResidentRecord } from '../inhabitants/homes'
 
 /**
  * The Build page's game: the town the player builds, the plants growing on
@@ -77,6 +78,8 @@ export type LoadableWorld = {
   landscape?: LandscapeSettings
   /** Rescues given to stranded inhabitants (rescue.ts). Absent in worlds saved before rescues existed: none. */
   rescues?: RescueRecord[]
+  /** The inhabitants' homes, nests and waking (inhabitants/homes.ts). Absent in worlds saved before homes: inferred on load. */
+  residents?: ResidentRecord[]
 }
 
 const TITLE = KIND_TITLES
@@ -147,6 +150,19 @@ export class BuildGame {
    * and the win card's count — so a rescue is never counted twice, or as a planting.
    */
   rescues: RescueRecord[] = []
+  /**
+   * The world's inhabitants as it keeps them (inhabitants/homes.ts): each one's number, home
+   * building and nest, and the step it woke — null while it sleeps. Made with the world, two to a
+   * home; carried onto every rebuild (a nest built into moves to the next place that holds); saved.
+   * Nothing in the growth reads them.
+   */
+  residents: ResidentRecord[] = []
+  /**
+   * True for a world saved before homes existed, until its inhabitants have been placed: those
+   * whose nest already has a habitat round it are awake at once (its inhabitants were already out
+   * and about), the rest asleep — read by the population on its first look (population.ts).
+   */
+  residentsInferred = false
   /** The ground cells of the rescues' patch, by lattice key: for the studio's overlays and the rescue's own checks. */
   groundCells = new Map<string, number>()
   /** Each rescue's own ground cells (its footprint), by rescue id. */
@@ -161,6 +177,7 @@ export class BuildGame {
   constructor() {
     this.town.lawn()
     this.rebuild(false)
+    this.residents = residentsFor(this)
   }
 
   /** Back to the scenario's start: the two buildings, no plants, nothing grown. */
@@ -180,7 +197,9 @@ export class BuildGame {
     this.seeds = [0, 0, 0]
     this.seedsComplete = true
     this.rescues = []
+    this.residentsInferred = false
     this.rebuild(false)
+    this.residents = residentsFor(this)
   }
 
   private log(text: string) {
@@ -240,6 +259,8 @@ export class BuildGame {
     // Drapers find their edges again on the new town; one whose edge is gone falls.
     this.draperEvents(this.drapers.relayout(this.town, building, sim.world, sim.growth, this.living))
     this.updateConnections()
+    // The nests, on the new town: kept where they hold, moved where a block took their room.
+    this.residents = carryResidents(this, this.residents)
   }
 
   private draperEvents(events: DraperEvent[]) {
@@ -297,7 +318,12 @@ export class BuildGame {
     // Before the rebuild: the rescues' ground has to be there for the growth on it to be put back.
     this.rescues = w.rescues ? w.rescues.map((r) => ({ ...r })) : []
     this.seedsComplete = !!w.counters.seeds && !w.counters.seedsPartial
+    // Its inhabitants as saved; or, saved before homes, made now — asleep, until the population
+    // has looked at their nests (residentsInferred). Before the rebuild, which carries them over.
+    this.residents = w.residents ? w.residents.map((r) => ({ ...r, nest: { ...r.nest, pos: [...r.nest.pos], normal: [...r.nest.normal] } })) : []
+    this.residentsInferred = !w.residents
     this.rebuild(false)
+    if (!w.residents) this.residents = residentsFor(this)
     this.sim.growth.restoreState(w.growth, this.sim.world, this.seed)
     this.sim.growth.markStress(this.sim.world)
     this.sim.events = w.simEvents

@@ -1,7 +1,7 @@
 import { CELL, assembleBuilding, roofOf, type Building, type Corner, type Overhang, type Roof, type Volume, type Window, type WallSegment } from '../green/building'
 import { ATLAS_WIDTH, pack } from '../green/fromFootprints'
 import { D, H, W, type Town } from './town'
-import { OPENING, SIDES, cellX, cellZ, openingsOf, roofKind } from './townMesh'
+import { OPENING, PARAPET, SIDES, cellX, cellZ, openingsOf, roofKind } from './townMesh'
 
 /**
  * A town from the Build page, as a building the growth model can grow on.
@@ -157,3 +157,31 @@ export function townToBuilding(town: Town): TownBuilding {
   return { building, ms: performance.now() - start }
 }
 
+
+/** A terrace's parapet as a solid, in growth units, and which way its terrace lies (x, z): the way off it. */
+export type Parapet = { solid: Volume; inward: [number, number] }
+
+/**
+ * The terraces' parapets, where townMesh draws them, for the inhabitants (nav.ts, space.ts). Not
+ * part of the building the plants grow on — neither surfaces nor shadow casters there — so they
+ * change nothing that grows.
+ */
+export function parapetsOf(town: Town): Parapet[] {
+  const S = TOWN_SCALE
+  const out: Parapet[] = []
+  for (let z = 0; z < D; z++)
+    for (let x = 0; x < W; x++)
+      for (let y = 0; y < H; y++) {
+        if (roofKind(town, x, y, z) !== 'terrace') continue
+        for (const [dx, dz] of SIDES) {
+          if (town.filled(x + dx, y, z + dz)) continue
+          const cx = (cellX(x) + dx * PARAPET.at) * S
+          const cz = (cellZ(z) + dz * PARAPET.at) * S
+          const hx = ((dx ? PARAPET.thick : 1) / 2) * S
+          const hz = ((dx ? 1 : PARAPET.thick) / 2) * S
+          const y0 = (y + 1 + PARAPET.base) * S
+          out.push({ solid: { polygon: [[cx - hx, cz - hz], [cx + hx, cz - hz], [cx + hx, cz + hz], [cx - hx, cz + hz]], y0, y1: y0 + PARAPET.height * S }, inward: [-dx, -dz] })
+        }
+      }
+  return out
+}

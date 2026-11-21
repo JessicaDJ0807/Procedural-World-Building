@@ -129,6 +129,21 @@ export const ROOF_SHAPE = {
   gable: { half: 0.56, rise: 0.34 },
 }
 
+/**
+ * A terrace's parapet, in block units: a low wall along each edge that drops away, standing on the
+ * terrace slab. Shared with the inhabitants (townBuilding.ts' `parapetsOf`), which keep their bodies
+ * out of it — drawn but known to nothing else, it was walked through: the outermost row of roof
+ * cells lies under it.
+ */
+export const PARAPET = {
+  /** Its centre line, out from the block's centre. */
+  at: 0.47,
+  thick: 0.06,
+  /** Its foot: the top of the terrace slab. */
+  base: 0.08,
+  height: 0.18,
+}
+
 /** Window and door sizes and heights, in block units: shared with the growth model, so the glass plants avoid is the glass drawn. */
 export const OPENING = {
   window: { w: 0.32, h: 0.42, cy: 0.58 },
@@ -261,7 +276,8 @@ export function buildTown(town: Town): TownGeometry {
               [0, -1],
             ]) {
               if (has(x + dx, y, z + dz)) continue
-              parts.push(box(dx ? 0.06 : 1, 0.18, dx ? 1 : 0.06, wx + dx * 0.47, top + 0.17, wz + dz * 0.47, colour))
+              const { at, thick, base, height } = PARAPET
+              parts.push(box(dx ? thick : 1, height, dx ? 1 : thick, wx + dx * at, top + base + height / 2, wz + dz * at, colour))
             }
           }
         }

@@ -280,9 +280,13 @@ screen.
 ## Inhabitants
 
 Small creatures live on the green in the game: they walk only where plants
-grow or on mature living architecture, arrive as it spreads (one for every 120
-walkable cells, up to six), and go and see a structure when one joins the
-ground they can reach. **Show Inhabitants**, at the foot of the Worlds menu,
+grow or on mature living architecture, and go and see a structure when one
+joins the ground they can reach. Four of them live in the world from the
+start — two asleep in nests on each building's first-storey ledge — and the
+player's planting wakes them: when the green round a nest is somewhere its
+sleeper can live, it stirs, peeks out, steps onto the leaves and goes about
+its life ("Pip woke up!"). Hover a nest to hear who is in it and what it is
+waiting for. See [Homes, Sleeping Nests and Awakening](inhabitants.md#homes-sleeping-nests-and-awakening). **Show Inhabitants**, at the foot of the Worlds menu,
 hides them without stopping them; it's a display preference, so it never
 marks a world unsaved. See [Inhabitants](inhabitants.md).
 

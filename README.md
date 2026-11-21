@@ -123,7 +123,7 @@ the player places to the living architecture the plants grow, and back:
 | **Grammar** | Rule grammar over meetings and context | What met in a cell's stack (or under a Draper's curtain) decides the structure; the walls, the plants' headings and the space around decide its shape. |
 | **Living architecture** | Bézier, helix and catenary curves · swept surfaces | Planned as curves, swept into decks and tubes, grown in five stages; at maturity it shades, supports climbers, and becomes growth cells itself. |
 | **Seasons** | Step-derived weather · shader tint · particles | Four 500-step seasons set the real rain, sun and warmth, blended over 150 steps; leaves, sky and weather follow. |
-| **Inhabitants** | Walkable graph · flood-fill regions · A* · utility AI · state machine | They walk only on growth and mature structures; regions split by flood fill, routes by A*. A utility system picks a goal from needs, nature and weather; a state machine — one table, also drawn on the page — carries it out. |
+| **Inhabitants** | Walkable graph · flood-fill regions · A* · utility AI · state machine | Two to each building, asleep in nests from the start, each woken when the green round its nest is somewhere it can live — read off the walkable graph. They walk only on growth and mature structures; regions split by flood fill, routes by A*. A utility system picks a goal from needs, nature and weather; a state machine — one table, also drawn on the page — carries it out. |
 | **Landscape** | Masked, warped Perlin terrain · ridged landforms · a carved stream · A*-routed paths · seeded scatter | A clearing in a shallow hollow, rolling hills and a ridge beyond — none of it touching the town's ground (a smooth mask, zero within 3 units of the grid); elevation, moisture and fertility colour the land and decide where grass, shrubs, ferns, saplings, rocks and flowers grow; a stream cut into the land at the ridge's foot and footpaths routed in from the forest to each building (never between them); a meadow of ground-cover patches, wildflower drifts and a few accents — a fallen log, mossy stones, mushrooms, a flowering shrub; a forest round a small irregular clearing, in mixed groves of six tree families — each grove led by one family with companions, conifers likelier up the ridge but found all round — and a middle layer of saplings, young trees and tall shrubs at its edge; saved as a seed and density, regenerated exactly. |
 | **Rendering** | GPU instancing · age shaders · fBm · render on demand | Instanced leaves and stems that a shader opens with age; fBm clouds; nothing drawn while nothing moves. |
 | **Saving** | State, not scene | The town, structures, Drapers, rescues and every plant layer (22 bytes each); loading rebuilds the rest, and a save plays out the same every time it's loaded. |
@@ -148,7 +148,8 @@ The project is the app's **Project** section, nine pages:
   architecture, the challenge, and future environments (not built).
 - **Play** — the game, full-screen at `/play`, and the page to try first: a
   goal always on screen, a guided opening, a playful voice, the seasons, the
-  inhabitants, blocks and seeds counted, and a proper win. A **Debug** panel
+  inhabitants — asleep in nests until the player's planting wakes them —
+  blocks and seeds counted, and a proper win. A **Debug** panel
   draws what the simulation is doing — growth nodes and tip directions, surface
   suitability, the node rules' radii and mutation candidates, inhabitants'
   states and routes — with Pause, Step and a time scale. **Photo Mode** stops
@@ -166,7 +167,8 @@ The project is the app's **Project** section, nine pages:
   until it formed, in two or three variations: watch it form, see its
   structure, trace the plants that made it. [`architecture.md`](docs/project/architecture.md)
 - **Inhabitants** — a studio for the creatures: a portrait, six test scenes
-  run by the same agents as Play, what each wants and why (its goals scored),
+  run by the same agents as Play, **Homes & Awakening** (each building's two
+  residents asleep in nests until the green round a nest wakes them), what each wants and why (its goals scored),
   its state machine drawn from the code, and experiments with the weather,
   its nature and its needs. Five **rescue experiments**: one has fallen onto
   bare lawn, where it can't walk; give it a plant, and a Spreader grows across
@@ -480,10 +482,13 @@ src/
 │   ├── mind.ts               Needs, nature and the goals scored: what it wants, and where
 │   ├── agent.ts              One inhabitant and its state machine — the transition table every change is checked against
 │   ├── inhabitantMesh.ts     The model and its animations
-│   ├── population.ts         Play's and the Lab's inhabitants
+│   ├── population.ts         Play's and the Lab's inhabitants: the residents, and who wakes when
+│   ├── homes.ts              Homes, nests and waking: home buildings, nest placement, the habitat check
+│   ├── nestMesh.ts           The nests, drawn; their leaves green up with the habitat
+│   ├── HomePanel.tsx         The studio's home card and the life strip above the state graph
 │   ├── visibility.ts         Show Inhabitants, a stored display preference
 │   ├── scenarios.ts          The studio's test scenes, each a real game
-│   ├── space.ts              Room for a body: measured from the model; apart from each other, out of the walls
+│   ├── space.ts              Room for a body: measured from the model; apart from each other, out of the walls and parapets
 │   ├── rescue.ts             Rescue: planning a plant for a fallen one, its status read off the world, tending
 │   ├── RescuePanel.tsx       The rescue card: stranded, Give Plant, its plant's progress
 │   ├── StudioViewport.tsx    The studio's stage: scenes, overlays, click to send
@@ -615,8 +620,9 @@ public/
 tests/
 ├── landscape.test.ts         The land: seeded, the town's ground untouched, gentle hills, a mixed forest, the stream in its banks, paths, saving
 ├── inhabitants.test.ts       Goals and states: rest, shelter in rain, natures, replanning when growth withers, only listed transitions
-├── space.test.ts             Room for a body: the measured body, settling apart, taken spots, the bridge scene's overlaps
+├── space.test.ts             Room for a body: the measured body, settling apart, taken spots, the bridge scene's overlaps, roof parapets, no shaking
 ├── rescue.test.ts            Rescue: A–E, bare lawn never walkable, touching isn't joining, save and load, untouched without one
+├── homes.test.ts             Homes: four per world, nests on their buildings, no waking without local green, waking once, winter, save and older worlds
 ├── debug.test.ts             The Debug layer reads the game's own answers and changes nothing
 ├── journal.test.ts           The journal's events: quiet on opening, dated by formation, once each, renamed on first save, inhabitants' firsts, names
 ├── seeds.test.ts             Seed counting: planting, refusals, growth, undo, save and load (npm test)

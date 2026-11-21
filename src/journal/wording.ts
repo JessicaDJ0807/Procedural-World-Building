@@ -28,6 +28,8 @@ export function memoryLine(e: WorldEvent, temper: Temper): string {
       return `${n} reached another building for the first time.`
     case 'rescue':
       return `${n} was stranded on the lawn, and walked home over the Spreader it was given.`
+    case 'inhabitant_awakened':
+      return `${n} woke up and discovered the world outside its nest.`
     default:
       return ''
   }
@@ -45,6 +47,8 @@ export function worldLine(e: WorldEvent): string {
       return `The first ${k} grew${e.quiet ? ' (already here when the journal began)' : ''}.`
     case 'structure':
       return `${article(k)[0].toUpperCase()}${article(k).slice(1)} ${k} formed.`
+    case 'inhabitant_awakened':
+      return `The first inhabitant woke up: ${e.name ?? 'one of them'}, on ${e.home === 0 ? 'the west building' : e.home === 1 ? 'the east building' : 'its home building'}.`
     default:
       return ''
   }

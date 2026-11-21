@@ -3,6 +3,7 @@ import type { BuildGame } from '../build/game'
 import { SURFACE } from '../build/surfaces'
 import { toTown, type Living, type V3 } from '../build/living'
 import { Town } from '../build/town'
+import { parapetsOf, type Parapet } from '../build/townBuilding'
 import { currentBody, fits, surfaceIndex, type Body } from './space'
 import { stackTop } from '../wildform/leafPlacement'
 
@@ -71,6 +72,12 @@ export class NavGraph {
 
   /** The world's solids — the blocks and the structures' slabs — for keeping bodies out of them (space.ts). */
   solids: Volume[] = []
+  /**
+   * The terraces' parapets alone (townBuilding.ts' `parapetsOf`): drawn, but no surface the
+   * plants grow on, so the building's cells don't know them — and the outermost row of roof cells
+   * lies under them. A body keeps its whole width clear of these, not just its middle (space.ts).
+   */
+  parapets: Parapet[] = []
   /**
    * Per cell, how far off its surface a body's feet rest: the top of what grows there
    * (wildform/leafPlacement.ts' `stackTop`), or nothing on a bare surface. It stood a fixed 0.3
@@ -309,6 +316,7 @@ export function navFromGame(game: BuildGame): NavGraph {
     else walkable[i] = g.depth[i] > 0 && info.slope[i] < FACING_DOWN ? 1 : 0
   }
   const nav = new NavGraph(b, walkable, place)
+  nav.parapets = parapetsOf(game.town)
   nav.solids = game.sim.world.building.volumes
   nav.stand = new Float32Array(N)
   for (let i = 0; i < N; i++) nav.stand[i] = stackTop(b, i, g.depth[i])

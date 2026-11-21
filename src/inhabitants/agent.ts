@@ -2,6 +2,7 @@ import type { V3 } from '../build/living'
 import type { NavGraph } from './nav'
 import { DEFAULT_CONDITIONS, GOAL_NAMES, coldLevel, comfortAt, decide, exposedComfort, smooth, traitsFor, type Conditions, type Decision, type Goal, type Needs, type Traits } from './mind'
 import { currentBody } from './space'
+import type { Life, NestRecord } from './homes'
 
 /**
  * An inhabitant: a small creature that lives on the green, and the one state
@@ -215,6 +216,20 @@ export type Inhabitant = {
   exit: V3
   /** The others it shares a world with, set by whoever runs them: for not choosing a spot another is at, or going to. */
   crowd: Inhabitant[] | null
+
+  // --- its home (homes.ts) ---
+  /**
+   * Where it is in its life — apart from the states above, which only an awake one has: asleep in
+   * its nest since the world began, waking (a few seconds), or awake for good. Spawned straight onto
+   * the green (the studio's scenes), it is awake from the start.
+   */
+  life: Life
+  /** Its home building, and its nest there; −1 and null for one without (the studio's scenes). */
+  home: number
+  nest: NestRecord | null
+  /** Seconds into waking, −1 otherwise; and the cell it is stepping out onto. */
+  wake: number
+  exitCell: number
 }
 
 /** A small seeded random stream (mulberry32): the same seed, the same wandering. */
@@ -298,6 +313,11 @@ export function spawn(id: number, nav: NavGraph, cell: number, seed: number, nat
     offset: [0, 0, 0],
     exit: [0, 0, 0],
     crowd: null,
+    life: 'awake',
+    home: -1,
+    nest: null,
+    wake: -1,
+    exitCell: -1,
   }
   a.visits.set(bucket(a.pos), 4)
   return a

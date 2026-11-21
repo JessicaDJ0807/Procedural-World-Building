@@ -9,15 +9,16 @@ import { SEASONS } from '../game/seasons'
 import { StateGraph } from './StateGraph'
 import { GoalCard, History, NeedsAndNature, Utilities } from './MindPanel'
 import { POSES, POSE_NAMES, HEIGHT, type Pose } from './inhabitantMesh'
-import { RESCUES, SCENARIOS, StudioSim } from './scenarios'
+import { HOMES, RESCUES, SCENARIOS, StudioSim } from './scenarios'
+import { HomeCard, LifeStrip } from './HomePanel'
 import { StudioViewport, type Overlays } from './StudioViewport'
 import { RescueCard } from './RescuePanel'
 import { RESCUE_COLOURS, giveCheck } from './rescue'
 import './inhabitants.css'
 
 type Plate = { id: string; name: string; blurb: string }
-const PLATES: Plate[] = [{ id: 'portrait', name: 'Portrait', blurb: 'One inhabitant on a plinth: its proportions, colours and every animation.' }, ...SCENARIOS, ...RESCUES]
-const ALL_SCENES = [...SCENARIOS, ...RESCUES]
+const PLATES: Plate[] = [{ id: 'portrait', name: 'Portrait', blurb: 'One inhabitant on a plinth: its proportions, colours and every animation.' }, ...SCENARIOS, ...RESCUES, HOMES]
+const ALL_SCENES = [...SCENARIOS, ...RESCUES, HOMES]
 
 /** Natures to try on the selected inhabitant: the studio's comparison. */
 const NATURES = [
@@ -50,7 +51,7 @@ function buildingNames(sim: StudioSim): Map<number, string> {
 
 /**
  * Inhabitants: a studio for the creatures that live on the green. A
- * portrait, six test scenes and five rescue experiments, run with the same agents, navigation and
+ * portrait, six test scenes, five rescue experiments and Homes & Awakening, run with the same agents, navigation and
  * models as Play (scenarios.ts) — inspected live, and sent about by
  * clicking. Nothing here touches a saved world.
  */
@@ -96,6 +97,7 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
 
   const where = (a: Inhabitant) => {
     if (!sim) return ''
+    if (a.life !== 'awake') return `in its nest on ${a.home === 0 ? 'the west building' : a.home === 1 ? 'the east building' : 'its home building'}`
     const s = standingOn(a, sim.nav)
     if (s.structure >= 0) {
       const kind = sim.game.living.find((l) => l.id === s.structure)?.kind
@@ -169,7 +171,8 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
               follow={follow && !!sim}
               resetToken={resetToken}
               onPick={(cell) => {
-                if (sim && agent) {
+                // A sleeper can't be sent anywhere: only the awake are on the graph.
+                if (sim && agent && agent.life === 'awake') {
                   sendTo(agent, sim.nav, cell)
                   tick()
                 }
@@ -253,12 +256,29 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                       Step {sim.game.sim.step} · {sim.season === 3 ? 'winter' : sim.season === 2 ? 'autumn' : sim.season === 1 ? 'summer' : 'spring'} · growing {sim.scenario.growth?.rate} steps a second
                     </span>
                   )}
-                  {sim.scenario.growth && !sim.scenario.rescue && (
+                  {sim.scenario.homes && agent?.nest && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sim.growBy(agent)
+                        tick()
+                      }}
+                      title="Plant a Climber and a Spreader at the foot of the wall under its nest, as a player would"
+                    >
+                      Grow by #{agent.id}’s nest
+                    </button>
+                  )}
+                  {sim.scenario.homes && (
+                    <span className="studio-step">
+                      Step {sim.game.sim.step} · {sim.game.sim.growth.occupied ? `growing ${sim.scenario.growth?.rate} steps a second` : 'nothing planted yet'} · {sim.agents.filter((a) => a.life === 'awake').length} of {sim.agents.length} awake
+                    </span>
+                  )}
+                  {sim.scenario.growth && !sim.scenario.rescue && !sim.scenario.homes && (
                     <span className="studio-step">
                       Step {sim.game.sim.step} · {sim.game.living.some((l) => l.matured) ? 'the bridge has matured' : sim.game.living.length ? 'a bridge is growing — matures 300 steps after it forms' : 'no structure yet'}
                     </span>
                   )}
-                  <span className="studio-hint">Click the scene to send #{agent?.id} there</span>
+                  <span className="studio-hint">{agent && agent.life !== 'awake' ? `#${agent.id} is asleep: it can’t be sent anywhere until it wakes` : `Click the scene to send #${agent?.id} there`}</span>
                 </>
               ) : (
                 <>
@@ -293,6 +313,7 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                   Inhabitant #{agent.id} <span>· {COATS[agent.coat].name}</span>
                 </p>
                 {sim.scenario.rescue && <RescueCard sim={sim} a={agent} plan={plan} onChange={tick} />}
+                {agent.nest && <HomeCard sim={sim} a={agent} />}
                 <GoalCard a={agent} place={agent.destination >= 0 && agent.behavior !== 'no-route' ? placeName(sim.nav, agent.destination) : ''} />
                 <NeedsAndNature a={agent} />
                 <dl className="studio-facts">
@@ -374,8 +395,9 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                   against. Its current state is filled; the way it last came flashes. Pick a state to read it.
                 </p>
               </header>
+              {agent.nest && <LifeStrip a={agent} />}
               <div className="inh-fsm-scroll">
-                <StateGraph current={agent.behavior} last={agent.last} lastKey={agent.last?.at ?? 0} selected={state} onSelect={setState} />
+                <StateGraph current={agent.life === 'awake' ? agent.behavior : null} last={agent.life === 'awake' ? agent.last : null} lastKey={agent.last?.at ?? 0} selected={state} onSelect={setState} />
               </div>
               {story && state ? (
                 <div className="mind-story">
@@ -391,6 +413,10 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                     <dd>{story.goals.map((g) => GOAL_NAMES[g]).join(', ') || 'None — it isn’t carrying out a goal here'}</dd>
                   </dl>
                 </div>
+              ) : agent.life !== 'awake' ? (
+                <p className="mind-hint">
+                  <strong>Not in the state machine yet</strong> — asleep in its nest since the world began. It enters at Idle the moment it finishes waking, and its life never goes back: winter can strand it, not put it to sleep again.
+                </p>
               ) : (
                 <p className="mind-hint">
                   <strong>{BEHAVIOR_NAMES[agent.behavior]}</strong> — {BEHAVIOR_TEXT[agent.behavior]} {agent.last && `Last: ${BEHAVIOR_NAMES[agent.last.from]} → ${BEHAVIOR_NAMES[agent.last.to]}.`}
@@ -499,8 +525,10 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
             <h3>Relationship with Wildform</h3>
             <p>
               They make the consequences of growth visible: two buildings are separate worlds to them until the plants
-              join them. In Play and the Lab they arrive as the green spreads — one for every 120 walkable cells, up to six
-              — and can be hidden from the world menu (Show Inhabitants) without stopping them.
+              join them. In Play and the Lab, four of them live in the world from the start, asleep in nests on the two
+              buildings — two on each — and the player’s planting wakes them: when the green round a nest is somewhere
+              its sleeper can live, it wakes, steps out and explores (Homes &amp; Awakening shows how). They can be hidden
+              from the world menu (Show Inhabitants) without stopping them.
             </p>
           </div>
           <div>
@@ -508,8 +536,10 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
             <p>
               Ideas, not features: inhabitants that seek each other out (each already has a sociability, which nothing
               uses yet), that favour certain plants, or that fall for real — and a Climber or Draper to rescue them up a
-              wall. They don’t eat, talk or work, and they aren’t saved: a reloaded world has the same characters, with
-              fresh needs — and the ones still waiting on a rescue are put back by their plants.
+              wall; new inhabitants emerging from seed pods (the four residents are all a world has). They don’t eat,
+              talk or work. A world keeps who they are — homes, nests, who has woken — but not where they stood or how
+              they felt: a reloaded world’s awake ones start again by their nests, rested, and the ones still waiting on a
+              rescue are put back by their plants.
             </p>
           </div>
         </div>

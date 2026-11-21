@@ -7,10 +7,12 @@ what the plants have grown, and discover new paths as living structures
 emerge — in Play and the Lab, and in a studio of their own.*
 
 **Project → Inhabitants** is the studio: a portrait of the creature, six test
-scenes, five rescue experiments, a live inspector of what each one wants and why, its state machine
+scenes, five rescue experiments, Homes & Awakening, a live inspector of what each one wants and why, its state machine
 drawn from the code, and experiments with the weather, its nature and its
 needs. In **Play** and the
-**Lab** they live in the world itself, and **Show Inhabitants** hides them.
+**Lab** they live in the world itself — four of them, asleep in nests on the
+two buildings until the player's planting wakes them — and **Show
+Inhabitants** hides them.
 
 ## Contents
 
@@ -30,6 +32,7 @@ needs. In **Play** and the
 - [The studio](#the-studio)
 - [Room for a body](#room-for-a-body)
 - [Player-Assisted Rescue and Ground Vegetation](#player-assisted-rescue-and-ground-vegetation)
+- [Homes, Sleeping Nests and Awakening](#homes-sleeping-nests-and-awakening)
 - [Code](#code)
 - [Measured](#measured)
 - [Limitations](#limitations)
@@ -342,6 +345,12 @@ stubby feet, and a sprout from its head — the game's own ivy leaf — so it
 reads as something that belongs to the plants. A handful of simple shapes
 keeps it legible at the game's distance.
 
+The belly is painted onto the body as a soft pale patch (vertex colours). It
+used to be a second sphere tucked into the body, so the seam between them
+wouldn't show. It was tucked so far in that only its lower edge broke the
+surface: a jagged grey line under the face, which looked like teeth. Close
+up, that line was all of the belly that showed.
+
 It was first a sixth of a storey tall, and in the game it was a speck lost
 among the ivy, whose leaves stand further off a wall than it did. It is now
 1.1 units — a third of a storey — and stands 0.3 units off the surface,
@@ -359,14 +368,18 @@ drooping leaf with no route, or stranded.
 `src/inhabitants/population.ts`, through an optional `inhabitants` prop on
 `BuildViewport`:
 
-- **They arrive with the green:** one for every 120 walkable cells, up to six,
-  each on a random cell of a region of at least 30 cells, the emptiest region
-  first. None leave.
+- **They live there from the start:** two to each of the scenario's
+  buildings, asleep in nests on its walls, woken one by one as the green
+  reaches each nest ([Homes, Sleeping Nests and Awakening](#homes-sleeping-nests-and-awakening)).
+  None leave. (Until then they arrived out of the growth — one for every 120
+  walkable cells, up to six, on a random cell.)
 - **They follow the world:** the graph is rebuilt every 10 growth steps (at
   most twice a second) and whenever the building is.
-- **They only read the game.** Nothing about them is saved; a loaded or new
-  world gets new inhabitants (`game.epoch`) — with the same natures, which come
-  from the world's seed and their number, but fresh needs and new places.
+- **Who they are is saved; what they are doing isn't.** A world keeps each
+  one's number, home, nest and the step it woke (`game.residents`); its name,
+  coat and nature come from the world's seed and its number, as they always
+  did. Its needs and where it stood aren't saved: a loaded world's awake ones
+  start again on the green by their nests, rested (`game.epoch`).
 - **They are remembered.** Each has a name in the World Journal — from a list
   of 24 shuffled by the world's seed, so the same in a reloaded world — and a
   memory book of its firsts: each kind of structure walked onto, a crossing to
@@ -378,28 +391,23 @@ drooping leaf with no route, or stranded.
   walking underneath, and reappear where they have got to. It is a display
   preference kept in the browser (`localStorage`), shared by Play and the
   Lab, and never counted as a change, so it never marks a world unsaved.
-- **In plain words — when and where one appears:**
-  - *When.* They live only on walkable green — plants on walls and roofs, or
-    a mature structure; never bare wall or the lawn. The game wants one for
-    every 120 walkable cells, up to six, and checks each time it rebuilds its
-    map of where they can walk (every 10 growth steps, or at once when
-    something is built or a structure matures; at most twice a second). So a
-    freshly planted world has none; as the plants spread, the first appears at
-    120 walkable cells, the second at 240. They arrive with growth, never on a
-    timer.
-  - *Where.* Green that connects is one region (each building covered in
-    plants is its own until a bridge joins them). A new one goes only to a
-    region of at least 30 cells — never a scrap — and to the one with fewest
-    inhabitants so far, the biggest among equals: two green buildings each get
-    one before either gets a second. The cell in it is chosen from the world's
-    seed, so it's repeatable. It already knows the structures in its region;
-    what joins later is a discovery.
-  - *How.* It appears on that cell, standing on the green, at Idle — no
-    arrival animation yet.
-  - *Never.* None leave or die: if the plants under one wither it is
-    *Stranded* and waits. The count never goes down when the green shrinks.
-- While they're alive the scene keeps drawing — at 30 frames a second when
-  shown, 8 while hidden — since they move with the game paused.
+- **In plain words — when one wakes:**
+  - *Before.* A new world has its four from the first frame: two curled up in
+    pods on each building's first-storey ledge, on the face toward the other
+    building. They are drawn, breathing, but off the walkable graph and out of
+    the state machine. Hover or click a nest and it says who is in it, and
+    what it waits for.
+  - *When.* Each time the game rebuilds its map of where they can walk (every
+    10 growth steps, or at once on an edit; at most twice a second) it looks
+    at every nest: mature leaves round it, a walkable cell within a step with
+    room for a body, on green that goes somewhere. When all hold, that one
+    wakes — the next no sooner than 1.5 s later. Never on a timer, never from
+    how green the world is overall.
+  - *How.* A few seconds: it stirs, stretches, its leaf perks up, it peeks
+    out, steps onto the green, looks round — then it is Idle and chooses for
+    itself.
+  - *Never.* None go back to sleep, leave or die: if the plants under one
+    wither, it is *Stranded* and waits.
 
 ## The studio
 
@@ -493,20 +501,24 @@ poses, puzzled and planting, reach further; a body the size of a bow would
 keep them a body-width too far apart all the time). Today: radius 0.53, height
 1.78. A test keeps the default the code starts with in step with the model.
 
-**Three uses:**
+**Its uses:**
 
 - **Personal space** (`settle`, every frame, after they've moved): bodies
   closer than two radii are pushed apart along their surfaces, half each;
   surface points inside a body push it out (the deepest point in each
-  direction, not the sum). The result is an **offset** on where it is drawn,
-  eased in (14 a second) and relaxed back toward its cell (1.2 a second) only
-  when it touches nothing — never more than 1.7 radii, and never where the
-  shifted spot has no walkable cell under it (no stepping off a deck's edge
-  to make room). Its cells, route and choices are untouched.
+  direction, not the sum), that push averaged over 0.08 s. The result is an
+  **offset** on where it is drawn, eased in (14 a second) and relaxed back
+  toward its cell (1.2 a second) only when it touches nothing — never more
+  than 1.7 radii, and never where the shifted spot has no walkable cell under
+  it (no stepping off a deck's edge to make room): cut back to as much of the
+  shift as keeps its footing. Its cells, route and choices are untouched
+  ([Not shaking](#room-for-a-body), below).
 - **Places to stay** — rest, shelter, look out — skip cells where something
   overhead is lower than the body (`fits`), and a spot another is at or
   heading to costs 0.3 (`taken`): enough that a free one nearby wins.
 - **Cover** counts only above the body's top (lift + height, 2.08).
+- **Clear of the parapets** that edge a roof terrace — drawn, but with no
+  cells ([On a roof's edge](#room-for-a-body), below).
 
 **What didn't work, measured:**
 
@@ -616,6 +628,85 @@ captures of the deck, a wall with a ledge and a flat roof, before and after,
 showed the gap gone and no leaf through a ledge; Play, close and from its usual
 distance, showed no flicker where leaves now sit 0.01 off a wall. Only the
 drawing changed — the growth, and the game, are as they were.
+
+**On a roof's edge.** Walking along a flat roof's edge, a creature stood in the
+side of the building. A roof terrace is drawn with a **parapet** — a low wall
+0.18 of a block high (0.54 here, a third of the body) along each edge that
+drops away (`townMesh.ts`). It exists only in the drawing: it is no surface the
+plants grow on, so it has no cells, and no solid either — nothing `settle` saw.
+And roof cells are 0.25 apart to the very edge, so the outermost row lies
+*under* it (cells 0.125 in; the parapet covers the outer 0.18).
+
+Now the parapet's shape is shared (`PARAPET`), drawn from it and given to the
+inhabitants as boxes (`parapetsOf`, `nav.parapets`), and `settle` keeps a body
+its radius clear of each: the least move along its surface that clears it,
+searched for. Measured in Play's world — both buildings grown over, three
+planting patterns, four minutes each, a sample every 0.1 s, a body counted as
+in a parapet if more than 0.05 of it is:
+
+| Planted at | In a parapet, before | After | On a building's roof, before | After |
+| --- | --- | --- | --- | --- |
+| every 3rd cell round the feet | 14.0% | **1.4%** | 1,015 of 4,943 | **5** |
+| every 2nd | 23.7% | **0.1%** | 1,655 of 6,650 | **0** |
+| every 5th | 26.1% | **0.4%** | 1,801 of 6,005 | **0** |
+
+What is left is mostly a body mid-step over the edge, between the wall and the
+roof, and on scaffolds at the roof. The update costs 0.092 ms a frame for the
+world's four, from 0.069. Nothing that grows changed (the growth regression's
+hash is the same). Close-ups from outside the parapet show each one standing
+behind it, on the roof.
+
+Three things on the way, each measured:
+
+- **Pushed away from the nearest point, a body didn't move.** Standing on the
+  roof, the bottom of its capsule is just above the parapet's top, so the way
+  away from it is straight up — nothing, laid flat on a roof. Hence the search.
+- **The shortest way out was off the building.** Nudged into a parapet from the
+  roof, a body's middle was past its centre line, so the nearest way out was
+  outward; its footing refused that, and it stayed (32 of 148 remaining
+  samples). Now it goes toward the side its *cell* is on.
+- **Living terraces run out past the edge** at the roof's height, so a body on
+  one is outside the parapet; "always inward" drove it back through (205
+  samples). The side of its cell covers both.
+
+Two more were tried and **not kept**, measuring no difference (52 samples
+either way): adding the parapets to the solids the body's middle is moved out
+of, and letting bare roof count as footing beside a parapet.
+
+### Not shaking
+
+On a complex surface, a structure pressed against the building or a curved
+deck, a body shook: its offset turned back on itself frame after frame, by
+about 0.03 units at 30 Hz. Measured in Play's world, both buildings grown over,
+two minutes at 60 frames a second, counting the frames where the offset moved
+faster than a quarter unit a second and went back the way it came:
+
+| Planted at | Reversals, before | After | Mean frame-to-frame jerk ×10⁻⁴, before | After |
+| --- | --- | --- | --- | --- |
+| every 3rd cell round the feet | 555 | **13** | 45.9 | **7.7** |
+| every 2nd | 237 | **63** | 25.8 | **7.5** |
+| every 5th | 63 | **9** | 5.6 | **2.3** |
+
+The real Play page, the same planting, a minute stepped in the browser: 302
+reversals before, 19 after. There were two causes, and each needed its own fix:
+
+- **The footing check was a switch.** A shift that would leave a body with no
+  walkable cell under it was cut to a fixed 0.4 of itself. Cut, the body was
+  back on its footing, so the next frame the push came back in full and was cut
+  again: `held` alternated every frame. Now the shift is cut back to as much of
+  it as keeps the footing (a bisection, 8 steps), so the body comes to rest at
+  the edge.
+- **Deep in a curved structure the push changed sides.** The surface points
+  nearest the body's axis push it away in directions that turn over as it moves,
+  and the deepest of them swapped sides every frame; the offset followed each.
+  Now the push is averaged over 0.08 s. A longer 0.15 s brought back flicker
+  in the separate move out of the solids (57 reversals there became 601).
+
+Neither fix is enough alone. Averaging with the old fixed cut still left 242
+reversals on the every-3rd planting. Together they cost nothing measurable:
+`settle` takes 0.083 ms a frame either way, and the growth regression's hash
+is unchanged. A test holds the every-3rd planting under 60 reversals; without
+the fixes it reads 555.
 
 **What remains** in Joined by a bridge: passing each other on the move (the
 offset eases in, it doesn't anticipate), and two at its one narrow lookout. The
@@ -972,6 +1063,277 @@ draws the recovery row, and **Try it**'s seasons work here too (D's winter can
 be turned back to spring). **Save & reload the world** puts the scene through a
 real save and load.
 
+## Homes, Sleeping Nests and Awakening
+
+`src/inhabitants/homes.ts`, `nestMesh.ts`, `population.ts`. Each of Play's two
+buildings has two inhabitants asleep in nests on its walls from the first
+frame. The player's planting is what wakes them.
+
+![Play's opening view: the two buildings on the lawn, with two small nests on the west building's first-storey ledge and two on the east building's, each pod holding a sleeping creature](../images/inhabitants-nests-play.jpg)
+
+### A. Why homes
+
+Inhabitants used to appear out of the growth: one for every 120 walkable
+cells, up to six, on a random cell of the emptiest region. Mechanically that
+was sound, because they lived where the plants made room. But an inhabitant
+that pops into existence on a random leaf has no past and no place. Nothing
+tied it to either building, and the moment it arrived meant nothing.
+
+Wildform's goal is two buildings that won't talk to each other, and the plants
+are what join them. So each building is now home to a small community. Its
+residents are already there, asleep, before the player plants anything. That
+changes the player's part:
+
+- **They don't create the inhabitants.** They make the conditions that let the
+  inhabitants wake: green that reaches a nest and leads somewhere.
+- **The theme becomes concrete.** Once a bridge joins the buildings, the two
+  communities can meet. Until then, each is a world apart.
+- **Dormant, not missing.** A sleeper is drawn, breathing, in its own coat, so
+  the player sees who is waiting, and a nest says what it needs.
+
+### B. The lifecycle
+
+1. **Initialization.** A new world (`BuildGame` made, Restart, New world)
+   gets its residents straight after its building: `residentsFor(game)`.
+2. **Home assignment.** The scenario's locked blocks are grouped into
+   buildings (`homesOf`), west to east. Each gets `PER_HOME` = 2 residents,
+   numbered home by home: #1 and #2 west, #3 and #4 east. Each resident's name
+   (journal/names.ts), coat (`id % 4`) and nature (`mind.ts`, seeded by the
+   world and its number) come from the world, as before.
+3. **Nest placement.** One nest each, on its home's walls (see D).
+4. **Dormancy.** An agent with `life: 'dormant'`, sitting on its nest seat. It
+   is off the graph (`cell` −1), out of the state machine and out of `settle`,
+   and drawn in the `sleep` pose: sunk, head bowed, eyes shut, its leaf
+   drooped, breathing slowly.
+5. **Habitat validation.** Each time the walkable graph is rebuilt,
+   `habitat(game, nav, nest)` reads the growth and the graph round every nest
+   (see D).
+6. **Awakening.** When a nest's habitat is ready, and nobody started waking in
+   the last 1.5 s, `life` becomes `waking` for 3.4 s of animation, then
+   `awake`, and the step is recorded (`awakenedAt`).
+7. **Autonomous activity.** It is put on the cell it stepped onto, Idle,
+   knowing its region's structures. The mind (`decide`) and the state machine
+   take over for good.
+
+![A nest up close: two sleepers in their pods on the west building's ledge, eyes closed, leaves drooped, each under a leafy hood](../images/inhabitants-nest-close.jpg)
+
+**Waking**, in beats (`WAKE_BEATS`, seconds from the start):
+
+| Beat | When | What |
+| --- | --- | --- |
+| The nest responds | before, and 0–0.8 | Its lip leaves fill out and green up with the mature growth near it; at the start they rustle |
+| Stirs | 0–0.8 | A wriggle, still curled |
+| Stretches | 0.8–1.2 | Taller for a moment |
+| Crown perks up | 1.2–1.6 | The leaf goes from drooped to past upright, and settles; eyes open |
+| Peeks out | 1.6–2.0 | Head up and out |
+| Steps out | 2.0–2.8 | Walks from the seat to its cell, turning to that surface's up — from a ledge, onto the wall |
+| Looks round | 2.8–3.4 | A quick glance either way; then Idle |
+
+It never interrupts the game: the rest of the world runs on while one wakes.
+
+![Waking, left to right: asleep in the pod; crown up and eyes open; peeking out; stepping down onto the ivy; on the wall, looking round](../images/inhabitants-waking.jpg)
+
+### C. System integration
+
+- **Vegetation growth.** Unchanged. Nothing about homes is read by the growth,
+  and the game's regression (stepping-stone run, hash `320cd31d`) is the same.
+  A nest takes no cell from the plants: it is drawn in front of the wall, and
+  the plants grow on the wall behind it as before.
+- **Navigation.** The habitat check is the walkable graph itself (`nav.ts`):
+  walkable cells, `fits` for headroom, region sizes. Nothing is faked: a nest
+  whose green doesn't connect to anything is not ready.
+- **Utility AI.** Untouched. A woken inhabitant is scored like any other. A
+  pull toward resting by its own nest was built and measured (see F), changed
+  nothing, and was removed.
+- **FSM.** Untouched: `TRANSITIONS` gained nothing. The life stages sit beside
+  the machine, not in it. A sleeper's `behavior` is never consulted, and the
+  studio draws the stages as their own strip above the state graph.
+- **Animation.** Two new poses on the same model, `sleep` and `wake`, in
+  inhabitantMesh.ts, so a sleeper is its real self in its own coat. The nest is
+  its own small model (`nestMesh.ts`).
+- **World events and memories.** The journal records `inhabitant_awakened`
+  once per inhabitant, keyed `inh:{id}:awakened` and dated by `awakenedAt`,
+  plus the world's `first-awakening`, which offers a postcard. The memory reads
+  "Pip woke up and discovered the world outside its nest." Play says "Pip woke
+  up!" through its own voice, once
+  ([journal.md](journal.md#e-events)).
+- **Save/load.** See D's fallback, and F.
+
+### D. Algorithms
+
+**Home assignment.** `homesOf(town)`: the locked blocks, flood-filled face to
+face into groups, sorted by centre x then z. They are not the town's masses:
+the player's blocks can join two buildings into one mass, and a home must stay
+the same building whatever is built against it (tested). Residents are dealt
+`PER_HOME` to each home in that order. Two homes, so four inhabitants; the
+count follows the number of buildings.
+
+**Nest placement** (`placeNests`). A wall cell qualifies if it is:
+
+- on the **ledge row** at a storey line (`LEDGE`, the string course the
+  Spreader follows) — a broad, stable seat;
+- **not glass**, and 0.7 units or more from a corner;
+- on one of **its home's locked blocks** (the block behind the cell);
+- **open in front** for the pod and its sleeper: no block where the seat is,
+  or a body's height above;
+- with **headroom** for a body (`fits`).
+
+Candidates are scored by how squarely they face the nearest other home, plus
+0.4 × a hash of the world's seed and the cell, minus 0.25 per storey above the
+first: the green climbs from the lawn, so it reaches low nests first. Nests of
+one home stay 2.4 units apart. The seat is on the storey line, 0.45 out from
+the wall. All four take 2.7 ms on the lawn (mean of 20).
+
+**Fallbacks.** A home with no ledge (one storey) uses the foot of its walls.
+With none of those either, it uses the lawn against its lowest block, on its
+first open side. A nest is never floating and never inside a block. When the
+town changes, `carryResidents` keeps every nest that still holds (open in
+front, its wall still its home's) and moves the others to the next place by
+the same rule. A home that is gone (no locked blocks) takes its residents with
+it.
+
+**Awakening criteria** (`habitat`, 0.21 ms a nest on the lawn's 6,912 cells):
+
+| Check | Rule |
+| --- | --- |
+| Growth near the nest | Any grown cell within `NEAR` = 2.5 units of the seat |
+| Mature leaves | ≥ `MATURE_NEAR` = 6 cells there grown ≥ `MATURE_STEPS` = 40 steps |
+| A surface | A walkable cell within `EXIT_REACH` = 1.6 units |
+| Clearance | That cell `fits` a body |
+| Somewhere to go | Its region has ≥ `MIN_REGION` = 30 cells — the old arrival rule's minimum |
+| Room | No one awake, or stepping out, within two body radii of it |
+
+It is local, not global: green elsewhere wakes no one (test 4).
+
+**What the player is told** (`nestWords`): asleep, "Someone's sleeping in
+here…", and while the green is missing or young, "They need a little greenery
+before they can explore." Close but not connected: "The green is close — it
+needs to reach the nest, with room to step out." Awake: "Pip's nest — Where
+it first woke up." The text goes through the scene's existing note, on hover
+(once per nest entered) or click (which then builds nothing behind it).
+
+**Older worlds.** A save without `residents` loads with residents made for
+it and `residentsInferred` set. On the population's first look, every
+resident whose nest already has a habitat is awake at once: no animation,
+dated at that step, recorded quietly in the journal. They were already out
+and about. The rest sleep. Inhabitants were never saved, so there is no old
+position to keep, and nobody is moved who was somewhere. A world saved again
+before anyone looked keeps no residents, so the next load infers them again.
+A garbled list counts as none.
+
+### E. The lifecycle, drawn
+
+The stages happen once, in order; the states, all the time. A sleeper never
+enters the machine, and an awake one never leaves it.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Dormant: world made — a home and a nest each
+    Dormant --> Dormant: habitat not ready (no green, too young, no cell, no room, no region)
+    Dormant --> Waking: habitat ready, and 1.5 s since the last to wake
+    Waking --> Dormant: its step-out cell withered mid-wake
+    Waking --> Awake: 3.4 s — on the green, Idle
+    state Awake {
+        direction LR
+        [*] --> Idle
+        Idle --> Exploring
+        Idle --> Resting
+        Idle --> Travelling
+        Exploring --> Idle
+        Resting --> Idle
+        Travelling --> Idle
+        Idle --> Stranded: the green under it withered
+        Stranded --> Idle: walkable ground again
+    }
+    note right of Awake
+        Everyday states: the full table is agent.ts' TRANSITIONS.
+        Winter strands; it never puts one back to sleep.
+    end note
+```
+
+### F. Testing and limitations
+
+The Homes & Awakening scene in the studio: Play's lawn with nothing planted,
+everyone asleep. Pick a sleeper and press **Grow by its nest**: two Climbers and two
+Spreaders on the four feet of its wall nearest the nest, clear of doors and
+window frames. The inspector lists the six checks as they fill in, with what Play
+would say. The strip above the state graph shows its stage. Reset scene starts
+over.
+
+![The Homes & Awakening scene: the east building's two nests, sleepers in them; the inspector shows Hazel asleep in its nest on the east building, with the six waking checks unmet and what Play would say](../images/inhabitants-homes-studio.png)
+
+`tests/homes.test.ts`, the twelve asked for, on Play's own world and
+population:
+
+| # | Test | Result |
+| --- | --- | --- |
+| 1 | New worlds have four, two per building, four nests 2.4+ apart | 20 seeds, all pass |
+| 2 | Each nest is on its home's wall, open in front; west is home 0; a block built against a wall changes no home | 20 seeds, pass |
+| 3 | Sleepers visible before waking: drawn, in their nests; four pods | pass |
+| 4 | No green by its nest, no waking — a minute with nothing planted; then green grown on the buildings' far faces, more walkable cells than four used to need, and no nest without green wakes | pass |
+| 5 | Green by its nest wakes it, every check real at that moment | pass |
+| 6 | Waking never puts a body in a solid: all four grown for, 60 s sampled | under 1% of samples, pass |
+| 7 | Awake, the mind and machine take over; no transition outside the table | pass |
+| 8 | `inhabitant_awakened` once each, one first; none again on reopening; quiet if already awake when opened | pass |
+| 9 | Drought, winter and the sun moved: nothing left by its nest; it stays awake, Stranded | pass |
+| 10 | Save and load: records, names, natures, coats, homes; awake back by its nest | pass |
+| 11 | A world saved before homes: residents made; those with a habitat awake at once, no animation; saved again unlooked, still inferred; a garbled list inferred | pass |
+| 12 | Two grown for at once: start 1.5 s apart, different cells, bodies kept apart | pass |
+
+**Measured** (the studio scene, growing by one nest at 12 steps a second):
+
+| Resident | Nest | Habitat ready | Awake |
+| --- | --- | --- | --- |
+| #1 | West building, east face | step 50 | step 90 (7.5 s) |
+| #2 | West building, east face | step 170 | step 210 (17.5 s) |
+| #3 | East building, west face | step 60 | step 99 (8.3 s) |
+| #4 | East building, west face | step 50 | step 90 (7.5 s) |
+
+In Play, with the plantings of the docs' stepping-stone run, #3 woke by step
+300, #4 by 820 and #1 by 1,100. #2's nest never had a habitat by winter: that
+face's green stayed short of it. Winter alone took the studio world from 525
+grown cells to 368 and left the green by #3's nest alone (still 161 cells), so
+test 9 adds a drought and moves the sun round, which leaves 5.
+
+**Three findings:**
+
+- **A sleeper held back by the gap was never looked at again in a paused
+  world.** Sleepers were checked only when the graph was rebuilt, and a paused
+  world rebuilds nothing. #4 was ready at step 350 and stayed asleep. It is now
+  looked at again once the gap has passed.
+- **The studio first planted #1's seeds in a doorway.** One cell was occupied
+  1,400 steps later and #1 never woke. Planting now skips glass and window
+  frames. The first fix skipped only glass, and a Climber on a frame stalled in
+  the same way.
+- **The pull toward resting by its nest did nothing.** At 0, 0.15 and 0.3 the
+  same four inhabitants began 1 of 7, 1 of 7 and 1 of 10 rests within 3 units
+  of their nests. Even with the nest added to the places considered, a tired
+  one rests where it is or nearby, and the nest is seldom near. A pull that
+  changes nothing measurable isn't kept. The nest is its origin and a
+  landmark; resting there would need a reason to go home, which is a schedule,
+  and the brief rules that out.
+
+**Limitations:**
+
+- Play needs at least one locked building. The Architecture specimens and the
+  studio's other scenes have none, so no residents: their inhabitants are
+  placed as before.
+- A nest may sit where its face's green is slow (a shaded face in some worlds).
+  The resident waits, which is true to the rule, but a player can't move a
+  nest.
+- Where an awake one stood isn't saved: after a load it starts again by its
+  nest.
+- A sleeper in a pod is drawn in front of the wall but isn't a body for
+  `settle`: an awake one can walk across a nest's front.
+- The dev store can't list worlds in the browser (Firestore's server timestamp
+  won't `structuredClone`), so the save round trip in Play was checked by
+  saving and loading the live game through `worldState.ts` directly, as Open
+  does. Records, names and natures all came back identical.
+
+**Future ideas, not built:** new inhabitants emerging from seed pods; nests
+that grow with their resident; going home to rest at night, as a schedule.
+
 ## Code
 
 `src/inhabitants/`:
@@ -982,16 +1344,22 @@ real save and load.
 | `mind.ts` | Needs, nature, conditions; what a place offers (cover, comfort, lookout); scoring the goals |
 | `agent.ts` | The inhabitant and its state machine (`TRANSITIONS`); coats; sending; finding its feet after a rebuild |
 | `inhabitantMesh.ts` | The model, its animations, and the view that places and animates many |
-| `population.ts` | Play's and the Lab's: when to rebuild the graph, when inhabitants arrive |
+| `population.ts` | Play's and the Lab's: when to rebuild the graph, the residents as agents, who wakes when |
+| `homes.ts` | Homes, nests and waking: home buildings, nest placement, the habitat check, sleeping and waking agents |
+| `nestMesh.ts` | The nests, drawn: husk, hood, moss, lip leaves that green up with the habitat |
+| `HomePanel.tsx` | The studio's home card (checks, in the player's words) and the life strip above the state graph |
 | `visibility.ts` | Show Inhabitants: the shared, stored display preference |
 | `scenarios.ts` | The studio's scenes, the rescue experiments (`RESCUES`), and their runner (`give`, `reload`) |
-| `space.ts` | Room for a body: the measured body, the surface index, `settle` (personal space and out of the walls), `fits` (headroom) |
+| `space.ts` | Room for a body: the measured body, the surface index, `settle` (personal space, out of the walls, clear of the parapets), `fits` (headroom) |
 | `rescue.ts` | Rescue: planning (target, route, reasons), status read off the world, `tendRescues`, `restoreFallen` |
 | `RescuePanel.tsx` | The rescue card: stranded, Give Plant, its plant's progress, Save & reload |
 | `StateGraph.tsx`, `MindPanel.tsx` | The studio's state machine drawing, and its goal, needs, utilities and history |
 | `StudioViewport.tsx`, `InhabitantsPage.tsx`, `inhabitants.css` | The studio |
 
-Elsewhere: `build/rescue.ts` (the record, the lawn lattice and route, the
+Elsewhere: `BuildGame.residents` (made with the world, carried onto every
+rebuild, saved by `worldState.ts`) and `residentsInferred`; the nests and their
+notes in `BuildViewport`; the `inhabitant_awakened` event in `journal/chronicle.ts`;
+`tests/homes.test.ts`. `build/rescue.ts` (the record, the lawn lattice and route, the
 ground patch, the pull); `BuildGame.giveRescue` and `rescues`;
 `SURFACE.ground`; the ground rules in `wildform/growth.ts`; `BuildViewport` takes `inhabitants`; `WorldMenu` takes `display`
 options; `architecture/specimens.ts` exports `recipeGame`, which `grow` now
@@ -1089,6 +1457,9 @@ uses too.
   doesn't know about walls beside it (a corner is no more sheltered than a
   wall), and a pod's enclosure is a stated bonus, not measured.
 - **Needs restart on load** (above).
+- **Homes are the scenario's buildings.** A world without locked blocks (the
+  Architecture specimens, the studio's other scenes) has no residents.
+- See also [Homes: testing and limitations](#f-testing-and-limitations).
 
 ## Not built yet
 
@@ -1096,6 +1467,7 @@ Ideas, not features: inhabitants that seek each other out (their sociability
 is stored for this, and nothing uses it yet), that favour particular plants,
 that fall for real (a physics body, with colliders taken from the model's
 own parts), that a Climber or Draper can rescue from higher up, or that a
-player can send in Play. Planting has begun: a fallen one plants the Spreader
+player can send in Play, or new inhabitants emerging from seed pods — the
+four residents are all there will be. Planting has begun: a fallen one plants the Spreader
 it is given ([rescue](#player-assisted-rescue-and-ground-vegetation)). No hunger,
 jobs, dialogue or relationships.

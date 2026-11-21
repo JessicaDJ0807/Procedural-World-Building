@@ -9,6 +9,10 @@ import { livingObject, type LivingObject } from '../build/livingMesh'
 import { WildVegetation } from '../wildform/wildVegetation'
 import { BEHAVIOR_NAMES } from './agent'
 import { InhabitantsView, inhabitantModel, type Pose } from './inhabitantMesh'
+import { NestsView } from './nestMesh'
+import type { Habitat } from './homes'
+
+const NO_HABITATS = new Map<number, Habitat>()
 import type { StudioSim } from './scenarios'
 import { SURFACE } from '../build/surfaces'
 import { RESCUE_COLOURS, type Plan } from './rescue'
@@ -115,6 +119,8 @@ export function StudioViewport(props: Props) {
       drawn: number
       living: Map<number, LivingObject>
       view: InhabitantsView
+      /** The residents' nests, in a world that has them (the homes experiment). */
+      nests: NestsView
       walkable: THREE.Points
       walkableFor: string
       route: THREE.Line
@@ -154,6 +160,7 @@ export function StudioViewport(props: Props) {
       shown.vegetation.dispose()
       for (const o of shown.living.values()) o.dispose()
       shown.view.dispose()
+      shown.nests.dispose()
       shown.walkable.geometry.dispose()
       shown.route.geometry.dispose()
       shown.rescue.cells.geometry.dispose()
@@ -210,6 +217,9 @@ export function StudioViewport(props: Props) {
         grown.add(...vegetation.meshes)
         const view = new InhabitantsView()
         grown.add(view.group)
+        const nests = new NestsView()
+        nests.sync(sim.game.residents)
+        grown.add(nests.group)
         const walkable = new THREE.Points(new THREE.BufferGeometry(), pointsMat)
         walkable.renderOrder = 5
         const route = new THREE.Line(new THREE.BufferGeometry(), routeMat)
@@ -236,7 +246,7 @@ export function StudioViewport(props: Props) {
         scene.add(root)
         root.updateMatrixWorld(true)
         const bounds = new THREE.Box3().setFromObject(town)
-        shown = { sim, root, town, grown, vegetation, vegetationFor: sim.game.building, drawn: -1, living: new Map(), view, walkable, walkableFor: '', route, marker, labels: new Map(), bounds, rescue }
+        shown = { sim, root, town, grown, vegetation, vegetationFor: sim.game.building, drawn: -1, living: new Map(), view, nests, walkable, walkableFor: '', route, marker, labels: new Map(), bounds, rescue }
         syncWorld(shown)
         view.sync(sim.agents, 0)
       }
@@ -448,6 +458,8 @@ export function StudioViewport(props: Props) {
         if (playing) shown.sim.update(delta)
         syncWorld(shown)
         shown.view.sync(shown.sim.agents, dt)
+        shown.nests.sync(shown.sim.game.residents)
+        shown.nests.update(shown.sim.agents, shown.sim.population?.habitats ?? NO_HABITATS, dt)
         // Follow: ease the target onto the selected inhabitant, keeping the camera's offset, closing in once.
         const fa = latest.current.follow ? (shown.sim.agents.find((a) => a.id === latest.current.selected) ?? shown.sim.agents[0]) : undefined
         if (fa) {
@@ -456,6 +468,12 @@ export function StudioViewport(props: Props) {
           if (!following) {
             following = true
             offset.setLength(Math.min(offset.length(), 5))
+          }
+          // In its nest, it is seen from the front of the nest: the offset swung round, by degrees,
+          // to the side the nest faces (from behind, the building stood between them).
+          if (fa.life !== 'awake' && fa.nest) {
+            const front = new THREE.Vector3(fa.nest.normal[0], 0.5, fa.nest.normal[2]).normalize().multiplyScalar(5.5)
+            offset.lerp(front, Math.min(1, delta * 3))
           }
           const k = Math.min(1, delta * 4)
           controls.target.lerp(t, k)

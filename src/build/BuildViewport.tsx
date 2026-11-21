@@ -23,6 +23,9 @@ import { Population } from '../inhabitants/population'
 import type { Inhabitant } from '../inhabitants/agent'
 import type { NavGraph } from '../inhabitants/nav'
 import { InhabitantsView } from '../inhabitants/inhabitantMesh'
+import { NestsView } from '../inhabitants/nestMesh'
+import { nestWords } from '../inhabitants/homes'
+import { nameFor } from '../journal/names'
 import { KINDS, KIND_NAMES, type Combo, type Kind } from './living'
 import { livingObject, type LivingObject } from './livingMesh'
 import { D, W } from './town'
@@ -330,6 +333,13 @@ export function BuildViewport(props: Props) {
     const population = latest.current.inhabitants !== undefined ? new Population() : null
     const inhabitantsView = population ? new InhabitantsView() : null
     if (inhabitantsView) grown.add(inhabitantsView.group)
+    // The residents' nests (homes.ts), in growth units like the plants — but not among them: the
+    // photo presets' clear-view test reads the plants, and a pod round its sleeper isn't in the way.
+    const nestsView = population ? new NestsView() : null
+    const nestRoot = new THREE.Group()
+    nestRoot.scale.setScalar(1 / TOWN_SCALE)
+    if (nestsView) nestRoot.add(nestsView.group)
+    scene.add(nestRoot)
 
     // The seasons, if the game shows them: patched onto every leaf material as it appears.
     const fx = latest.current.look ? new SeasonFx({ sun, sky: skyLight }, lawn, dome, scene.fog as THREE.Fog) : null
@@ -759,6 +769,28 @@ export function BuildViewport(props: Props) {
       loop.wake()
     }
 
+    /**
+     * A nest under the pointer, in front of anything else there: whose it is and what to say —
+     * through the scene's own note, so a nest needs no interface of its own. Asleep, who is in
+     * it and what it waits for (homes.ts' `nestWords`).
+     */
+    let hoveredNest = -1
+    const nestUnder = (e: PointerEvent): number => {
+      if (!nestsView || !population) return -1
+      ray(e)
+      const hit = nestsView.pick(raycaster)
+      if (!hit) return -1
+      const town = raycaster.intersectObjects([townMesh, ...[...living.values()].map((o) => o.group)], true)[0]
+      return town && town.distance < hit.distance ? -1 : hit.id
+    }
+    const sayNest = (id: number) => {
+      const a = population?.agents.find((x) => x.id === id)
+      if (!a?.nest) return
+      const w = nestWords(nameFor(game.seed, id), a.life, population!.habitats.get(id) ?? null)
+      note(w.detail ? `${w.title} ${w.detail}` : w.title, a.nest.pos, a.nest.normal)
+      loop.wake()
+    }
+
     let down: { x: number; y: number; button: number } | null = null
     const onDown = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY, button: e.button }
@@ -775,6 +807,14 @@ export function BuildViewport(props: Props) {
       }
       const button = down.button
       down = null
+      // A click on a nest says who sleeps there, and builds or plants nothing behind it.
+      if (button === 0) {
+        const nest = nestUnder(e)
+        if (nest >= 0) {
+          sayNest(nest)
+          return
+        }
+      }
       const tool = latest.current.tool
       const remove = button === 2 || e.shiftKey || (button === 0 && tool === 'remove')
       if (!remove && tool === 'plant' && button === 0 && latest.current.species === DRAPER) {
@@ -814,6 +854,14 @@ export function BuildViewport(props: Props) {
     const onMove = (e: PointerEvent) => {
       shift = e.shiftKey
       if (latest.current.photo) {
+        ghost.visible = false
+        marker.visible = false
+        return
+      }
+      const nest = e.buttons ? -1 : nestUnder(e)
+      if (nest !== hoveredNest && nest >= 0) sayNest(nest)
+      hoveredNest = nest
+      if (nest >= 0) {
         ghost.visible = false
         marker.visible = false
         return
@@ -875,14 +923,19 @@ export function BuildViewport(props: Props) {
       const frozen = !!dbg?.paused || !!latest.current.photo
       const simDelta = frozen ? 0 : delta * (dbg?.timeScale ?? 1)
       // Inhabitants keep the loop awake: at 30 fps shown, and slowly while hidden, since they carry on.
-      const living = !!population && population.agents.length > 0
+      // Sleepers only breathe, slowly: 10 fps while shown, and nothing hidden — a world where
+      // everyone is still asleep idles as it did before anyone lived in it.
+      const living = !!population && population.agents.some((a) => a.life !== 'dormant')
       const shown = latest.current.inhabitants === true
+      const sleeping = !living && !!population && population.agents.length > 0 && shown
       const inspecting = DebugLayer.active(latest.current.debug)
-      loop.setMaxFps(running ? 30 : living ? (shown ? 30 : 8) : inspecting ? 15 : 60)
+      loop.setMaxFps(running ? 30 : living ? (shown ? 30 : 8) : inspecting ? 15 : sleeping ? 10 : 60)
       if (population && inhabitantsView) {
         population.update(game, simDelta, !!latest.current.look)
         inhabitantsView.visible = shown
         inhabitantsView.sync(population.agents, simDelta)
+        nestsView?.sync(game.residents)
+        nestsView?.update(population.agents, population.habitats, simDelta)
       }
       if (running && !frozen) {
         pending += simDelta * STEPS_PER_SECOND * speed
@@ -948,7 +1001,7 @@ export function BuildViewport(props: Props) {
         reportAt = now
         report()
       }
-      return running || noting || inspecting || (!!population && population.agents.length > 0) || gate(camera.position, controls.target)
+      return running || noting || inspecting || (!!population && population.agents.some((a) => a.life !== 'dormant')) || (!!population && population.agents.length > 0 && latest.current.inhabitants === true) || gate(camera.position, controls.target)
     })
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = container
@@ -1150,7 +1203,8 @@ export function BuildViewport(props: Props) {
         frameAt(target, clearest(target, views, 0.6))
         return { structure: l.id }
       }
-      const agents = (population?.agents ?? []).filter((a) => a.cell >= 0)
+      // Sleepers too, curled in their nests: they are there to be photographed.
+      const agents = (population?.agents ?? []).filter((a) => a.cell >= 0 || a.life !== 'awake')
       const a = agents[n % Math.max(1, agents.length)]
       if (!a) return null
       // In front of it, at its own height: looking at its face. Growth units to town units.
@@ -1237,6 +1291,7 @@ export function BuildViewport(props: Props) {
       dome.geometry.dispose()
       fx?.dispose()
       inhabitantsView?.dispose()
+      nestsView?.dispose()
       debugLayer.dispose()
       decor.dispose()
       ghost.geometry.dispose()

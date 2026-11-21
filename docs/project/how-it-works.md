@@ -353,10 +353,20 @@ mature living architecture**, so what they can reach is the plants' doing.
   their surfaces, and surface points inside one push it out — an eased offset
   on where it's drawn, never off its footing. Places to stay need headroom; a
   spot another is at or going to costs more. In Joined by a bridge, bodies
-  overlapping fell from 29.6% of the time to 4.6%.
+  overlapping fell from 29.6% of the time to 4.6%. A roof terrace's parapet
+  is kept clear too: in Play's world bodies on a roof stood in one 20–30% of
+  the time, and now 0.1% or less. And it doesn't shake on a complex surface:
+  the shift is cut back only as far as its footing needs, and the push is
+  averaged over 0.08 s (reversals of the shift, 555 → 13 in two minutes).
   [Details](inhabitants.md#room-for-a-body).
-- **Population (Play and the Lab):** one per 120 walkable cells, up to six.
-  They only read the game; nothing about them is saved.
+- **Homes (Play and the Lab):** two inhabitants per scenario building, asleep
+  from the start in nests on its first-storey ledge, facing the other building.
+  A sleeper wakes when its nest has a habitat — 6+ cells of 40-step-old growth
+  within 2.5 units, a walkable cell within 1.6 with headroom, on a region of
+  30+ cells, not where another is stepping out — read off the walkable graph;
+  one at a time, 1.5 s apart, 3.4 s of animation, then Idle for good. Who they
+  are, their homes, nests and waking are saved; where they stood isn't.
+  [Details](inhabitants.md#homes-sleeping-nests-and-awakening).
 - **Rescue (the studio's experiments):** one that lands on bare lawn is off the
   graph, and the player can give it a plant. A **ground patch** — lawn cells
   along an **A\*** route across the lawn round anything standing on it, shade
@@ -444,8 +454,12 @@ three.js, WebGL.
 - **Living architecture:** swept decks and tubes (section 8), grown by
   revealing index ranges in stages.
 - **Render on demand** (`src/renderLoop.ts`): a frame is drawn only while
-  something moves; idle, nothing is drawn. Shadow maps refresh only when
-  needed — every eight steps while a structure is still growing.
+  something moves; idle, nothing is drawn. Inhabitants count as moving: awake
+  ones keep it at up to 30 fps shown (8 hidden), and sleepers, who only
+  breathe, at up to 10 shown and none hidden — so a world where everyone is
+  still asleep, with Show Inhabitants off, draws nothing (measured: 0 frames
+  in 5 s). Shadow maps refresh only when needed — every eight steps while a
+  structure is still growing.
 
 **The Debug layer** (Play's Debug panel, `debugLayer.ts`) draws the
 simulation's own data — growth layers, tip directions, `world.suitability`,

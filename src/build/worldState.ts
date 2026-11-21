@@ -1,3 +1,4 @@
+import type { ResidentRecord } from '../inhabitants/homes'
 import type { GrowthState } from '../wildform/growth'
 import type { Draper } from './draper'
 import type { BuildGame, Counters, Environment, GameEvent, LoadableWorld } from './game'
@@ -83,6 +84,12 @@ type BodyV1 = {
   landscape?: LandscapeSettings
   /** Rescues (rescue.ts): their records only — the ground, its pull and their outcome are rebuilt from them. Optional, like `landscape`. */
   rescues?: RescueRecord[]
+  /**
+   * The inhabitants' homes, nests and waking (inhabitants/homes.ts). Optional: a world saved before
+   * homes has none, and on load its residents are made and those already living in a habitat woken
+   * (game.ts' `residentsInferred`). Where an awake one stands isn't kept: it comes back by its nest.
+   */
+  residents?: ResidentRecord[]
 }
 
 /** A saved world that can't be read: too new, malformed, or missing pieces. */
@@ -160,6 +167,9 @@ export function serializeWorld(game: BuildGame): { head: WorldHead; body: string
     simEvents: game.sim.events,
     landscape: { ...game.landscape },
     ...(game.rescues.length ? { rescues: game.rescues.map((r) => ({ ...r })) } : {}),
+    // Still to be inferred (an older world, saved again before anyone looked at its nests): saved
+    // without, so the next load infers them — rather than saving everyone asleep.
+    ...(game.residentsInferred ? {} : { residents: game.residents.map((r) => ({ ...r, nest: { ...r.nest } })) }),
   }
   const head: WorldHead = { version: WORLD_VERSION, scenario: 'lawn', seed: game.seed, step: game.sim.step, env: { ...game.env }, summary: summarize(game) }
   return { head, body: JSON.stringify(body) }
@@ -301,7 +311,32 @@ export function deserializeWorld(rawHead: unknown, bodyText: string): LoadableWo
     simEvents: events(body.simEvents),
     landscape: landscapeOf(body.landscape),
     rescues: rescuesOf(body.rescues),
+    residents: residentsOf(body.residents),
   }
+}
+
+/**
+ * Saved residents, each checked. One that doesn't make sense is dropped; if none survive from a
+ * list that had some, the world is treated as saved before homes, and they are inferred again —
+ * never a world quietly emptied of its inhabitants.
+ */
+function residentsOf(v: unknown): ResidentRecord[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const v3 = (p: unknown): [number, number, number] | null => (Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(Number(x))) ? [Number(p[0]), Number(p[1]), Number(p[2])] : null)
+  const out: ResidentRecord[] = []
+  const ids = new Set<number>()
+  for (const r of v) {
+    if (!isObject(r) || !isObject(r.nest)) continue
+    const id = Number(r.id)
+    const home = Number(r.home)
+    const pos = v3(r.nest.pos)
+    const normal = v3(r.nest.normal)
+    if (!Number.isInteger(id) || id < 1 || ids.has(id) || !Number.isInteger(home) || home < 0 || !pos || !normal) continue
+    const at = r.awakenedAt === null || r.awakenedAt === undefined ? null : Number(r.awakenedAt)
+    ids.add(id)
+    out.push({ id, home, nest: { id: String(r.nest.id ?? `nest-${home}-${id}`), home, pos, normal }, awakenedAt: at !== null && Number.isFinite(at) ? at : null })
+  }
+  return out.length || !v.length ? out : undefined
 }
 
 /** Saved rescues, each checked; one that doesn't make sense is dropped rather than failing the world. */

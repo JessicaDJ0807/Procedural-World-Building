@@ -2,11 +2,11 @@
 // out of the walls, measured in the studio's own scenes. Run with `npm test`.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SCENARIOS, StudioSim } from '../src/inhabitants/scenarios'
+import { HOMES, SCENARIOS, StudioSim } from '../src/inhabitants/scenarios'
 import { consider, type Inhabitant } from '../src/inhabitants/agent'
 import { DEFAULT_BODY, KNEE, settle, surfaceIndex } from '../src/inhabitants/space'
 import { measureBody } from '../src/inhabitants/inhabitantMesh'
-import type { NavGraph } from '../src/inhabitants/nav'
+import { navFromGame, type NavGraph } from '../src/inhabitants/nav'
 
 const scene = (id: string) => new StudioSim(SCENARIOS.find((s) => s.id === id)!)
 const R = DEFAULT_BODY.radius
@@ -190,4 +190,110 @@ test('on the surface: leaves keep their clearance only where there is relief, an
     }
   }
   assert.ok(checked > 100)
+})
+
+/** How far a body (a capsule along its up) reaches into the nearest of the terraces' parapets. */
+function inParapet(a: Inhabitant, nav: NavGraph): number {
+  const { radius: r, height: h } = DEFAULT_BODY
+  const o = [0, 1, 2].map((i) => a.pos[i] + a.offset[i] + a.exit[i] + a.up[i] * a.stand)
+  let worst = 0
+  for (let s = 0; s <= 8; s++) {
+    const p = o.map((v, i) => v + a.up[i] * (r + ((h - 2 * r) * s) / 8))
+    for (const { solid: v } of nav.parapets) {
+      const xs = v.polygon.map((q) => q[0])
+      const zs = v.polygon.map((q) => q[1])
+      const lo = [Math.min(...xs), v.y0, Math.min(...zs)]
+      const hi = [Math.max(...xs), v.y1, Math.max(...zs)]
+      worst = Math.max(worst, r - Math.hypot(...[0, 1, 2].map((i) => Math.max(lo[i] - p[i], 0, p[i] - hi[i]))))
+    }
+  }
+  return worst
+}
+
+/** Play's world with both buildings grown over: planted at every third cell round their feet. */
+function grownPlay() {
+  const sim = new StudioSim(HOMES)
+  ;[...sim.game.building.ground].filter((_, i) => i % 3 === 0).forEach((c, k) => sim.game.plant(k % 2, c))
+  sim.game.advance(1600)
+  sim.update(1 / 60)
+  return sim
+}
+
+test('a terrace’s parapet: a body on a roof cell under one is moved clear of it, onto the roof', () => {
+  const sim = grownPlay()
+  // The graph of the grown world (the studio's own is rebuilt on its own clock).
+  const nav = navFromGame(sim.game)
+  const b = nav.building
+  assert.ok(nav.parapets.length > 0, 'Play’s buildings have terraces with parapets')
+  // Every walkable roof cell lying under a parapet: the outermost row, 0.125 in from an edge the parapet covers to 0.18.
+  const under = [...Array(b.count).keys()].filter((c) => nav.walkable[c] && b.ny[c] > 0.9 && nav.placeOf(c).structure < 0 && nav.parapets.some(({ solid: v }) => {
+    const xs = v.polygon.map((q) => q[0])
+    const zs = v.polygon.map((q) => q[1])
+    return b.px[c] > Math.min(...xs) && b.px[c] < Math.max(...xs) && b.pz[c] > Math.min(...zs) && b.pz[c] < Math.max(...zs) && Math.abs(v.y0 - b.py[c]) < 0.3
+  }))
+  assert.ok(under.length > 20, `${under.length} roof cells under a parapet`)
+  const a = sim.agents[0]
+  a.life = 'awake'
+  let worst = 0
+  for (const cell of under) {
+    a.cell = cell
+    a.next = -1
+    a.pos = nav.pos(cell)
+    a.up = nav.normal(cell)
+    a.stand = nav.stand[cell]
+    a.offset = [0, 0, 0]
+    a.exit = [0, 0, 0]
+    // Standing on its cell, it is in the parapet — up to its whole radius.
+    for (let k = 0; k < 30; k++) settle([a], nav, 0.1)
+    worst = Math.max(worst, inParapet(a, nav))
+  }
+  assert.ok(worst < 0.05, `the deepest still ${worst.toFixed(2)} into a parapet`)
+})
+
+test('Play’s world, four minutes: bodies on a building’s roof are almost never in a parapet', () => {
+  // Before parapets were known to the bodies: 1,015 of 4,943 samples on a roof were in one, by up to 0.53.
+  const sim = grownPlay()
+  let roof = 0
+  let inside = 0
+  for (let f = 0; f < 60 * 240; f++) {
+    sim.update(1 / 60)
+    if (f % 6) continue
+    for (const a of sim.agents) {
+      if (a.life !== 'awake' || a.cell < 0 || sim.nav.building.ny[a.cell] < 0.8 || sim.nav.placeOf(a.cell).structure >= 0) continue
+      roof++
+      if (inParapet(a, sim.nav) > 0.05) inside++
+    }
+  }
+  assert.ok(roof > 1000, `${roof} samples on a roof`)
+  assert.ok(inside / roof < 0.01, `${inside} of ${roof} on a roof in a parapet`)
+})
+
+test('Play’s world, two minutes: a body’s shift doesn’t shake — it doesn’t turn back on itself frame after frame', () => {
+  // Before: the footing check cut a shift to a fixed 0.4 of it, so a body pressed off a structure's
+  // edge was cut, back on its footing, pushed out again — every other frame — and deep in a curved
+  // structure the push changed sides each frame. 555 reversals of the shift in these two minutes.
+  const sim = grownPlay()
+  const last = new Map<number, [number, number, number][]>()
+  let reversals = 0
+  for (let f = 0; f < 60 * 120; f++) {
+    sim.update(1 / 60)
+    for (const a of sim.agents) {
+      if (a.life !== 'awake' || a.cell < 0 || a.fallen) {
+        last.delete(a.id)
+        continue
+      }
+      const h = last.get(a.id) ?? []
+      h.push([...a.offset])
+      if (h.length > 3) h.shift()
+      last.set(a.id, h)
+      if (h.length < 3) continue
+      const v1 = h[1].map((x, i) => x - h[0][i])
+      const v2 = h[2].map((x, i) => x - h[1][i])
+      const l1 = Math.hypot(...v1)
+      const l2 = Math.hypot(...v2)
+      // Faster than a quarter unit a second, and back the way it came: a shake, not a slide.
+      if (l1 > 0.004 && l2 > 0.004 && v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2] < -0.5 * l1 * l2) reversals++
+    }
+  }
+  assert.ok(reversals < 60, `${reversals} reversals of a body's shift`)
 })

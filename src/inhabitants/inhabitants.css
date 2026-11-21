@@ -978,3 +978,91 @@
   font-size: 12px;
   cursor: pointer;
 }
+
+/* --- Homes & Awakening (HomePanel.tsx) --- */
+
+.home-card {
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+}
+
+.studio-inspector .home-title {
+  margin: 0 0 6px;
+  color: var(--text-primary);
+  font-family: 'Fredoka', var(--font-sans);
+  font-size: 18px;
+}
+
+.home-checks {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.home-checks li span {
+  display: inline-block;
+  width: 1.2em;
+  color: var(--text-tertiary);
+}
+
+.home-checks li.is-met span {
+  color: #7fbf63;
+}
+
+.home-checks li.is-missing {
+  color: var(--text-primary);
+}
+
+.home-checks li.is-missing span {
+  color: #e0a35a;
+}
+
+.home-checks em {
+  color: var(--text-tertiary);
+  font-style: normal;
+}
+
+.studio-inspector .home-words {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* Its life, above the state graph: three stages, once each, then the machine. */
+.inh-life {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.inh-life li {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-tertiary);
+}
+
+.inh-life li.is-past {
+  color: var(--text-secondary);
+}
+
+.inh-life li.is-current {
+  border-color: #9fd08a;
+  background: #5c9a4e;
+  color: #fff;
+}
+
+.inh-life li.inh-life-then {
+  border-style: dashed;
+}

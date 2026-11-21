@@ -135,11 +135,12 @@ Everything is versioned (`JOURNAL_VERSION`, now 1) and keyed by world
 | Field | Meaning |
 | --- | --- |
 | `id` | `${world}\|${key}`: unique across every world on the device |
-| `key` | Deterministic per world: `connection`, `season:2`, `structure:4`, `discovery:bridge`, `rescue:1`, `inh:3:visit:balcony`, `inh:3:cross`, `first-crossing`, `inh:3:reach` |
-| `type` | `connection` · `season` · `discovery` · `structure` · `crossing` · `reach` · `visit` · `rescue` |
+| `key` | Deterministic per world: `connection`, `season:2`, `structure:4`, `discovery:bridge`, `rescue:1`, `inh:3:visit:balcony`, `inh:3:cross`, `first-crossing`, `inh:3:reach`, `inh:3:awakened`, `first-awakening` |
+| `type` | `connection` · `season` · `discovery` · `structure` · `crossing` · `reach` · `visit` · `rescue` · `inhabitant_awakened` |
 | `step`, `season`, `year` | When it happened in the world; for a structure, when it formed |
 | `at` | When it was recorded, in wall-clock time |
 | `inhabitant`, `name` | Whose memory, if anyone's, with the name it had |
+| `home`, `nest` | For a waking: its home building (0 west, 1 east) and its nest |
 | `structure`, `kind` | The structure involved, and its kind |
 | `formation` | For structures: what met (`combo`), the step it formed (`born`), the node cell, its two ends, and whether it joins two buildings (`joins`) |
 | `quiet` | Already there when the journal began: real, but not seen happening |
@@ -226,6 +227,7 @@ already tracks:
 | `inh:id:visit:kind` | An inhabitant standing on a structure of that kind (`standingOn`, from the walkable graph) |
 | `inh:id:cross`, `first-crossing` | An inhabitant reaching another building after walking a structure since it left the last |
 | `inh:id:reach` | An inhabitant on a building other than the one it was first seen on |
+| `inh:id:awakened`, `first-awakening` | A resident's `awakenedAt` set: it finished waking in its nest ([inhabitants.md](inhabitants.md#homes-sleeping-nests-and-awakening)); dated by that step |
 
 **Deduplication.** Keys are deterministic, and the Chronicle keeps the set it
 has seen. An event is created once per world, however often it is observed.
@@ -240,7 +242,9 @@ happened isn't known. A world reopened in autumn doesn't announce its first
 autumn.
 
 **Suggestions.** Only a world's milestones are suggested — `connection`,
-`season`, `discovery`, `rescue` and `first-crossing` — and never a quiet one.
+`season`, `discovery`, `rescue`, `first-crossing` and `first-awakening` — and
+never a quiet one. Each waking is also said once in the game's own voice
+("Pip woke up!"), through the same toast as every other line.
 An inhabitant's own firsts go into its memory book without interrupting. The
 rules against nagging:
 
@@ -279,7 +283,11 @@ The milestones are a small set of firsts, never every step or decision:
 - the first time on each **kind** of structure (`visit`);
 - the first **crossing** from one building to another over a structure;
 - the first time on a building other than its own (`reach`);
-- a **rescue**, when the way home it was given joins.
+- a **rescue**, when the way home it was given joins;
+- its **waking** in its nest: "Pip woke up and discovered the world outside
+  its nest."
+
+Until it wakes, the book says it is asleep in its nest, on which building.
 
 They come from where it stands on the walkable graph. The FSM's states
 (travelling, idle, resting, sheltering…) aren't recorded, because they change
@@ -402,7 +410,7 @@ cover:
 - **Moving records.** `rekeyWorld` moved 7 of 7 events and the postcard with
   its images.
 
-The whole suite — 129 tests — passes; `tsc`, ESLint and the build are clean. The game regression (hash
+The whole suite passes (129 tests when the journal landed; 141 with homes); `tsc`, ESLint and the build are clean. The game regression (hash
 `320cd31d`) is unchanged: the journal reads the world and never changes it.
 
 **Known limitations:**

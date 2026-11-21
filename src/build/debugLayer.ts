@@ -1,3 +1,4 @@
+import { CHECK_NAMES, LIFE_NAMES } from '../inhabitants/homes'
 import * as THREE from 'three'
 import type { BuildGame } from './game'
 import { UNGROWABLE } from '../green/building'
@@ -236,6 +237,13 @@ export class DebugLayer {
     }
     if (o.inhabitants) {
       for (const a of agents) {
+        // Not yet in the state machine: its stage of life, and — asleep — the first thing its nest still lacks.
+        if (a.life !== 'awake') {
+          const h = population?.habitats.get(a.id)
+          const lacks = a.life === 'dormant' && h?.missing ? ` · needs: ${CHECK_NAMES[h.missing].toLowerCase()}` : ''
+          label(`inh-${a.id}`, new THREE.Vector3(...a.pos).add(new THREE.Vector3(0, 1.7, 0)), `#${a.id} ${LIFE_NAMES[a.life]}${lacks}`, 'is-inhabitant is-dormant')
+          continue
+        }
         if (a.cell < 0 && a.behavior !== 'stranded') continue
         const up = new THREE.Vector3(...a.up).multiplyScalar(1.7)
         label(`inh-${a.id}`, new THREE.Vector3(...a.pos).add(up), `#${a.id} ${BEHAVIOR_NAMES[a.behavior]}${a.goal && !a.sent ? ` · ${GOAL_NAMES[a.goal]}` : a.sent ? ' · sent' : ''}`, `is-inhabitant is-${a.behavior}`)

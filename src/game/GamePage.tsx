@@ -272,8 +272,10 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
         .then(() => touchWorld({ key: c.world, name: session.current?.name ?? 'Untitled world', at: Date.now(), saved: c.world.startsWith('world:') }))
         .catch(() => undefined)
       for (const e of events) if (suggestible(e)) void offer(e)
+      // Someone woke: said once, in the game's own voice — not every tick, and not for one already up.
+      for (const e of events) if (e.type === 'inhabitant_awakened' && !e.quiet && e.key !== 'first-awakening') say(`${e.name} woke up!`)
     },
-    [offer],
+    [offer, say],
   )
 
   // The chronicle for this world, started — and primed with the world as it stands — at once, then

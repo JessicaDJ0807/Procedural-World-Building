@@ -1,3 +1,4 @@
+import { LIFE_NAMES } from '../inhabitants/homes'
 import { useEffect, useMemo, useState } from 'react'
 import { ENTRIES } from '../architecture/entries'
 import { KIND_TITLES, type Kind } from '../build/living'
@@ -380,12 +381,12 @@ function Inhabitants({ events, cards, agents, seed, onOpen }: { events: WorldEve
   // Everyone the journal knows: living now, or remembered.
   const ids = [...new Set([...agents.map((a) => a.id), ...events.filter((e) => e.inhabitant !== undefined).map((e) => e.inhabitant!)])].sort((a, b) => a - b)
   const [picked, setPicked] = useState<number | null>(ids[0] ?? null)
-  if (!ids.length) return <p className="journal-empty">No inhabitants yet. They arrive as the green spreads over the buildings.</p>
+  if (!ids.length) return <p className="journal-empty">No inhabitants in this world: they live in nests on the scenario’s buildings, and this one has none.</p>
   const id = picked !== null && ids.includes(picked) ? picked : ids[0]
   const a = agents.find((x) => x.id === id)
   const name = seed !== null ? nameFor(seed, id) : (events.find((e) => e.inhabitant === id && e.name)?.name ?? `Inhabitant ${id}`)
   const temper: Temper = a ? temperOf(a.traits) : 'easygoing'
-  const mine = events.filter((e) => e.inhabitant === id && e.key !== 'first-crossing')
+  const mine = events.filter((e) => e.inhabitant === id && e.key !== 'first-crossing' && e.key !== 'first-awakening')
   const theirCards = cards.filter((c) => c.inhabitants.includes(id))
   return (
     <div className="journal-inhabitants">
@@ -405,7 +406,11 @@ function Inhabitants({ events, cards, agents, seed, onOpen }: { events: WorldEve
           <div>
             <h3>{name}’s adventures</h3>
             <p>{a ? TEMPER_TEXT[temper] : 'Not here now — remembered from earlier.'}</p>
-            {a && <p className="journal-now">Now: {BEHAVIOR_NAMES[a.behavior]}{a.goal ? ` · wants to ${a.goal}` : ''}</p>}
+            {a && (
+              <p className="journal-now">
+                {a.life === 'awake' ? `Now: ${BEHAVIOR_NAMES[a.behavior]}${a.goal ? ` · wants to ${a.goal}` : ''}` : `Now: ${LIFE_NAMES[a.life].toLowerCase()}${a.home === 0 ? ' on the west building' : a.home === 1 ? ' on the east building' : ''}`}
+              </p>
+            )}
           </div>
         </header>
         {mine.length ? (
@@ -421,7 +426,7 @@ function Inhabitants({ events, cards, agents, seed, onOpen }: { events: WorldEve
             ))}
           </ol>
         ) : (
-          <p className="journal-empty">No adventures yet — its firsts are kept here: a new structure walked onto, a crossing, another building reached.</p>
+          <p className="journal-empty">{a && a.life !== 'awake' ? 'Still asleep. Its firsts start the day it wakes — when the green reaches its nest.' : 'No adventures yet — its firsts are kept here: a new structure walked onto, a crossing, another building reached.'}</p>
         )}
         {theirCards.length > 0 && (
           <>
@@ -447,7 +452,7 @@ function Architecture({ events, cards, onOpen }: { events: WorldEvent[]; cards: 
   const kind = picked ?? [...found.keys()][0] ?? null
   const entry = ENTRIES.find((x) => x.kind === kind)
   const instances = events.filter((e) => e.type === 'structure' && e.kind === kind)
-  const world = events.filter((e) => e.type === 'connection' || e.type === 'season')
+  const world = events.filter((e) => e.type === 'connection' || e.type === 'season' || e.key === 'first-awakening')
   return (
     <div className="journal-architecture">
       <ul className="journal-forms" aria-label="Living architecture">
