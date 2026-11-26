@@ -35,6 +35,7 @@ import {
   type Route,
 } from './routes'
 import './App.css'
+import { isTyping } from './keys'
 
 const PLAYGROUND_PAGES: Record<PlaygroundId, () => ReactElement> = {
   objects: () => <ObjectViewerPage />,
@@ -76,23 +77,6 @@ const PROJECT_PAGES: Record<ProjectId, (navigate: (route: Route) => void) => Rea
   site: () => <SitePage />,
   progress: (navigate) => <ProjectProgress navigate={navigate} />,
   decisions: (navigate) => <ProjectDecisions navigate={navigate} />,
-}
-
-/**
- * Controls that must not swallow the shortcut.
- *
- * A letter key means something inside a select (type-ahead) or a text field, so
- * H there has to type rather than hide. Range and checkbox inputs ignore letters
- * anyway, and keep focus after a drag, so the shortcut stays live in the case
- * where it is most likely to be wanted.
- */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  const tag = target.tagName
-  if (tag === 'SELECT' || tag === 'TEXTAREA') return true
-  if (tag !== 'INPUT') return false
-  return !['range', 'checkbox', 'radio', 'button'].includes((target as HTMLInputElement).type)
 }
 
 function App() {

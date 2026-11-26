@@ -1,5 +1,5 @@
 import { LIFE_NAMES } from '../inhabitants/homes'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ENTRIES } from '../architecture/entries'
 import { KIND_TITLES, type Kind } from '../build/living'
 import { COATS, BEHAVIOR_NAMES, type Inhabitant } from '../inhabitants/agent'
@@ -19,7 +19,10 @@ type Section = 'postcards' | 'inhabitants' | 'architecture'
  * other this device has kept a journal for. Device-local: nothing here is
  * synchronised.
  */
-export function Journal({ world, worldName, seed, agents, onClose, onChanged }: {
+/** A moment the game offered and the player let wait: kept for this visit only, to keep now or let go. */
+export type WaitingMoment = { id: string; title: string; when: string; photo: Blob }
+
+export function Journal({ world, worldName, seed, agents, onClose, onChanged, waiting = [], onKeepWaiting, onLetGo }: {
   /** The world being played: its journal key, name and seed (inhabitants' names). */
   world: string
   worldName: string
@@ -29,6 +32,10 @@ export function Journal({ world, worldName, seed, agents, onClose, onChanged }: 
   onClose: () => void
   /** A postcard was edited or deleted. */
   onChanged?: () => void
+  /** Moments of this world waiting to be kept, newest last; Keep opens the postcard editor. */
+  waiting?: WaitingMoment[]
+  onKeepWaiting?: (id: string) => void
+  onLetGo?: (id: string) => void
 }) {
   const [section, setSection] = useState<Section>('postcards')
   const [shown, setShown] = useState(world)
@@ -112,6 +119,7 @@ export function Journal({ world, worldName, seed, agents, onClose, onChanged }: 
           </p>
         )}
         <div className="journal-page">
+          {section === 'postcards' && current && waiting.length > 0 && <Waiting moments={waiting} onKeep={onKeepWaiting} onLetGo={onLetGo} />}
           {section === 'postcards' && <Postcards cards={cards} onOpen={setOpen} />}
           {section === 'inhabitants' && <Inhabitants events={events} cards={cards} agents={current ? agents : []} seed={current ? seed : null} onOpen={setOpen} />}
           {section === 'architecture' && <Architecture events={events} cards={cards} onOpen={setOpen} />}
@@ -136,6 +144,53 @@ export function Journal({ world, worldName, seed, agents, onClose, onChanged }: 
 }
 
 // --- postcards ---
+
+/** A waiting moment's picture: the capture itself (1600 px), its object URL released when it goes. */
+function WaitingPhoto({ photo }: { photo: Blob }) {
+  // Set on the image itself: the URL is the effect's to make and to release, run twice or not.
+  const img = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    const u = URL.createObjectURL(photo)
+    if (img.current) img.current.src = u
+    return () => URL.revokeObjectURL(u)
+  }, [photo])
+  return (
+    <span className="journal-card-photo">
+      <img ref={img} alt="" />
+    </span>
+  )
+}
+
+/**
+ * Moments the game offered while you were busy: not postcards yet, and not kept past this visit —
+ * so they sit above the postcards, newest first, with Keep and Let go.
+ */
+function Waiting({ moments, onKeep, onLetGo }: { moments: WaitingMoment[]; onKeep?: (id: string) => void; onLetGo?: (id: string) => void }) {
+  return (
+    <section className="journal-waiting" aria-label="Moments waiting to be kept">
+      <p className="journal-waiting-head">
+        <strong>Waiting to be kept</strong> Moments you didn’t get to. They stay until you leave this world.
+      </p>
+      <div className="journal-grid is-small">
+        {[...moments].reverse().map((m) => (
+          <div key={m.id} className="journal-card is-waiting">
+            <WaitingPhoto photo={m.photo} />
+            <span className="journal-card-title">{m.title}</span>
+            <span className="journal-card-meta">{m.when}</span>
+            <span className="journal-waiting-actions">
+              <button type="button" className="is-primary" onClick={() => onKeep?.(m.id)}>
+                Keep
+              </button>
+              <button type="button" onClick={() => onLetGo?.(m.id)}>
+                Let go
+              </button>
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
 
 /** A thumbnail, loaded lazily from the image store, its object URL released when it goes. */
 function Thumb({ card, onOpen }: { card: Postcard; onOpen: (c: Postcard) => void }) {

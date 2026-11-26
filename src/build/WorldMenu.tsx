@@ -117,7 +117,7 @@ type Props = {
    * Inhabitants. Not world state: toggling one is never a change.
    */
   display?: DisplayItem[]
-  /** Open with My worlds showing (the game's "Continue a saved world"). */
+  /** Open with My worlds showing (the welcome page's "Continue"). */
   initialBrowse?: boolean
 }
 

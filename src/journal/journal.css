@@ -12,9 +12,6 @@
 }
 
 .game-memories {
-  position: absolute;
-  top: 78px;
-  right: 16px;
   display: flex;
   gap: 8px;
 }
@@ -23,47 +20,16 @@
   font-size: 14px;
 }
 
-/* --- suggestions --- */
+/* --- moments: the pill is game.css's; what waits in the Journal is here --- */
 
-.game-suggestion {
-  position: absolute;
-  left: 16px;
-  bottom: 110px;
-  z-index: 8;
-  max-width: min(320px, calc(100vw - 32px));
-  padding: 12px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 16px;
-  background: rgba(255, 253, 247, 0.94);
-  box-shadow: 0 6px 24px rgba(40, 50, 30, 0.16);
-  animation: game-fade 0.4s ease;
-}
-
-.game-suggestion-kicker {
-  margin: 0;
-  color: #5c9a4e;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.game-suggestion-title {
-  margin: 2px 0 10px;
-  color: #2d3326;
-  font-family: 'Fredoka', var(--font-sans);
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.game-suggestion-actions,
-.postcard-actions {
+.postcard-actions,
+.journal-waiting-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.game-suggestion-actions button,
+.journal-waiting-actions button,
 .postcard-actions button,
 .photo-mode button,
 .journal-filters button {
@@ -77,7 +43,7 @@
   font-weight: 500;
 }
 
-.game-suggestion-actions .is-primary,
+.journal-waiting-actions .is-primary,
 .postcard-actions .is-primary,
 .photo-mode .photo-shutter {
   border-color: #5c9a4e;
@@ -634,13 +600,46 @@
     grid-template-columns: 1fr;
   }
 
-  .game-memories {
-    top: auto;
-    bottom: 96px;
-    right: 12px;
-  }
-
   .photo-fov {
     margin-left: 0;
   }
+}
+
+/* Moments the game offered while the player was busy: above the postcards, in their own band. */
+.journal-waiting {
+  margin-bottom: 22px;
+  padding: 14px;
+  border: 1px dashed rgba(92, 154, 78, 0.5);
+  border-radius: 12px;
+  background: rgba(92, 154, 78, 0.06);
+}
+
+.journal-waiting-head {
+  margin: 0 0 12px;
+  color: #4b5243;
+  font-size: 13px;
+}
+
+.journal-waiting-head strong {
+  margin-right: 6px;
+  color: #2d3326;
+  font-family: 'Fredoka', var(--font-sans);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.journal-card.is-waiting,
+.journal-card.is-waiting:nth-child(2n),
+.journal-card.is-waiting:hover {
+  transform: none;
+}
+
+.journal-waiting-actions {
+  margin-top: 4px;
+  gap: 6px;
+}
+
+.journal-waiting-actions button {
+  padding: 5px 12px;
+  font-size: 13px;
 }

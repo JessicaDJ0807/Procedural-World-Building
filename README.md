@@ -5,7 +5,7 @@
 Jessica Hsiao · Procedural World Building — coursework for a weekly design
 course, built with React, TypeScript and Three.js.
 
-![Wildform: a world grown in the game — three clusters of buildings covered in Climber and Spreader, with a spiralling scaffold, balconies, a bridge, hanging pods and a suspended walkway — beside the title, "Two buildings that won't talk to each other. Time to send in the plants.", and the Play and Continue buttons](docs/images/readme-wildform.jpg)
+![Wildform's welcome page: a world grown in the game — clusters of buildings covered in Climber and Spreader, with a spiralling scaffold, balconies, a bridge and a suspended walkway — beside the title, "Two buildings that won't talk to each other. Time to send in the plants.", "Help their little inhabitants find their way together.", and the buttons Begin a New World, Continue and How to Play](docs/images/onboarding-welcome.jpg)
 
 **Wildform** is a procedural building game. The player builds a little — rigid
 blocks from a budget of thirty — and plants a lot: **Climber**, which climbs
@@ -147,7 +147,11 @@ The project is the app's **Project** section, nine pages:
 - **Overview** — what Wildform is: the loop, the behaviors, living
   architecture, the challenge, and future environments (not built).
 - **Play** — the game, full-screen at `/play`, and the page to try first: a
-  goal always on screen, a guided opening, a playful voice, the seasons, the
+  welcome page (Begin a New World, Continue, How to Play), a four-card story
+  told over the real world and a five-step tutorial that teaches by playing —
+  its first seed suggested on a spot tried on a copy of the world, so it grows
+  and wakes someone — hints that wait until they matter, a goal always on
+  screen, a playful voice, the seasons, the
   inhabitants — asleep in nests until the player's planting wakes them —
   blocks and seeds counted, and a proper win. A **Debug** panel
   draws what the simulation is doing — growth nodes and tip directions, surface
@@ -156,7 +160,7 @@ The project is the app's **Project** section, nine pages:
   time for a picture, made into a postcard; the **World Journal** keeps them,
   with each inhabitant's firsts under its name and the living architecture
   grown so far — and the game offers to keep its milestones as they happen.
-  [`play.md`](docs/project/play.md) · [`journal.md`](docs/project/journal.md)
+  [`play.md`](docs/project/play.md) · [`onboarding.md`](docs/project/onboarding.md) · [`journal.md`](docs/project/journal.md)
 - **Lab** — the same game with every control and number showing, the weather
   sliders and the river's and footpaths' parameters included: for taking it
   apart. [`build.md`](docs/project/build.md)
@@ -239,6 +243,7 @@ with a description of what each document covers — is in
 | --- | --- |
 | `H` | Hide every panel and give the whole window to the object. Press again to bring them back |
 | `Esc` | Always restores the panels, never hides them |
+| `F` | In the game: fills the screen (the browser's full screen). `F` again or `Esc` gives the page back |
 
 Focus mode works on every topic and on the archived Explore — it hides both
 navigation rows, both side panels and the dividers between them, leaving the
@@ -469,8 +474,11 @@ src/
 │   ├── BuildPage.tsx         The Lab's sidebar: goal, mode, plant behavior, interaction, environment, growth, living architecture, events
 │   └── build.css             The viewport and the Lab's sidebar, shared with Play
 ├── game/                     Project Play: Wildform as a game, full-screen
-│   ├── PlayPage.tsx          The front door in the Project tabs
+│   ├── PlayPage.tsx          The welcome page: Begin a New World, Continue, How to Play
 │   ├── GamePage.tsx          The game: HUD, the opening, the voice, seasons, seeds, the win
+│   ├── onboarding.ts         The opening's state machine, story, hints, stored record, first spot
+│   ├── Guide.tsx             The story card, the tutorial's coach, a hint card
+│   ├── HowToPlay.tsx         How to Play, on the welcome page and in Help
 │   ├── narrator.ts           Logged events said playfully; planting verdicts
 │   ├── seasons.ts            The four seasons, eased; the badge's words; moods
 │   ├── seasonLook.ts         What each season looks like
@@ -598,6 +606,7 @@ docs/
 │   ├── how-it-works.md
 │   ├── wildform.md
 │   ├── play.md
+│   ├── onboarding.md
 │   ├── journal.md
 │   ├── build.md
 │   ├── architecture.md
@@ -624,6 +633,7 @@ tests/
 ├── rescue.test.ts            Rescue: A–E, bare lawn never walkable, touching isn't joining, save and load, untouched without one
 ├── homes.test.ts             Homes: four per world, nests on their buildings, no waking without local green, waking once, winter, save and older worlds
 ├── debug.test.ts             The Debug layer reads the game's own answers and changes nothing
+├── onboarding.test.ts        The opening: tutorial steps on the game's reports, skipping, a stuck seed, the stored record, a first spot that grows and wakes
 ├── journal.test.ts           The journal's events: quiet on opening, dated by formation, once each, renamed on first save, inhabitants' firsts, names
 ├── seeds.test.ts             Seed counting: planting, refusals, growth, undo, save and load (npm test)
 ├── agents.test.ts            Topic 9: determinism, no agent in a wall, states, evaporation, emergence, blocks, saved shape

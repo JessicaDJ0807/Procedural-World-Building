@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 import { BuildViewport, DRAPER, type GameReport, type Tool, type ViewportApi } from '../build/BuildViewport'
 import type { BuildGame as Game } from '../build/game'
 import type { Inhabitant } from '../inhabitants/agent'
@@ -26,12 +26,16 @@ import { DENSITY_NAMES } from '../build/landscape'
 import { WILD_SPECIES } from '../wildform/species'
 import type { Route } from '../routes'
 import { LOW_BLOCKS, MERGED, OPEN_WORLDS_KEY, narrate, plantLine, verdict } from './narrator'
+import { deserializeWorld, serializeWorld } from '../build/worldState'
+import { HINTS, advance, grows, guidance, spotCandidates, loadPrefs, savePrefs, startTutorial, storyScenes, type HintId, type Prefs, type Scene, type Signal, type Spot, type Tutorial } from './onboarding'
+import { CoachCard, HintCard, MomentPill, StoryCard } from './Guide'
+import { CARDS, IDLE, MOMENT_MS, SETTLE_MS, TRAY_MAX, settle, visible, type CardId, type Held, type Waiting } from './notices'
+import { isTyping } from '../keys'
+import { HowToPlay } from './HowToPlay'
 import { lookAt } from './seasonLook'
 import { MOOD_NORMAL, WARNING_STEPS, moodFace, moodScores, rainBadge, seasonAt, sunBadge, weatherAt } from './seasons'
 import '../build/build.css'
 import './game.css'
-
-const TUTORIAL_KEY = 'wildform.game.tutorial-done'
 
 const PLANTS = [
   { id: 0, name: 'Climber', arrow: '↑', swatch: WILD_SPECIES[0].look.swatch, hint: 'Goes up. Loves edges.' },
@@ -41,48 +45,40 @@ const PLANTS = [
 
 const SPEEDS = [1, 4, 16]
 
-/** The guided opening: each beat waits for the player to do it. */
-const BEATS = [
-  {
-    title: 'Mind the gap',
-    text: 'Plants can stretch about five columns. These buildings are eight apart. Give them a stepping stone: pick Build and click the lawn between them.',
-    done: (r: GameReport) => r.placed > 0,
-  },
-  {
-    title: 'Plant a pair',
-    text: 'Now pick a Climber and plant it on a wall facing the gap, then a Spreader right beside it. They grow best together.',
-    done: (r: GameReport) => r.bySpecies[0] > 0 && r.bySpecies[1] > 0,
-  },
-  { title: 'Let them grow', text: 'Hit play and let them get to know each other.', done: (_r: GameReport, running: boolean) => running },
-  { title: 'Wait for it…', text: 'Where they meet and pile up, something will grow. You can speed things up with the ⏩ button.', done: (r: GameReport) => r.structures > 0 },
-]
-
-
 type Toast = { id: number; text: string }
 
-/** A moment the game offers to remember: the event, and the scene kept at the time (if it could be). */
-type Suggestion = { event: WorldEvent; moment: { blob: Blob; width: number; height: number } | null }
+/**
+ * A moment the game offers to remember: the event, the scene kept at the time (if it could be), and
+ * a hint said with it when the hint came from the same event (the seasons, with the first season's
+ * moment) — one card, where there used to be two.
+ */
+type Suggestion = { event: WorldEvent; moment: { blob: Blob; width: number; height: number } | null; hint?: HintId }
 /** At most one suggestion of a kind this often, real seconds: a run of new structures is one offer, not five. */
 const SUGGEST_COOLDOWN = 45_000
 /** Suggestions waiting behind the one showing, at most. */
 const SUGGEST_QUEUE = 2
 
+/** A moment into the Journal's waiting list: only with a scene to keep (a capture that failed has none), and the oldest out past TRAY_MAX. */
+const toTray = (tray: Suggestion[], s: Suggestion) => (s.moment ? [...tray, s].slice(-TRAY_MAX) : tray)
+
+/**
+ * The cards' clock (notices.ts). Dev only: a test can run it slower (`window.__noticeClock`) —
+ * headless Chrome takes seconds a frame, and a 20 s pill there is gone within a few frames, before
+ * a check can look at it. Everything the cards time reads this, so the test's clock is consistent.
+ */
+const noticeNow = () => (import.meta.env.DEV && (window as unknown as { __noticeClock?: () => number }).__noticeClock?.()) || Date.now()
+
 const newLocalKey = () => `local:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
-function safeGet(key: string) {
+/** This browser's storage for the player's onboarding, or none (a private window that blocks it). */
+function storage() {
   try {
-    return window.localStorage.getItem(key)
+    return window.localStorage
   } catch {
     return null
   }
 }
-function safeSet(key: string, value: string) {
-  try {
-    window.localStorage.setItem(key, value)
-  } catch {
-    // Private window or blocked storage: the tutorial just shows again next time.
-  }
-}
+
 
 /**
  * Wildform, the game: Build's simulation, full-screen, with a HUD instead of
@@ -92,7 +88,9 @@ function safeSet(key: string, value: string) {
  */
 export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const game = useMemo(() => new BuildGame(), [])
-  const [tool, setTool] = useState<Tool>('build')
+  // Plant (a Climber) to begin with: planting is the game's first verb, and the lawn clicked while
+  // looking around no longer lays a block nobody meant to.
+  const [tool, setTool] = useState<Tool>('plant')
   const [species, setSpecies] = useState(0)
   const [running, setRunning] = useState(false)
   const [speed, setSpeed] = useState(4)
@@ -101,8 +99,30 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const [revision, setRevision] = useState(0)
   const [report, setReport] = useState<GameReport | null>(null)
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [beat, setBeat] = useState(() => (safeGet(TUTORIAL_KEY) ? BEATS.length : 0))
   const [celebrate, setCelebrate] = useState(false)
+  // --- the opening: the story, the tutorial and the hints (onboarding.ts) — the player's, not the world's ---
+  const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs(storage()))
+  const prefsRef = useRef(prefs)
+  useEffect(() => {
+    prefsRef.current = prefs
+  })
+  const updatePrefs = useCallback((f: (p: Prefs) => Prefs) => {
+    const next = f(prefsRef.current)
+    prefsRef.current = next
+    savePrefs(storage(), next)
+    setPrefs(next)
+  }, [])
+  /** The story showing, and whether the tutorial follows it. */
+  const [story, setStory] = useState<{ scenes: Scene[]; i: number; then: boolean } | null>(null)
+  const [tutorial, setTutorial] = useState<Tutorial | null>(null)
+  const send = useCallback((sig: Signal) => setTutorial((t) => (t ? advance(t, sig) : t)), [])
+  const [spot, setSpot] = useState<Spot | null>(null)
+  const [hints, setHints] = useState<{ id: HintId; structure?: number; signedOut?: boolean }[]>([])
+  const [helpOpen, setHelpOpen] = useState(false)
+  /** The world's first crossing, as it happens: who, for the moment it is shown. */
+  const [crossing, setCrossing] = useState<{ id: number; name: string } | null>(null)
+  /** Seeds planted at the last report: a rise is a planting the game confirmed. */
+  const seedsSeen = useRef<number | null>(null)
   // Show Inhabitants: a display preference (inhabitants/visibility.ts), never a change to the world.
   const [showInhabitants, setShowInhabitants] = useShowInhabitants()
   // The land round the town: decorations shown or not (a display preference), and its density and seed (saved with the world).
@@ -140,7 +160,63 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const [photo, setPhoto] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [journalOpen, setJournalOpen] = useState(false)
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  /**
+   * Moments offered: the queue shown one at a time (as a pill), and those that waited their time or
+   * didn't fit, kept in the Journal to keep later. One state, so a moment moves between them in one step.
+   * Only for this visit: each holds a capture, and none is saved with the world.
+   */
+  const [moments, setMoments] = useState<{ queue: Suggestion[]; tray: Suggestion[] }>({ queue: [], tray: [] })
+  /** The card on screen (notices.ts), settled on a quarter-second tick from what is waiting. */
+  const [held, setHeld] = useState<Held>(IDLE)
+  const heldRef = useRef<Held>(IDLE)
+  const waiting = useRef<Pick<Waiting, 'takeover' | 'ready'>>({ takeover: true, ready: Object.fromEntries(CARDS.map((c) => [c, null])) as Record<CardId, null> })
+  const expireCard = useRef((c: CardId) => void c)
+  /** Until when the player's hands are on the world: held while a button is down on it, and SETTLE_MS after. */
+  const busyUntil = useRef(-Infinity)
+  /** The card pointed at or focused: its clock stops (notices.ts LIFETIME). */
+  const cardHeld = useRef(false)
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const r = settle(heldRef.current, { ...waiting.current, busyUntil: busyUntil.current, hovered: cardHeld.current }, noticeNow())
+      if (r.expire) {
+        expireCard.current(r.expire)
+        // Gone now, as far as the tick knows, until the render that follows says what is next.
+        waiting.current = { ...waiting.current, ready: { ...waiting.current.ready, [r.expire]: null } }
+      }
+      // Dev only: every change of card, with the time — for headless checks of the rules.
+      if (import.meta.env.DEV && (r.expire || r.held.key !== heldRef.current.key)) {
+        const w = window as unknown as { __noticeLog?: unknown[] }
+        ;(w.__noticeLog ??= []).push({ t: noticeNow(), key: r.held.key, since: r.held.since, expire: r.expire })
+      }
+      if (r.held !== heldRef.current) {
+        // Another card: no pointerleave comes when the one pointed at is replaced, so its hold goes with it.
+        if (r.held.key !== heldRef.current.key) cardHeld.current = false
+        heldRef.current = r.held
+        setHeld(r.held)
+      }
+    }, 250)
+    // On the world itself — its canvas — not on the HUD over it.
+    const down = (e: PointerEvent) => {
+      if (e.target instanceof HTMLCanvasElement) busyUntil.current = Infinity
+    }
+    const up = () => {
+      if (busyUntil.current === Infinity) busyUntil.current = noticeNow() + SETTLE_MS
+    }
+    const wheel = (e: WheelEvent) => {
+      if (e.target instanceof HTMLCanvasElement && busyUntil.current !== Infinity) busyUntil.current = noticeNow() + SETTLE_MS
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    window.addEventListener('wheel', wheel, { capture: true, passive: true })
+    return () => {
+      window.clearInterval(id)
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+      window.removeEventListener('wheel', wheel, true)
+    }
+  }, [])
   /** Events a photo taken now belongs to: the suggestion it was taken for. */
   const photoFor = useRef<WorldEvent | null>(null)
   /**
@@ -157,7 +233,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
    * world were read (an IndexedDB read: a moment, but not none) — kept back, then checked against
    * them, so nothing already in the journal is recorded twice and nothing new is lost.
    */
-  const chronicle = useRef<{ c: Chronicle; pending: WorldEvent[] | null } | null>(null)
+  const chronicle = useRef<{ c: Chronicle; pending: WorldEvent[] | null; store: boolean } | null>(null)
   const lastSuggested = useRef(new Map<string, number>())
   const syncWorldKey = useCallback(() => {
     const s = session.current
@@ -214,6 +290,13 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     (r: GameReport) => {
       setReport(r)
       syncWorldKey()
+      // The tutorial hears what the game reports: a planting it counted, growth, someone awake.
+      const planted = r.seeds[0] + r.seeds[1] + r.seeds[2]
+      if (seedsSeen.current !== null && planted > seedsSeen.current) send({ type: 'plant_placed' })
+      seedsSeen.current = planted
+      send({ type: 'growth', cells: r.grown, step: r.step })
+      const woke = game.residents.filter((x) => x.awakenedAt !== null).sort((p, q) => p.awakenedAt! - q.awakenedAt!)[0]
+      if (woke) send({ type: 'inhabitant_awakened', id: woke.id, name: nameFor(game.seed, woke.id) })
       const keys = r.events.map((e) => `${e.step}|${e.text}`)
       // The first report (a fresh or loaded world) says nothing about its history.
       if (!seen.current) {
@@ -236,46 +319,83 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       if (r.merged && !wasMerged.current) say(MERGED)
       wasMerged.current = r.merged
       if (r.goal && !wasGoal.current) {
+        // Celebrated without stopping time: the world carries on behind the card.
         setCelebrate(true)
-        setRunning(false)
-        // Whatever beat the opening was on, the player has done the whole thing.
-        setBeat(BEATS.length)
-        safeSet(TUTORIAL_KEY, '1')
+        // Whatever step the tutorial was on, the player has done the whole thing.
+        setTutorial((t) => (t ? { ...t, step: 'done' } : t))
       }
       wasGoal.current = r.goal
     },
-    [say, syncWorldKey],
+    [say, syncWorldKey, send, game],
   )
 
   const worldName = () => session.current?.name ?? 'Untitled world'
 
-  const offer = useCallback(async (e: WorldEvent) => {
+  /** A hint, queued once: not if it has been seen, or is already waiting. */
+  const offerHint = useCallback((id: HintId, structure?: number) => {
+    if (prefsRef.current.hints.includes(id)) return
+    const signedOut = !!session.current?.signedOut
+    setHints((q) => (q.some((h) => h.id === id) ? q : [...q, { id, structure, signedOut }]))
+  }, [])
+
+  /** A moment offered, with the hint its event brings (if any) said on the same card — or, if the moment isn't offered, on its own. */
+  const offer = useCallback(async (e: WorldEvent, hint?: HintId) => {
     const t = Date.now()
     const kind = e.type === 'discovery' ? 'discovery' : e.type
-    if (t - (lastSuggested.current.get(kind) ?? -Infinity) < SUGGEST_COOLDOWN) return
+    if (t - (lastSuggested.current.get(kind) ?? -Infinity) < SUGGEST_COOLDOWN) {
+      if (hint) offerHint(hint)
+      return
+    }
     lastSuggested.current.set(kind, t)
     // The scene now, kept: a brief moment is gone by the time the player looks. One picture, not a recording.
-    let moment: Suggestion['moment'] = null
+    let moment: Suggestion['moment']
     try {
       moment = (await viewport.current?.capture(1600)) ?? null
     } catch {
       moment = null
     }
-    setSuggestions((q) => (q.some((s) => s.event.id === e.id) ? q : [...q, { event: e, moment }].slice(0, SUGGEST_QUEUE + 1)))
-  }, [])
+    const s: Suggestion = { event: e, moment, hint: hint && !prefsRef.current.hints.includes(hint) ? hint : undefined }
+    setMoments((m) => {
+      if (m.queue.some((x) => x.event.id === e.id) || m.tray.some((x) => x.event.id === e.id)) return m
+      // More than the queue holds: the extra goes straight to the Journal's waiting moments, not lost.
+      return m.queue.length > SUGGEST_QUEUE ? { ...m, tray: toTray(m.tray, s) } : { ...m, queue: [...m.queue, s] }
+    })
+  }, [offerHint])
 
-  /** Into the journal, and a postcard offered for the milestones among them. */
+  /**
+   * What the game makes of a world's milestones as they happen (never those found already there,
+   * which are `quiet`): the first crossing celebrated, the later lessons offered as hints.
+   */
+  const milestones = useCallback(
+    (events: WorldEvent[], offered: boolean) => {
+      for (const e of events) {
+        if (e.quiet) continue
+        if (e.key === 'first-crossing' && e.inhabitant !== undefined) setCrossing({ id: e.inhabitant, name: e.name ?? nameFor(game.seed, e.inhabitant) })
+        if (e.type === 'discovery') offerHint('mutation', e.structure)
+        // A season offered as a moment says its hint on the same card (offer); otherwise on its own.
+        if (e.type === 'season' && !(offered && suggestible(e))) offerHint('season')
+        // An early moment worth keeping the world for: saving, mentioned once — unless this build can't save at all.
+        if ((e.key === 'first-awakening' || e.type === 'discovery') && !session.current?.id && !session.current?.blocked?.startsWith('Saving needs Firebase')) offerHint('save')
+      }
+    },
+    [game, offerHint],
+  )
+
+  /** Into the journal (when there is one), a postcard offered for the milestones among them, and the milestones celebrated. */
   const record = useCallback(
-    (c: Chronicle, events: WorldEvent[]) => {
+    (c: Chronicle, events: WorldEvent[], store = true) => {
       if (!events.length) return
-      void putEvents(events)
-        .then(() => touchWorld({ key: c.world, name: session.current?.name ?? 'Untitled world', at: Date.now(), saved: c.world.startsWith('world:') }))
-        .catch(() => undefined)
-      for (const e of events) if (suggestible(e)) void offer(e)
+      milestones(events, store)
+      if (store) {
+        void putEvents(events)
+          .then(() => touchWorld({ key: c.world, name: session.current?.name ?? 'Untitled world', at: Date.now(), saved: c.world.startsWith('world:') }))
+          .catch(() => undefined)
+        for (const e of events) if (suggestible(e)) void offer(e, e.type === 'season' ? 'season' : undefined)
+      }
       // Someone woke: said once, in the game's own voice — not every tick, and not for one already up.
       for (const e of events) if (e.type === 'inhabitant_awakened' && !e.quiet && e.key !== 'first-awakening') say(`${e.name} woke up!`)
     },
-    [offer, say],
+    [offer, say, milestones],
   )
 
   // The chronicle for this world, started — and primed with the world as it stands — at once, then
@@ -288,7 +408,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     if (chronicle.current?.c.world === worldKey) return
     const c = new Chronicle(worldKey)
     // Inhabitants are picked up on first sight, by observe.
-    const state = { c, pending: c.prime(game) as WorldEvent[] | null }
+    const state = { c, pending: c.prime(game) as WorldEvent[] | null, store: true }
     chronicle.current = state
     // Whether this is still the chronicle in use is the test, not a cleanup flag: the effect running
     // again for another reason returns above, and a flag cleared by its cleanup left the records
@@ -303,8 +423,13 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
         record(c, fresh)
       })
       .catch(() => {
-        // No journal storage (a private window): the game plays on, with nothing remembered.
-        if (chronicle.current === state) chronicle.current = null
+        // No journal storage (a private window): the game plays on with nothing remembered — but the
+        // chronicle keeps watching, so a first crossing is still celebrated and hints still come.
+        if (chronicle.current !== state) return
+        state.store = false
+        const held = state.pending ?? []
+        state.pending = null
+        record(c, held, false)
       })
   }, [worldKey, game, record])
 
@@ -315,7 +440,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       const events = ch.c.observe(g, agents, nav)
       if (!events.length) return
       if (ch.pending) ch.pending.push(...events)
-      else record(ch.c, events)
+      else record(ch.c, events, ch.store)
     },
     [record],
   )
@@ -380,6 +505,13 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     await touchWorld({ key, name: worldName(), at: Date.now(), saved: key.startsWith('world:') })
     say('Kept in your journal.')
   }
+  /** A moment, as a postcard to write: the scene captured when it happened. */
+  const keepMoment = (s: Suggestion) => {
+    if (!s.moment) return
+    const e = s.event
+    const c = eventCaption(e)
+    setDraft({ ...s.moment, source: 'moment', title: c.title, caption: c.caption, seasonLabel: `${e.season} · Year ${e.year}`, worldName: worldName(), events: [e.id], inhabitants: e.inhabitant !== undefined ? [e.inhabitant] : [], structures: e.structure !== undefined ? [e.structure] : [] })
+  }
   const enterPhoto = (e: WorldEvent | null = null) => {
     photoFor.current = e
     setPhoto(true)
@@ -396,10 +528,12 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     replaced.current = true
     worldKeyRef.current = ''
     chronicle.current = null
-    setSuggestions([])
+    setMoments({ queue: [], tray: [] })
     setRunning(false)
     setCelebrate(false)
+    setCrossing(null)
     seen.current = null
+    seedsSeen.current = null
     appliedSeason.current = -1
     weatherBucket.current = -1
     setRevision((v) => v + 1)
@@ -462,15 +596,162 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     return s.map((v, k) => moodFace(v, MOOD_NORMAL[k], game.warmth))
   }, [game, seasonCount, revision])
 
-  // The tutorial advances as each beat is done.
-  useEffect(() => {
-    if (!report || beat >= BEATS.length) return
-    if (BEATS[beat].done(report, running)) {
-      const next = beat + 1
-      queueMicrotask(() => setBeat(next))
-      if (next >= BEATS.length) safeSet(TUTORIAL_KEY, '1')
+  // --- the opening: story, tutorial, hints ---
+  /** A twin of the world as it is now (a serialized copy): growth there is the world's own. */
+  const twin = useCallback(() => {
+    const w = serializeWorld(game)
+    const t = new BuildGame()
+    t.load(deserializeWorld(w.head, w.body))
+    return t
+  }, [game])
+  /**
+   * A good first spot (onboarding.ts' firstSpot), searched one trial a tick so the world keeps moving
+   * — in one go it held the page for 1.8 s in a headless dev build. A newer search (a new world)
+   * makes an older one stop.
+   */
+  const searching = useRef(0)
+  const findSpot = useCallback(() => {
+    const run = ++searching.current
+    setSpot(null)
+    const t0 = performance.now()
+    const queue = spotCandidates(game)
+    const next = () => {
+      if (run !== searching.current) return
+      const c = queue.shift()
+      if (!c) return
+      if (grows(twin, c.cell)) {
+        if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__spotMs = Math.round(performance.now() - t0)
+        setSpot(c)
+      } else window.setTimeout(next, 0)
     }
-  }, [report, running, beat])
+    window.setTimeout(next, 0)
+  }, [game, twin])
+  const startStory = useCallback(
+    (then: boolean) => {
+      // Its third card looks at the spot if one has been found by then (the search runs meanwhile), else at both buildings.
+      const sleepers = game.residents.filter((r) => r.awakenedAt === null).length
+      setStory({ scenes: storyScenes(sleepers, sleepers > 0), i: 0, then })
+    },
+    [game],
+  )
+  // A new world (Begin a New World, or /play opened directly) opens with whatever guidance the player
+  // hasn't had; Continue — a saved world — with none. Once, when the camera is ready.
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!api || opened.current) return
+    if (initialBrowse) {
+      opened.current = true
+      return
+    }
+    const g = guidance(prefsRef.current)
+    if (!g.story && !g.tutorial) return
+    // After the first frame. Marked as started only when it starts: marked first, a new camera API inside the 60 ms (the
+    // viewport mounting twice in development) cancelled the timer, and the opening never began.
+    const id = window.setTimeout(() => {
+      if (opened.current) return
+      opened.current = true
+      findSpot()
+      if (g.story) startStory(true)
+      else setTutorial(startTutorial())
+    }, 60)
+    return () => window.clearTimeout(id)
+  }, [api, initialBrowse, findSpot, startStory])
+
+  // Each story card moves the camera to what it is about.
+  useEffect(() => {
+    if (!story || !api) return
+    const view = story.scenes[story.i].view
+    if (view === 'wide') {
+      api.focus({ kind: 'wide' }, 0)
+      api.focus({ kind: 'overview' }, 6)
+    } else if (view === 'nest') {
+      const r = spot?.resident ?? game.residents.find((x) => x.awakenedAt === null)?.id
+      if (r !== undefined) api.focus({ kind: 'nest', resident: r }, 3)
+    } else if (view === 'spot' && spot) api.focus({ kind: 'cell', cell: spot.cell }, 2.5)
+    else api.focus({ kind: 'overview' }, 3)
+  }, [story, api, spot, game])
+  const endStory = useCallback(
+    (skipped: boolean) => {
+      const then = story?.then ?? false
+      setStory(null)
+      api?.focus({ kind: 'overview' }, 1.5)
+      updatePrefs((p) => ({ ...p, story: p.story === 'unseen' ? (skipped ? 'skipped' : 'seen') : p.story }))
+      if (then) setTutorial(startTutorial())
+    },
+    [story, api, updatePrefs],
+  )
+  const nextScene = useCallback(() => {
+    if (!story) return
+    if (story.i + 1 >= story.scenes.length) endStory(false)
+    else setStory({ ...story, i: story.i + 1 })
+  }, [story, endStory])
+  const skipStory = useCallback(() => endStory(true), [endStory])
+
+  // The tutorial finished or skipped: remembered for the player (once per run) — and from then on
+  // it is over (`guiding` below), though the finished state stays until a world or a replay replaces it.
+  const finished = useRef<Tutorial | null>(null)
+  useEffect(() => {
+    if (!tutorial || (tutorial.step !== 'done' && tutorial.step !== 'skipped') || finished.current === tutorial) return
+    finished.current = tutorial
+    const how = tutorial.step
+    updatePrefs((p) => ({ ...p, tutorial: how }))
+    if (how === 'done') say('You’ve got the hang of it. Happy growing!')
+  }, [tutorial, updatePrefs, say])
+  /** The tutorial, while it is running. */
+  const guiding = tutorial && tutorial.step !== 'done' && tutorial.step !== 'skipped' ? tutorial : null
+
+  // The ring on the suggested spot: in the story's third card, and while the tutorial is getting the
+  // first seed in (or that seed is stuck). Gone once it's planted.
+  const ring = !!spot && ((story && story.scenes[story.i].view === 'spot') || (!story && guiding && (guiding.step === 'look' || guiding.step === 'plant' || (guiding.step === 'grow' && guiding.stuck))))
+  useEffect(() => {
+    api?.mark(ring && spot ? spot.cell : null)
+  }, [api, ring, spot])
+  useEffect(() => {
+    // Dev only: where the opening suggests planting, and the tutorial's state — for headless checks.
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__onboarding = { spot, tutorial, story: story && { i: story.i, n: story.scenes.length }, hints: hints.map((h) => h.id) }
+  })
+
+  // Another world in place of this one. Opened from My worlds: its own story, so no guidance. A new
+  // one, while the tutorial runs: the tutorial starts over on it, with a spot of its own.
+  const firstRevision = useRef(true)
+  useEffect(() => {
+    if (firstRevision.current) {
+      firstRevision.current = false
+      return
+    }
+    setHints([])
+    if (session.current?.id) {
+      setStory(null)
+      setTutorial(null)
+      searching.current++
+      setSpot(null)
+      return
+    }
+    const id = window.setTimeout(() => {
+      findSpot()
+      setTutorial((t) => (t && t.step !== 'done' && t.step !== 'skipped' ? startTutorial() : t))
+    }, 60)
+    return () => window.clearTimeout(id)
+  }, [revision, findSpot])
+
+  const replayTutorial = () => {
+    setHelpOpen(false)
+    setStory(null)
+    findSpot()
+    setTutorial(startTutorial())
+  }
+  const replayStory = () => {
+    setHelpOpen(false)
+    findSpot()
+    startStory(!!guiding)
+    setTutorial(null)
+  }
+  const seenHint = useCallback((id: HintId) => updatePrefs((p) => (p.hints.includes(id) ? p : { ...p, hints: [...p.hints, id] })), [updatePrefs])
+  const hint = hints[0]
+  const dismissHint = useCallback(() => {
+    if (hint) seenHint(hint.id)
+    setHints((q) => q.slice(1))
+  }, [hint, seenHint])
 
   const exit = () => {
     const s = session.current
@@ -506,11 +787,74 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     [game, say],
   )
 
-  const suggestion = !photo && !draft && !journalOpen ? suggestions[0] : undefined
-  const dismiss = () => setSuggestions((q) => q.slice(1))
+  // F: the browser's full screen, in and out — Esc leaves it too, the browser's own way. Not while
+  // typing (a postcard's caption, a world's name), where F is a letter.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'f' && e.key !== 'F') || e.metaKey || e.ctrlKey || e.altKey || e.repeat || isTyping(e.target)) return
+      e.preventDefault()
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+      else if (document.fullscreenEnabled) void document.documentElement.requestFullscreen().catch(() => say('Full screen isn’t available here.'))
+      else say('Full screen isn’t available in this browser.')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [say])
+
+  // --- the cards: one at a time, by priority (notices.ts) ---
+  /** On a card's container: pointed at or tabbed into, its clock stops. */
+  const holdClock = {
+    onPointerEnter: () => (cardHeld.current = true),
+    onPointerLeave: () => (cardHeld.current = false),
+    onFocus: () => (cardHeld.current = true),
+    onBlur: (e: FocusEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) cardHeld.current = false
+    },
+  }
+  const covered = photo || !!draft || journalOpen || helpOpen || !!unsaved
+  const pill = moments.queue[0]
+  const ready: Record<CardId, string | null> = {
+    celebrate: celebrate && report ? 'goal' : null,
+    crossing: crossing ? `crossing:${crossing.id}` : null,
+    coach: guiding ? 'tutorial' : null,
+    hint: hint ? `hint:${hint.id}` : null,
+    moment: pill ? `moment:${pill.event.id}` : null,
+  }
+  const takeover = covered || !!story
+  const card = visible(held, { takeover, ready })
+  /**
+   * What the pill says under its title, if anything: the hint its event brought (the seasons), or —
+   * on the first one — where moments go. Marked seen when the pill goes, however it goes.
+   */
+  const pillLine = !pill ? null : pill.hint ? HINTS[pill.hint].text : !prefs.hints.includes('postcard') ? HINTS.postcard.text : null
+  const pillSaid = () => {
+    if (!pill) return
+    if (pill.hint) seenHint(pill.hint)
+    else if (pillLine) seenHint('postcard')
+  }
+  const dismissPill = () => {
+    pillSaid()
+    setMoments((m) => ({ ...m, queue: m.queue.slice(1) }))
+  }
+  // The tick's view of the screen, and what it does when a pill's time is up: into the Journal.
+  useEffect(() => {
+    waiting.current = { takeover, ready }
+    // A card whose time is up (notices.ts LIFETIME): a moment into the Journal, a hint as read, a crossing as celebrated.
+    expireCard.current = (c) => {
+      if (c === 'moment') {
+        pillSaid()
+        setMoments((m) => (m.queue.length ? { queue: m.queue.slice(1), tray: toTray(m.tray, m.queue[0]) } : m))
+      } else if (c === 'hint') dismissHint()
+      else if (c === 'crossing') setCrossing(null)
+    }
+  })
+  /** What the tutorial points at in the toolbar. */
+  const coached = story || !guiding ? null : guiding.step === 'plant' ? 'climber' : guiding.step === 'grow' && !guiding.stuck ? (running ? 'speed' : 'play') : guiding.step === 'plants' ? 'plants' : null
+  const coach = (on: boolean) => (on ? ' is-coached' : '')
+  const joining = () => game.living.find((l) => l.matured && l.ends.to)?.id ?? game.living.find((l) => l.ends.to)?.id
 
   return (
-    <div className={`game${photo || draft ? ' is-photo' : ''}`}>
+    <div className={`game${photo || draft ? ' is-photo' : ''}${story ? ' is-story' : ''}`}>
       <BuildViewport game={game} tool={tool} species={species} running={running} speed={speed} stepToken={0} revision={revision} surfaceView="off" onPlanted={onPlanted} onAdvance={applyWeather} look={look} inhabitants={showInhabitants} decorations={showDecorations} onReport={onReport} debug={debug} photo={photo || !!draft} onApi={onApi} observe={observe} />
 
       <div className="game-top-left">
@@ -532,6 +876,40 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
           </p>
         </div>
         <DebugPanel value={debug} onChange={setDebug} suitabilityFor={species === 1 ? 'Spreader' : species === 0 ? 'Climber' : 'Climber (the Draper hangs from edges and has no wall suitability of its own)'} step={report?.step ?? game.sim.step} />
+        {/* The one card that isn't a celebration, in the same column: the Debug panel opened above it pushes it down instead of being covered. */}
+        <div className="game-slot" {...holdClock}>
+          {card === 'coach' && guiding && (
+            <CoachCard
+              t={guiding}
+              spot={!!spot}
+              onNext={() => send({ type: 'next' })}
+              onSkip={() => send({ type: 'skip' })}
+              onShow={guiding.step === 'meet' && guiding.awake ? () => api?.focus({ kind: 'inhabitant', id: guiding.awake!.id }) : guiding.step === 'plant' && spot ? () => api?.focus({ kind: 'cell', cell: spot.cell }) : null}
+            />
+          )}
+          {card === 'hint' && hint && (
+            <HintCard
+              title={HINTS[hint.id].title}
+              text={HINTS[hint.id].text + (hint.id === 'save' && hint.signedOut ? ' Saving needs you signed in — leaving the game (← Wildform) offers it.' : '')}
+              action={hint.id === 'mutation' && hint.structure !== undefined ? { label: 'Take a look', run: () => (api?.focus({ kind: 'structure', id: hint.structure! }), dismissHint()) } : null}
+              onClose={dismissHint}
+            />
+          )}
+          {card === 'moment' && pill && (
+            <MomentPill
+              key={pill.event.id}
+              title={eventCaption(pill.event).title}
+              line={pillLine}
+              keep={
+                pill.moment
+                  ? { label: 'Keep', title: 'The scene as it was when it happened, from your view then', run: () => (pillSaid(), keepMoment(pill), setMoments((m) => ({ ...m, queue: m.queue.slice(1) }))) }
+                  : { label: 'Photo', title: 'Photo Mode: stop time and frame a photo of it', run: () => (enterPhoto(pill.event), dismissPill()) }
+              }
+              ms={MOMENT_MS}
+              onDismiss={dismissPill}
+            />
+          )}
+        </div>
       </div>
 
       <div className="game-objective" role="status">
@@ -546,6 +924,9 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
         </ol>
       </div>
 
+      {/* One column on the right, like the left: the world bar, then Photo, Journal and Help under it —
+          pushed down when the bar grows (a message, the Worlds menu) instead of drawn over it. */}
+      <div className="game-right">
       <div className="game-top-right">
         <WorldMenu game={game} changes={report?.changes ?? game.changes} step={report?.step ?? game.sim.step} onReplaced={onReplaced} onSession={onSession} display={[
             { label: 'Show Inhabitants', checked: showInhabitants, onClick: () => setShowInhabitants(!showInhabitants) },
@@ -570,44 +951,17 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
           title="Your postcards, your inhabitants’ adventures, and what has grown"
         >
           <span aria-hidden="true">📖</span> Journal
+          {moments.tray.length > 0 && (
+            <span className="game-chip-badge" aria-label={`, ${moments.tray.length} ${moments.tray.length === 1 ? 'moment' : 'moments'} waiting to be kept`}>
+              {moments.tray.length}
+            </span>
+          )}
+        </button>
+        <button type="button" className="game-chip" onClick={() => setHelpOpen(true)} title="How to play, and the tutorial again" aria-haspopup="dialog">
+          <span aria-hidden="true">?</span> Help
         </button>
       </div>
-
-      {suggestion && (
-        <aside className="game-suggestion" role="status" aria-label="A moment worth remembering">
-          <p className="game-suggestion-kicker">A moment worth remembering!</p>
-          <p className="game-suggestion-title">{eventCaption(suggestion.event).title}</p>
-          <div className="game-suggestion-actions">
-            {suggestion.moment && (
-              <button
-                type="button"
-                className="is-primary"
-                onClick={() => {
-                  const e = suggestion.event
-                  const c = eventCaption(e)
-                  setDraft({ ...suggestion.moment!, source: 'moment', title: c.title, caption: c.caption, seasonLabel: `${e.season} · Year ${e.year}`, worldName: worldName(), events: [e.id], inhabitants: e.inhabitant !== undefined ? [e.inhabitant] : [], structures: e.structure !== undefined ? [e.structure] : [] })
-                  dismiss()
-                }}
-                title="The scene as it was when it happened, from your view then"
-              >
-                Keep this moment
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                enterPhoto(suggestion.event)
-                dismiss()
-              }}
-            >
-              Take a photo
-            </button>
-            <button type="button" onClick={dismiss} aria-label="Dismiss">
-              Not now
-            </button>
-          </div>
-        </aside>
-      )}
+      </div>
 
       {photo && !draft && api && <PhotoMode api={api} describe={describe} onCapture={takePhoto} onExit={exitPhoto} />}
       {draft && (
@@ -621,25 +975,41 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
           }}
         />
       )}
-      {journalOpen && <Journal world={worldKey} worldName={journalName} seed={game.seed} agents={journalAgents} onClose={() => setJournalOpen(false)} />}
+      {journalOpen && (
+        <Journal
+          world={worldKey}
+          worldName={journalName}
+          seed={game.seed}
+          agents={journalAgents}
+          onClose={() => setJournalOpen(false)}
+          waiting={moments.tray.map((m) => ({ id: m.event.id, title: eventCaption(m.event).title, when: `${m.event.season} · Year ${m.event.year}`, photo: m.moment!.blob }))}
+          onKeepWaiting={(id) => {
+            const m = moments.tray.find((x) => x.event.id === id)
+            if (!m) return
+            setJournalOpen(false)
+            keepMoment(m)
+            setMoments((q) => ({ ...q, tray: q.tray.filter((x) => x !== m) }))
+          }}
+          onLetGo={(id) => setMoments((q) => ({ ...q, tray: q.tray.filter((x) => x.event.id !== id) }))}
+        />
+      )}
 
-      {beat < BEATS.length && !celebrate && (
-        <div className="game-coach" role="dialog" aria-label={BEATS[beat].title}>
-          <span className="game-coach-step">
-            {beat + 1} / {BEATS.length}
-          </span>
-          <strong>{BEATS[beat].title}</strong>
-          <p>{BEATS[beat].text}</p>
-          <button
-            type="button"
-            onClick={() => {
-              setBeat(BEATS.length)
-              safeSet(TUTORIAL_KEY, '1')
-            }}
-          >
-            I’ve got this
-          </button>
-        </div>
+      {story && <StoryCard scenes={story.scenes} index={story.i} onNext={nextScene} onSkip={skipStory} />}
+
+      {card === 'crossing' && crossing && (
+        <aside className="game-milestone" {...holdClock} role="status" aria-label={`${crossing.name} made it across`}>
+          <p className="game-milestone-kicker">A first</p>
+          <p className="game-milestone-title game-display">{crossing.name} made it across!</p>
+          <p className="game-milestone-text">From one building to the other, on what you grew. Connecting them was only the beginning.</p>
+          <div className="game-coach-actions">
+            <button type="button" className="game-coach-button is-primary" onClick={() => api?.focus({ kind: 'inhabitant', id: crossing.id })}>
+              Show me
+            </button>
+            <button type="button" className="game-coach-skip" onClick={() => setCrossing(null)}>
+              Lovely
+            </button>
+          </div>
+        </aside>
       )}
 
       <div className="game-toasts" aria-live="polite">
@@ -652,7 +1022,15 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
 
       <div className="game-toolbar" role="toolbar" aria-label="Tools">
         <div className="game-group">
-          <button type="button" className={`game-tool${tool === 'build' ? ' is-active' : ''}`} onClick={() => setTool('build')} title="Click the lawn or a block to add one. Right-click removes.">
+          <button
+            type="button"
+            className={`game-tool${tool === 'build' ? ' is-active' : ''}`}
+            onClick={() => {
+              setTool('build')
+              offerHint('build')
+            }}
+            title="Click the lawn or a block to add one. Right-click removes."
+          >
             <span className="game-tool-icon" aria-hidden="true">▣</span>
             Build
           </button>
@@ -666,7 +1044,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
         </div>
         <div className="game-group">
           {PLANTS.map((p, k) => (
-            <button key={p.id} type="button" className={`game-tool is-plant${tool === 'plant' && species === p.id ? ' is-active' : ''}`} style={{ ['--plant' as string]: p.swatch }} onClick={() => pickPlant(p.id)} title={`${p.hint} Right now: ${moods[k].word}.`}>
+            <button key={p.id} type="button" className={`game-tool is-plant${tool === 'plant' && species === p.id ? ' is-active' : ''}${coach(coached === 'plants' || (coached === 'climber' && p.id === 0))}`} aria-pressed={tool === 'plant' && species === p.id} style={{ ['--plant' as string]: p.swatch }} onClick={() => pickPlant(p.id)} title={`${p.hint} Right now: ${moods[k].word}.`}>
               <span className="game-mood" aria-label={`${p.name} feels: ${moods[k].word}`}>{moods[k].face}</span>
               <span className="game-tool-icon" aria-hidden="true">{p.arrow}</span>
               {p.name}
@@ -702,19 +1080,27 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
           </div>
         </div>
         <div className="game-group">
-          <button type="button" className={`game-play${running ? ' is-running' : ''}`} onClick={() => setRunning((v) => !v)} aria-label={running ? 'Pause' : 'Play'}>
+          <button type="button" className={`game-play${running ? ' is-running' : ''}${coach(coached === 'play')}`} onClick={() => setRunning((v) => !v)} aria-label={running ? 'Pause' : 'Play'}>
             {running ? '❚❚' : '▶'}
           </button>
-          <button type="button" className="game-speed" onClick={() => setSpeed((s) => SPEEDS[(SPEEDS.indexOf(s) + 1) % SPEEDS.length])} title="Speed">
+          <button type="button" className={`game-speed${coach(coached === 'speed')}`} onClick={() => setSpeed((s) => SPEEDS[(SPEEDS.indexOf(s) + 1) % SPEEDS.length])} title="Speed">
             ⏩ {speed}×
           </button>
         </div>
       </div>
 
-      <p className="game-mouse">Drag to look around · right-drag to move · scroll to zoom</p>
+      <p className="game-mouse">
+        {/* Each phrase kept whole when the line wraps beside the toolbar. */}
+        {['Drag to look around', 'right-drag to move', 'scroll to zoom', 'F for full screen'].map((t, k) => (
+          <span key={t}>
+            {k > 0 && ' · '}
+            <span className="game-mouse-phrase">{t}</span>
+          </span>
+        ))}
+      </p>
 
-      {celebrate && report && (
-        <div className="game-celebrate" role="dialog" aria-label="Goal complete">
+      {card === 'celebrate' && report && (
+        <div className="game-celebrate" role="dialog" aria-modal="false" aria-label="Goal complete">
           <div>
             <p className="game-celebrate-kicker">Goal complete</p>
             <h2>They’re holding hands!</h2>
@@ -722,11 +1108,24 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
               {plural(report.placed, 'block', 'blocks')} used · {plural(seedTotal, 'seed', 'seeds')}
               {!seedsComplete && '+'} planted · Year {now.year}, {now.season.name}
             </p>
-            <p>The plants did the rest.</p>
+            <p>The plants did the rest. Now the little ones can find each other.</p>
             <div className="game-celebrate-actions">
               <button type="button" className="is-primary" onClick={() => setCelebrate(false)}>
                 Keep growing
               </button>
+              {joining() !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    // The card goes, so it isn't in front of what the camera turns to.
+                    const id = joining()
+                    setCelebrate(false)
+                    if (id !== undefined) api?.focus({ kind: 'structure', id })
+                  }}
+                >
+                  See it
+                </button>
+              )}
               <button
                 type="button"
                 onClick={freshLawn}
@@ -737,6 +1136,16 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
           </div>
         </div>
       )}
+
+      <HowToPlay
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        actions={[
+          { label: 'Back to the game', primary: true, run: () => setHelpOpen(false) },
+          { label: 'Replay the tutorial', run: replayTutorial },
+          { label: 'Watch the intro again', run: replayStory },
+        ]}
+      />
 
       {unsaved && (
         <UnsavedDialog

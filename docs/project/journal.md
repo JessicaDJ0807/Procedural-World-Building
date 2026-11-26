@@ -249,9 +249,23 @@ An inhabitant's own firsts go into its memory book without interrupting. The
 rules against nagging:
 
 - at most one suggestion per kind every **45 seconds**;
-- a queue of at most **three**, shown one at a time;
-- a suggestion is a small card in the corner, never a modal, with *Keep this
-  moment*, *Take a photo* and *Not now*.
+- a queue of at most **three**, shown one at a time — and only when no other
+  card is up: a suggestion is the lowest of the game's cards, after the
+  celebrations, the tutorial and the hints, and waits 6 s after any of them
+  closes ([onboarding.md](onboarding.md#one-card-at-a-time));
+- a suggestion is a **pill**, never a modal: the moment's title, **Keep** and
+  **×**. It doesn't wait for an answer. Left alone for **20 seconds** (the line
+  along its foot runs down; pointing at it stops the clock), it tucks into the
+  Journal, where *Waiting to be kept* holds up to **six**, newest first, with
+  **Keep** and **Let go**. A count on the 📖 chip says how many. A suggestion
+  arriving with the queue full goes straight there instead of being dropped.
+- the first season's pill also carries the seasons hint, on the same card: the
+  season change used to raise a hint, a suggestion and a toast at once.
+
+Waiting moments are kept for the visit only — each is a capture in memory,
+never written to IndexedDB — and go when the world is replaced. A suggestion
+whose capture failed has nothing to keep later: its pill offers **Photo**
+instead of Keep, and it isn't tucked away.
 
 **The moment itself.** A brief event — a creature mid-crossing — is over by the
 time the player looks up. So when a suggestion is made, the scene is captured
@@ -260,7 +274,9 @@ moment* opens the editor on that picture, titled from the event ("They're holdin
 hands!", "Our first autumn", "Something new is growing!", "Pip made it across!",
 "A little help goes a long way."). The postcard is linked to the event it keeps.
 
-![A suggestion in the corner of Play, "A moment worth remembering! Our first summer", with Keep this moment, Take a photo and Not now](../images/journal-suggestion.png)
+![A moment's pill in Play, under the open Debug panel: a camera icon, 'Our first summer', a green Keep button and a close ×, and under them the seasons hint on the same card, 'The world changes with the seasons. Some plants grow, while others rest.', with a thin green line along its foot running down](../images/journal-pill.jpg)
+
+![The World Journal's Postcards page with a dashed band at the top, 'Waiting to be kept — Moments you didn't get to. They stay until you leave this world', holding three cards with their captured scenes: 'Something new is growing!' (Autumn), 'Bracken woke up!' (Spring) and 'Something new is growing!' (Spring), each with Keep and Let go](../images/journal-waiting.png)
 
 ## F. Inhabitant memories
 
@@ -365,7 +381,9 @@ How memory is managed:
   the page.
 - Decoded `ImageBitmap`s are closed when the editor or viewer closes.
 - Composed canvases are zeroed after use.
-- At most three suggestion captures are held at once, by the queue limit.
+- At most nine suggestion captures are held at once: three queued and six
+  waiting in the Journal. A waiting moment's picture is an object URL made when
+  it is drawn and revoked when it goes.
 - The storage figure in the footer comes from `navigator.storage.estimate()`.
 
 ## I. Testing
@@ -405,7 +423,7 @@ cover:
 - **Suggestions.** Growing a world through its goal suggested, in order:
   "They're holding hands!", "Our first summer", "Something new is growing!".
   Nothing was suggested again in the next 9 s.
-- **Keep this moment.** It opened the editor on the captured scene, titled from
+- **Keep.** It opened the editor on the captured scene, titled from
   the event. The saved card was linked to the `connection` event.
 - **Moving records.** `rekeyWorld` moved 7 of 7 events and the postcard with
   its images.
@@ -450,7 +468,8 @@ Elsewhere:
 - `src/build/BuildViewport.tsx`: `photo` (time stopped, no building), the
   `capture` / `preset` / `fov` API, and `observe`, called four times a second.
 - `src/game/GamePage.tsx`: the journal's key per world, the Chronicle,
-  suggestions, and the chips.
+  suggestions (the queue and the waiting moments), and the chips.
+- `src/game/Guide.tsx`: the suggestion's pill (`MomentPill`).
 - `src/architecture/entries.ts`: the eight kinds' descriptions, shared with the
   Architecture page.
 - `tests/journal.test.ts`.

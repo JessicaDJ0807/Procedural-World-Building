@@ -26,7 +26,7 @@ import { InhabitantsView } from '../inhabitants/inhabitantMesh'
 import { NestsView } from '../inhabitants/nestMesh'
 import { nestWords } from '../inhabitants/homes'
 import { nameFor } from '../journal/names'
-import { KINDS, KIND_NAMES, type Combo, type Kind } from './living'
+import { KINDS, KIND_NAMES, type Combo, type Kind, type V3 } from './living'
 import { livingObject, type LivingObject } from './livingMesh'
 import { D, W } from './town'
 import { DebugLayer, type DebugOptions } from './debugLayer'
@@ -71,6 +71,8 @@ export type GameReport = {
   seedsComplete: boolean
   /** Inhabitants living in the scene (0 where there are none). */
   inhabitants: number
+  /** Cells grown by every Climber and Spreader, and strands hung by every Draper: growth, counted. */
+  grown: number
 }
 
 type Props = {
@@ -129,6 +131,18 @@ type Props = {
 
 export type CameraPreset = 'overview' | 'architecture' | 'inhabitant'
 
+/**
+ * A view the game can ask the camera to move to, gently: the opening view, a
+ * wider one, a nest (by its resident), a cell, a structure or an inhabitant.
+ */
+export type FocusView =
+  | { kind: 'overview' }
+  | { kind: 'wide' }
+  | { kind: 'nest'; resident: number }
+  | { kind: 'cell'; cell: number }
+  | { kind: 'structure'; id: number }
+  | { kind: 'inhabitant'; id: number }
+
 /** What a page can ask of the viewport for photos. */
 export type ViewportApi = {
   /** The scene as the camera sees it, with no ghost block, cursor marker or debug overlay: the canvas's shape, `longSide` px on its long side. */
@@ -140,6 +154,13 @@ export type ViewportApi = {
   closeUps: (on: boolean) => void
   /** The inhabitants now, for the journal's memory book. */
   agents: () => Inhabitant[]
+  /**
+   * Moves the camera to a view over `seconds`, eased — at once where the player prefers reduced
+   * motion, or `seconds` is 0. Grabbing the camera stops it. False if there's nothing to look at.
+   */
+  focus: (view: FocusView, seconds?: number) => boolean
+  /** A ring on a building cell (a place worth planting), or none. */
+  mark: (cell: number | null) => void
 }
 
 /** A press that moves less than this many pixels is a click, not an orbit. */
@@ -477,6 +498,7 @@ export function BuildViewport(props: Props) {
         seeds: [...game.seeds],
         seedsComplete: game.seedsComplete,
         inhabitants: population?.agents.length ?? 0,
+        grown: g.grownBy[0] + g.grownBy[1] + game.drapers.strandCount,
       })
     }
 
@@ -908,6 +930,10 @@ export function BuildViewport(props: Props) {
     }
 
     let observedAt = 0
+    /** The camera's glide, a frame on (set up below with the views it glides between); false when still. */
+    let stepGlide: (delta: number) => boolean = () => false
+    /** The suggested spot's marker, animated while it shows (below, with `mark`). */
+    let stepMarker: (delta: number) => boolean = () => false
     const loop = startRenderLoop((delta) => {
       // The sun follows the weather as it changes — the game's seasons ease it — not only on a refresh.
       if (game.env.sunAzimuth !== placedAzimuth) placeSun()
@@ -986,6 +1012,8 @@ export function BuildViewport(props: Props) {
         shadowStep = game.sim.step
         renderer.shadowMap.needsUpdate = true
       }
+      const gliding = stepGlide(delta)
+      const marking = stepMarker(delta)
       controls.update()
       keepCameraInWorld()
       decor.setCamera(camera.position)
@@ -1001,7 +1029,7 @@ export function BuildViewport(props: Props) {
         reportAt = now
         report()
       }
-      return running || noting || inspecting || (!!population && population.agents.some((a) => a.life !== 'dormant')) || (!!population && population.agents.length > 0 && latest.current.inhabitants === true) || gate(camera.position, controls.target)
+      return gliding || marking || running || noting || inspecting || (!!population && population.agents.some((a) => a.life !== 'dormant')) || (!!population && population.agents.length > 0 && latest.current.inhabitants === true) || gate(camera.position, controls.target)
     })
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = container
@@ -1098,7 +1126,7 @@ export function BuildViewport(props: Props) {
       const maxBuffer = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number, 8192)
       const ratio = Math.max(0.5, Math.min(longSide / Math.max(w, h), maxBuffer / Math.max(w, h)))
       // Nothing that is the interface: the ghost block, the cursor's marker, the debug overlays.
-      const hide: [THREE.Object3D, boolean][] = [ghost, marker, debugLayer.group].map((o) => [o, o.visible])
+      const hide: [THREE.Object3D, boolean][] = [ghost, marker, spotRing, debugLayer.group].map((o) => [o, o.visible])
       for (const [o] of hide) o.visible = false
       // Drawn once at the photo's size and copied in the same task — before the browser can clear
       // a WebGL canvas (no preserveDrawingBuffer, so nothing is kept every frame for this).
@@ -1187,26 +1215,37 @@ export function BuildViewport(props: Props) {
         const all = game.living.filter((l) => l.matured).concat(game.living.filter((l) => !l.matured))
         const l = all[n % Math.max(1, all.length)]
         if (!l) return null
-        // Its decks' middle (growth units, drawn at 1/TOWN_SCALE), seen from the side its wall faces, a little above.
-        const pts = l.decks.flatMap((d) => d.centre)
-        const c = pts.length ? pts.reduce((a, q) => [a[0] + q[0] / pts.length, a[1] + q[1] / pts.length, a[2] + q[2] / pts.length], [0, 0, 0]) : l.node
-        const target = new THREE.Vector3(c[0], c[1], c[2]).divideScalar(TOWN_SCALE)
-        const base = new THREE.Vector3(l.normal[0], 0, l.normal[2])
-        if (base.lengthSq() < 1e-4) base.set(0.6, 0, 0.8)
-        base.normalize()
-        // From the side its wall faces, turned a little either way: whichever view has least in
-        // the way. Aimed straight out at a fixed angle, the neighbouring building filled half the frame.
-        const up = new THREE.Vector3(0, 1, 0)
-        const views = [0.5, -0.5, 0, 1.0, -1.0, 1.5, -1.5, 2.2, -2.2, Math.PI].map((turn) =>
-          target.clone().add(base.clone().applyAxisAngle(up, turn).multiplyScalar(7).add(new THREE.Vector3(0, 2.4, 0))),
-        )
-        frameAt(target, clearest(target, views, 0.6))
+        const v = structureView(l)
+        frameAt(v.target, v.position)
         return { structure: l.id }
       }
       // Sleepers too, curled in their nests: they are there to be photographed.
       const agents = (population?.agents ?? []).filter((a) => a.cell >= 0 || a.life !== 'awake')
       const a = agents[n % Math.max(1, agents.length)]
       if (!a) return null
+      const v = agentView(a)
+      frameAt(v.target, v.position)
+      return { inhabitant: a.id }
+    }
+    /** Where to look at a structure from: its decks, from the side its wall faces, whichever turn has least in the way. */
+    const structureView = (l: (typeof game.living)[number]) => {
+      // Its decks' middle (growth units, drawn at 1/TOWN_SCALE), seen from the side its wall faces, a little above.
+      const pts = l.decks.flatMap((d) => d.centre)
+      const c = pts.length ? pts.reduce((a, q) => [a[0] + q[0] / pts.length, a[1] + q[1] / pts.length, a[2] + q[2] / pts.length], [0, 0, 0]) : l.node
+      const target = new THREE.Vector3(c[0], c[1], c[2]).divideScalar(TOWN_SCALE)
+      const base = new THREE.Vector3(l.normal[0], 0, l.normal[2])
+      if (base.lengthSq() < 1e-4) base.set(0.6, 0, 0.8)
+      base.normalize()
+      // From the side its wall faces, turned a little either way: whichever view has least in
+      // the way. Aimed straight out at a fixed angle, the neighbouring building filled half the frame.
+      const up = new THREE.Vector3(0, 1, 0)
+      const views = [0.5, -0.5, 0, 1.0, -1.0, 1.5, -1.5, 2.2, -2.2, Math.PI].map((turn) =>
+        target.clone().add(base.clone().applyAxisAngle(up, turn).multiplyScalar(7).add(new THREE.Vector3(0, 2.4, 0))),
+      )
+      return { target, position: clearest(target, views, 0.6) }
+    }
+    /** Where to look at an inhabitant from: in front of its face, whichever way has least in the way. */
+    const agentView = (a: Inhabitant) => {
       // In front of it, at its own height: looking at its face. Growth units to town units.
       const up = new THREE.Vector3(...a.up)
       const at = new THREE.Vector3(a.pos[0] + a.offset[0], a.pos[1] + a.offset[1], a.pos[2] + a.offset[2]).divideScalar(TOWN_SCALE).addScaledVector(up, 0.3)
@@ -1221,8 +1260,188 @@ export function BuildViewport(props: Props) {
             const dir = fwd.clone().applyAxisAngle(up, turn).multiplyScalar(Math.cos(lift)).addScaledVector(up, Math.sin(lift))
             views.push(at.clone().addScaledVector(dir, d))
           }
-      frameAt(at, clearest(at, views, 0.3))
-      return { inhabitant: a.id }
+      return { target: at, position: clearest(at, views, 0.3) }
+    }
+    /** A point on the building (growth units) seen from out along its wall, a little above: a nest, a cell. */
+    const wallView = (p: V3, normal: V3, lift: number) => {
+      const target = new THREE.Vector3(p[0], p[1], p[2]).divideScalar(TOWN_SCALE).add(new THREE.Vector3(0, lift, 0))
+      const base = new THREE.Vector3(normal[0], 0, normal[2])
+      if (base.lengthSq() < 1e-4) base.set(0.6, 0, 0.8)
+      base.normalize()
+      const up = new THREE.Vector3(0, 1, 0)
+      const views = [0.45, -0.45, 0, 0.9, -0.9].map((turn) => target.clone().add(base.clone().applyAxisAngle(up, turn).multiplyScalar(8.5).add(new THREE.Vector3(0, 2.6, 0))))
+      return { target, position: clearest(target, views, 0.6) }
+    }
+
+    // --- the opening's camera: eased glides between views, for the story and "show me" ---
+    let glide: { t: number; dur: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toT: THREE.Vector3; toP: THREE.Vector3 } | null = null
+    // The player taking the camera stops a glide where it is.
+    controls.addEventListener('start', () => {
+      glide = null
+    })
+    const glideTo = (target: THREE.Vector3, position: THREE.Vector3, seconds: number) => {
+      const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (seconds <= 0 || still) {
+        glide = null
+        frameAt(target, position)
+        return
+      }
+      glide = { t: 0, dur: seconds, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: target.clone(), toP: position.clone() }
+      loop.wake()
+    }
+    stepGlide = (delta: number) => {
+      if (!glide) return false
+      glide.t = Math.min(glide.dur, glide.t + delta)
+      const u = glide.t / glide.dur
+      const e = u * u * (3 - 2 * u)
+      controls.target.lerpVectors(glide.fromT, glide.toT, e)
+      camera.position.lerpVectors(glide.fromP, glide.toP, e)
+      if (glide.t >= glide.dur) glide = null
+      return true
+    }
+    const focus = (view: FocusView, seconds = 2.4): boolean => {
+      let v: { target: THREE.Vector3; position: THREE.Vector3 } | null = null
+      if (view.kind === 'overview') v = { target: OPENING_TARGET.clone(), position: OPENING_POSITION.clone() }
+      else if (view.kind === 'wide') {
+        // The opening view from further out and a little round: where the story's first card starts.
+        const off = OPENING_POSITION.clone().sub(OPENING_TARGET).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.3).multiplyScalar(1.3)
+        v = { target: OPENING_TARGET.clone(), position: OPENING_TARGET.clone().add(off) }
+      } else if (view.kind === 'nest') {
+        const r = game.residents.find((x) => x.id === view.resident)
+        if (r) v = wallView(r.nest.pos, r.nest.normal, 0.3)
+      } else if (view.kind === 'cell') {
+        const b = game.building
+        if (view.cell >= 0 && view.cell < b.count) v = wallView([b.px[view.cell], b.py[view.cell], b.pz[view.cell]], [b.nx[view.cell], b.ny[view.cell], b.nz[view.cell]], 0.8)
+      } else if (view.kind === 'structure') {
+        const l = game.living.find((x) => x.id === view.id)
+        if (l) v = structureView(l)
+      } else {
+        const a = population?.agents.find((x) => x.id === view.id)
+        if (a && (a.cell >= 0 || a.life !== 'awake')) v = agentView(a)
+      }
+      if (!v) return false
+      glideTo(v.target, v.position, seconds)
+      return true
+    }
+
+    // The suggested spot, the opening's "plant here": a soft glow on the wall where the seed goes, and a
+    // seedling pin bobbing above it. It replaced a yellow hoop standing on the wall (1.5 across, no depth
+    // test), which read as a strange ring rather than a place — and before that, at 0.85 across and
+    // depth-tested, as a sliver of arc beside a door. The pin is a sprite, always facing the camera and
+    // drawn over what is in front of it, so it is found from any view; the glow is depth-tested, on the wall.
+    const markCanvas = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      draw(c.getContext('2d')!)
+      const t = new THREE.CanvasTexture(c)
+      t.colorSpace = THREE.SRGBColorSpace
+      return t
+    }
+    const glowTexture = markCanvas(128, 128, (g) => {
+      const r = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+      // Gold, not pale yellow: on the buildings' beige render a pale glow all but vanished.
+      r.addColorStop(0, 'rgba(255, 222, 80, 1)')
+      r.addColorStop(0.45, 'rgba(255, 205, 60, 0.6)')
+      r.addColorStop(1, 'rgba(255, 200, 60, 0)')
+      g.fillStyle = r
+      g.fillRect(0, 0, 128, 128)
+    })
+    const pinTexture = markCanvas(128, 168, (g) => {
+      // A round badge with a seedling, and a point beneath it toward the wall.
+      g.shadowColor = 'rgba(40, 50, 30, 0.35)'
+      g.shadowBlur = 10
+      g.shadowOffsetY = 3
+      g.fillStyle = '#fffdf7'
+      g.beginPath()
+      g.moveTo(46, 104)
+      g.lineTo(64, 150)
+      g.lineTo(82, 104)
+      g.closePath()
+      g.fill()
+      g.beginPath()
+      g.arc(64, 62, 50, 0, Math.PI * 2)
+      g.fill()
+      g.shadowColor = 'transparent'
+      g.lineWidth = 6
+      g.strokeStyle = '#5c9a4e'
+      g.beginPath()
+      g.arc(64, 62, 47, 0, Math.PI * 2)
+      g.stroke()
+      // A seedling drawn, not an emoji: an emoji font isn't everywhere (headless Chrome drew nothing).
+      g.strokeStyle = '#4f8a43'
+      g.lineWidth = 6
+      g.lineCap = 'round'
+      g.beginPath()
+      g.moveTo(64, 92)
+      g.quadraticCurveTo(62, 72, 64, 56)
+      g.stroke()
+      g.fillStyle = '#6fb257'
+      const leaf = (x: number, y: number, angle: number) => {
+        g.save()
+        g.translate(x, y)
+        g.rotate(angle)
+        g.beginPath()
+        g.ellipse(0, 0, 19, 9, 0, 0, Math.PI * 2)
+        g.fill()
+        g.restore()
+      }
+      leaf(47, 52, -0.55)
+      leaf(81, 46, 0.55)
+      g.fillStyle = '#8a6a48'
+      g.beginPath()
+      g.ellipse(64, 94, 20, 6, 0, 0, Math.PI * 2)
+      g.fill()
+    })
+    const spotRing = new THREE.Group()
+    const glowMaterial = new THREE.MeshBasicMaterial({ map: glowTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+    const spotGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), glowMaterial)
+    spotGlow.renderOrder = 9
+    const spotPin = new THREE.Sprite(new THREE.SpriteMaterial({ map: pinTexture, transparent: true, depthWrite: false, depthTest: false }))
+    // About 2.4 units wide: at the opening view a 1.3-unit pin was some 20 px, easy to miss.
+    spotPin.scale.set(2.4, 2.4 * (168 / 128), 1)
+    spotPin.center.set(0.5, 0)
+    spotPin.renderOrder = 10
+    spotRing.add(spotGlow, spotPin)
+    spotRing.visible = false
+    grown.add(spotRing)
+    const pinBase = new THREE.Vector3()
+    let markTime = 0
+    stepMarker = (delta) => {
+      if (!spotRing.visible) return false
+      const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (still) {
+        spotPin.position.copy(pinBase)
+        glowMaterial.opacity = 0.85
+        spotGlow.scale.setScalar(1)
+        return false
+      }
+      markTime += delta
+      // A slow bob and breath: noticed, not nagging.
+      spotPin.position.copy(pinBase).setY(pinBase.y + 0.22 * Math.sin(markTime * 3))
+      const breath = 0.5 + 0.5 * Math.sin(markTime * 2.2)
+      glowMaterial.opacity = 0.6 + 0.35 * breath
+      spotGlow.scale.setScalar(0.92 + 0.16 * breath)
+      return true
+    }
+    const mark = (cell: number | null) => {
+      const b = game.building
+      spotRing.visible = cell !== null && cell >= 0 && cell < b.count
+      if (spotRing.visible) {
+        const c = cell!
+        const n = new THREE.Vector3(b.nx[c], b.ny[c], b.nz[c])
+        // The glow on the wall, just off it, centred a little above the cell (the seed goes at its foot).
+        spotGlow.position.set(b.px[c], b.py[c], b.pz[c]).addScaledVector(n, 0.08)
+        spotGlow.position.y += 0.9
+        spotGlow.lookAt(spotGlow.position.clone().add(n))
+        // The pin stands out from the wall, above the glow, its point toward it.
+        pinBase.set(b.px[c], b.py[c], b.pz[c]).addScaledVector(n, 0.5)
+        // High enough to clear the nest above the door.
+        pinBase.y += 3.4
+        spotPin.position.copy(pinBase)
+        markTime = 0
+      }
+      loop.wake()
     }
     const photoApi: ViewportApi = {
       capture,
@@ -1244,6 +1463,8 @@ export function BuildViewport(props: Props) {
         loop.wake()
       },
       agents: () => population?.agents ?? [],
+      focus,
+      mark,
     }
     latest.current.onApi?.(photoApi)
 

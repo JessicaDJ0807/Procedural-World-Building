@@ -6,10 +6,12 @@ Jessica Hsiao · Procedural World Building
 instead of a sidebar and a playful voice instead of an event log.*
 
 **Project → Play** is the front door: the premise in a line — *Two buildings
-that won't talk to each other. Time to send in the plants.* — **Play**,
-**Continue a saved world**, three steps of how to play, and a way to the Lab.
-**Play** opens the game full-screen at `/play`, with none of the site's
-navigation.
+that won't talk to each other. Time to send in the plants.* — and why it
+matters, **Begin a New World**, **Continue** (with a saved world), **How to
+Play**, three steps of the game, and a way to the Lab. The game opens
+full-screen at `/play`, with none of the site's navigation. The welcome, the
+opening story, the tutorial, the hints and the celebrations are
+[their own chapter](onboarding.md).
 
 ## Contents
 
@@ -48,24 +50,32 @@ the system both share.) The game is a new presentation over the same
   then Climber ↑, Spreader ↔, Draper ↓ in their own colours, seeds planted,
   then play/pause and a speed button that cycles 1×, 4× and 16×.
 - **Top right — the world:** Save and the Worlds menu, the Lab's world bar
-  re-dressed.
+  re-dressed; under it, in the same column, **Photo**, **Journal** and
+  **Help** (How to Play, and the tutorial or story again) — pushed down when
+  the bar shows a message. Under 1,040 px the column starts below the
+  objective; under 720 px the layout is the compact one (icons, a wrapping
+  toolbar, the card slot docked above it).
 - **Top left — ← Wildform** to leave; it asks first if there are unsaved
-  changes.
+  changes. Under it, one column: the season, Debug, then **the card slot** —
+  the tutorial's coach, a hint, or a moment's pill, one at a time. Celebrations
+  take the top centre instead. On a phone the slot docks above the toolbar.
+- **`F`** fills the screen with the game (the browser's full screen); `F` or
+  `Esc` gives the page back. Ignored while typing a caption or a world's name.
 
 ## The opening
 
-On a first visit, a coach card walks through four beats. Each waits for the
-player to do it, and checks the game's own state rather than a timer:
+A new player gets a four-card story over the real world, then a five-step
+tutorial — look around, plant a first seed (on a spot tried to grow), let it
+grow, meet whoever wakes, the three plants — each step ending on what the
+game reports, all of it skippable, and hints for the rest later, once each.
+A returning player gets straight in; Continue never starts it. See
+[onboarding.md](onboarding.md).
 
-| Beat | Says | Done when |
-| --- | --- | --- |
-| Mind the gap | Plants can stretch about five columns. These buildings are eight apart. Give them a stepping stone. | a block is placed |
-| Plant a pair | Plant a Climber on a wall facing the gap, then a Spreader right beside it. | both species are growing |
-| Let them grow | Hit play and let them get to know each other. | growth is running |
-| Wait for it… | Where they meet and pile up, something will grow. | a structure has formed |
-
-*I've got this* skips it. Finishing or skipping is remembered per browser, and
-reaching the goal ends it whatever beat it was on.
+The first opening, four beats beginning with *Mind the gap* (place a
+stepping-stone block), is gone: it asked a new player to plan before
+they'd seen anything grow. What it taught about the gap is now in the
+tutorial's last step, the Building hint and How to Play. A player who had
+finished or skipped it is read as having done the new one.
 
 ## The voice
 
@@ -258,9 +268,14 @@ look.
 
 ## The win
 
-When west and east are joined, the game pauses and a card says **They're
-holding hands!** — *You used just 3 of 30 blocks. The plants did the rest.* —
-with **Keep growing** or **Try a fresh lawn**.
+When west and east are joined, a card says **They're holding hands!** — the
+blocks used, seeds planted, the season — *The plants did the rest. Now the
+little ones can find each other.* — with **Keep growing**, **See it** (the
+camera flies to the structure that joined them) or **Try a fresh lawn**. It
+used to pause the game; now time carries on behind it, the card sits under
+the objective rather than over the bridge, and only the card takes clicks.
+The first inhabitant to walk across gets a celebration of its own
+([onboarding.md](onboarding.md#celebrations)).
 
 ## Seeds planted
 
@@ -308,8 +323,11 @@ in the journal or downloaded as PNG. **📖 Journal** opens the World Journal:
 this world's postcards, a memory book for each inhabitant (a name, a nature,
 its firsts), and the living architecture grown so far, with the kinds not yet
 found. When something worth keeping happens — the buildings joined, a first
-season, a new kind of structure, the first crossing, a rescue — a small card in
-the corner offers to keep the moment, at most once per kind every 45 seconds.
+season, a new kind of structure, the first crossing, a rescue — a small pill
+at the left offers to keep the moment, at most once per kind every 45 seconds.
+Left alone for 20 seconds it tucks into the Journal (a count on 📖 says how
+many wait), to keep later in the visit. It shares the left column with the
+tutorial and the hints, one card at a time ([onboarding.md](onboarding.md#one-card-at-a-time)).
 It is all kept in this browser, apart from the saved world. See
 [Postcards and the World Journal](journal.md).
 
@@ -445,7 +463,11 @@ The Debug layer: `src/build/debugLayer.ts` (the views), `src/game/DebugPanel.tsx
 | `seasons.ts` | The four seasons, the badge's words, moods |
 | `seasonLook.ts` | What each season looks like, blended by step |
 | `UnsavedDialog.tsx` | The warning before unsaved work is lost: leave, save and leave, or sign in to save |
-| `PlayPage.tsx` | The front door in the Project tabs |
+| `PlayPage.tsx` | The welcome page in the Project tabs: Begin a New World, Continue (only with a saved world), How to Play |
+| `onboarding.ts` | The opening's state machine, story, hints, the player's stored record, the first spot ([onboarding.md](onboarding.md#architecture)) |
+| `Guide.tsx` | The story card, the tutorial's coach, a hint card, a moment's pill |
+| `notices.ts` | Which one card is on screen: priority, the gap between cards, each card's life ([onboarding.md](onboarding.md#one-card-at-a-time)) |
+| `HowToPlay.tsx` | How to Play: the welcome page's and Help's |
 
 The journal — Photo Mode, the postcard editor, the World Journal and the Chronicle that records events — is `src/journal/`; see [journal.md](journal.md#code).
 | `game.css` | Both, in the game's look |
@@ -459,9 +481,10 @@ can save without its own dialog — for the leave warning.
 
 ## Limitations
 
-- **At phone width** the opening's coach and the world menu are hidden, so a
-  first-time player on a phone gets the objective and toolbar but no guided
-  opening, and can save only from the leave warning.
+- **At phone width** the world menu is hidden, so a player on a phone can save
+  only from the leave warning. (The coach is now a sheet above the toolbar,
+  and Photo, Journal and Help are icons at the top right — they used to sit
+  behind the toolbar.)
 - **Signing in from the leave warning wasn't run headless** — Google's popup
   can't be driven there. Its code path is the site bar's own
   `signInWithGoogle`.
@@ -476,4 +499,5 @@ can save without its own dialog — for the leave warning.
 - Checked in the browser with real clicks for the toolbar and play, and through
   the game's API for the growing: every beat of the opening advanced on its
   own, the voice spoke from real events, and the win card appeared at step 750
-  of the stepping-stone run with 3 of 30 blocks.
+  of the stepping-stone run with 3 of 30 blocks. (That opening has been
+  replaced; the new one's checks are in [onboarding.md](onboarding.md#tested).)

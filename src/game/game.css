@@ -46,6 +46,150 @@
   position: absolute;
   top: 16px;
   left: 16px;
+  /* A column: the way out, the season, Debug, then the card slot — each below the one before, so
+     opening Debug pushes a card down instead of being covered by it (cards used to be pinned at 196 px). */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-height: calc(100dvh - 140px);
+}
+
+.game-top-left > * {
+  flex-shrink: 0;
+}
+
+/* Debug open on a short window: it scrolls, so the card under it stays on screen above the toolbar. */
+.game-top-left > .debug-panel.is-open {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.game-slot {
+  margin-top: 10px;
+}
+
+.game-slot:empty {
+  display: none;
+}
+
+/* The Journal's count of moments waiting to be kept. */
+.game-chip-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #5c9a4e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+/* A moment worth remembering: one line, Keep and ×, and its time running out along the foot. */
+.game-pill {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  width: min(330px, calc(100vw - 32px));
+  padding: 8px 8px 10px 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 999px;
+  background: rgba(255, 253, 247, 0.94);
+  box-shadow: 0 6px 24px rgba(40, 50, 30, 0.14);
+  backdrop-filter: blur(6px);
+  animation: game-fade 0.4s ease;
+}
+
+/* With a line under it, the pill is two rows: rounded, not a capsule. */
+.game-pill:has(.game-pill-line) {
+  border-radius: 18px;
+}
+
+.game-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.game-pill-icon {
+  font-size: 16px;
+}
+
+.game-pill-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #2d3326;
+  font-family: 'Fredoka', var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-pill-keep {
+  padding: 5px 14px;
+  border: 1px solid #5c9a4e;
+  border-radius: 999px;
+  background: #5c9a4e;
+  color: #fff;
+  font-family: 'Fredoka', var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.game-pill-keep:hover {
+  background: #4f8a43;
+}
+
+.game-pill-close {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: #6b7262;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.game-pill-close:hover {
+  background: rgba(60, 70, 50, 0.08);
+}
+
+.game-pill-line {
+  margin: 0 30px 0 26px;
+  color: #4b5243;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.game-pill-time {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: rgba(92, 154, 78, 0.55);
+  transform-origin: left;
+  animation: game-pill-time linear forwards;
+}
+
+/* Pointed at or tabbed into, its clock stops and starts over (notices.ts): the line shows full. */
+.game-pill:hover .game-pill-time,
+.game-pill:focus-within .game-pill-time {
+  animation: none;
+}
+
+@keyframes game-pill-time {
+  to {
+    transform: scaleX(0);
+  }
 }
 
 .game-chip {
@@ -120,6 +264,10 @@
   position: absolute;
   top: 16px;
   left: 50%;
+  /* Its own width, not half the window's: placed from the centre, it was held to 50% and wrapped its
+     title below 776 px, growing to 120 px tall under the columns beside it (measured at 700). */
+  width: max-content;
+  max-width: calc(100vw - 32px);
   display: grid;
   justify-items: center;
   gap: 6px;
@@ -170,10 +318,20 @@
 }
 
 /* The world menu, re-dressed for the game. */
-.game-top-right {
+.game-right {
   position: absolute;
   top: 16px;
   right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+/* Above the row under it, so the Worlds menu opens over Photo and Journal, not behind them. */
+.game-top-right {
+  position: relative;
+  z-index: 2;
   width: 300px;
   padding: 10px 12px;
   --text-primary: #2d3326;
@@ -220,11 +378,9 @@
   border: 0;
 }
 
-/* The coach: one beat of the opening at a time. */
+/* The coach: one beat of the opening at a time — in the left column's slot. */
 .game-coach {
-  position: absolute;
-  top: 196px;
-  left: 16px;
+  position: relative;
   display: grid;
   gap: 6px;
   width: min(330px, calc(100vw - 32px));
@@ -250,15 +406,405 @@
   line-height: 1.45;
 }
 
-.game-coach button {
-  justify-self: start;
-  margin-top: 4px;
+/* The coach's progress: a dot a step, and its count. */
+.game-coach-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.game-coach-dots,
+.game-story-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.game-coach-dots i,
+.game-story-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(60, 70, 50, 0.18);
+}
+
+.game-coach-dots i.is-past,
+.game-story-dots i.is-past {
+  background: #a9c99c;
+}
+
+.game-coach-dots i.is-current,
+.game-story-dots i.is-current {
+  background: #5c9a4e;
+}
+
+.game-coach p.game-coach-todo {
+  color: #2d3326;
+  font-weight: 600;
+}
+
+.game-coach p.game-coach-note {
+  color: #6f7765;
+  font-size: 12.5px;
+}
+
+.game-coach-plants {
+  display: grid;
+  gap: 3px;
+  margin: 2px 0;
   padding: 0;
+  list-style: none;
+  color: #4b5243;
+  font-size: 13.5px;
+}
+
+.game-coach-plants strong {
+  font-size: 14px;
+}
+
+.game-coach-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.game-coach-button {
+  padding: 7px 14px;
+  border: 1px solid rgba(60, 70, 50, 0.22);
+  border-radius: 999px;
+  background: #fff;
+  color: #2d3326;
+  font-family: 'Fredoka', var(--font-sans);
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.game-coach-button.is-primary {
+  border-color: #5c9a4e;
+  background: #5c9a4e;
+  color: #fff;
+}
+
+.game-coach-skip {
+  margin-left: auto;
+  padding: 4px 2px;
   border: 0;
   background: none;
   color: #6f7765;
   font-size: 12.5px;
   text-decoration: underline;
+}
+
+/* A hint: the coach's card, with a close button in its corner. */
+.game-hint {
+  padding-right: 34px;
+  animation: game-fade 0.4s ease;
+}
+
+.game-hint .game-coach-skip {
+  margin-left: 0;
+}
+
+.game-hint-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #6f7765;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.game-hint-close:hover {
+  background: rgba(60, 70, 50, 0.08);
+}
+
+/* What the tutorial points at in the toolbar: a soft ring that breathes. */
+.game .is-coached {
+  position: relative;
+  box-shadow: 0 0 0 3px #ffd75e, 0 0 18px rgba(255, 205, 70, 0.75);
+  animation: game-coached 1.6s ease-in-out infinite;
+}
+
+@keyframes game-coached {
+  50% {
+    box-shadow: 0 0 0 3px #ffd75e, 0 0 4px rgba(255, 205, 70, 0.3);
+  }
+}
+
+/* A first worth stopping for, without stopping anything: under the objective. */
+.game-milestone {
+  position: absolute;
+  top: 104px;
+  left: 50%;
+  z-index: 8;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: min(380px, calc(100vw - 32px));
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 18px;
+  background: rgba(255, 253, 247, 0.95);
+  box-shadow: 0 10px 34px rgba(40, 50, 30, 0.2);
+  text-align: center;
+  transform: translateX(-50%);
+  animation: game-rise 0.5s ease;
+}
+
+.game-milestone p {
+  margin: 0;
+}
+
+.game-milestone-kicker {
+  color: #5c9a4e;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.game-milestone-title {
+  color: #2d3326;
+  font-size: 24px;
+}
+
+.game-milestone-text {
+  color: #4b5243;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.game-milestone .game-coach-actions {
+  justify-content: center;
+}
+
+.game-milestone .game-coach-skip {
+  margin-left: 0;
+}
+
+@keyframes game-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+/* ---- The opening story: the world, a text card, and nothing else ---- */
+
+.game-toolbar,
+.game-objective,
+.game-top-left,
+.game-top-right,
+.game-memories,
+.game-mouse {
+  transition: opacity 0.6s ease;
+}
+
+.game.is-story .game-toolbar,
+.game.is-story .game-objective,
+.game.is-story .game-top-left,
+.game.is-story .game-top-right,
+.game.is-story .game-memories,
+.game.is-story .game-mouse,
+.game.is-story .game-toasts {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A soft vignette so the words read over any sky or lawn. */
+.game.is-story::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background: linear-gradient(180deg, rgba(20, 26, 16, 0) 55%, rgba(20, 26, 16, 0.42));
+  pointer-events: none;
+  animation: game-fade 0.8s ease;
+}
+
+.game-story {
+  position: absolute;
+  bottom: clamp(24px, 6vh, 56px);
+  left: 50%;
+  z-index: 16;
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  width: min(640px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  text-align: center;
+}
+
+.game-story-text {
+  margin: 0;
+  color: #fffdf4;
+  font-size: clamp(24px, 3.4vw, 36px);
+  line-height: 1.2;
+  text-shadow: 0 2px 18px rgba(15, 20, 10, 0.55);
+  animation: game-story-in 0.9s ease;
+}
+
+@keyframes game-story-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.game-story-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.game-story-dots i {
+  background: rgba(255, 253, 244, 0.4);
+}
+
+.game-story-dots i.is-past {
+  background: rgba(255, 253, 244, 0.7);
+}
+
+.game-story-dots i.is-current {
+  background: #fffdf4;
+}
+
+.game-story-skip {
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: rgba(255, 253, 244, 0.85);
+  font-size: 14px;
+  text-decoration: underline;
+}
+
+.game-story .play-button {
+  min-width: 128px;
+}
+
+/* ---- How to play: one sheet, the welcome page's and the game's ---- */
+
+.howto {
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(84vh, 760px);
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: #fffdf7;
+  color: #2d3326;
+  box-shadow: 0 24px 70px rgba(20, 28, 14, 0.35);
+}
+
+.howto::backdrop {
+  background: rgba(20, 26, 16, 0.45);
+}
+
+.howto[open] {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+
+.howto-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px 6px;
+}
+
+.howto-head h2 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.howto-close {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #6f7765;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.howto-close:hover {
+  background: rgba(60, 70, 50, 0.08);
+}
+
+.howto-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 26px;
+  margin: 0;
+  padding: 10px 24px 8px;
+  overflow-y: auto;
+}
+
+.howto-list dt {
+  color: #3f7d34;
+  font-size: 16px;
+}
+
+.howto-list dd {
+  margin: 3px 0 0;
+  color: #4b5243;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.howto-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 24px 20px;
+  border-top: 1px solid #ece8dc;
+}
+
+.howto-actions .play-button {
+  font-size: 15px;
+  padding: 9px 18px;
+}
+
+@media (max-width: 720px) {
+  .howto-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Focus you can see, for every control the opening adds and the toolbar ---- */
+
+.game button:focus-visible,
+.play-page button:focus-visible,
+.howto button:focus-visible {
+  outline: 3px solid #f2c94c;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game .is-coached,
+  .game-story-text,
+  .game-milestone,
+  .game-hint,
+  .game-pill,
+  .game.is-story::after {
+    animation: none;
+  }
+
+  .game-toolbar,
+  .game-objective,
+  .game-top-left,
+  .game-top-right,
+  .game-memories,
+  .game-mouse {
+    transition: none;
+  }
 }
 
 /* The voice: lines rise above the toolbar and fade. */
@@ -496,10 +1042,25 @@
   position: absolute;
   bottom: 22px;
   left: 18px;
+  /* Left of the toolbar, wrapping there: on one line it ran under the toolbar's Build button at
+     1440 wide. The toolbar measured 684 px (x 378–1062 at 1440), so half of it is 342; 34 px spare. */
+  max-width: calc(50% - 342px - 34px);
   margin: 0;
   color: rgba(45, 51, 38, 0.65);
   font-size: 12px;
+  line-height: 1.5;
   pointer-events: none;
+}
+
+.game-mouse-phrase {
+  white-space: nowrap;
+}
+
+/* Under 1100 px the space left of the toolbar is under 175 px: one word a line. Gone instead (How to Play says it all). */
+@media (max-width: 1100px) {
+  .game-mouse {
+    display: none;
+  }
 }
 
 .game-celebrate {
@@ -507,12 +1068,17 @@
   inset: 0;
   z-index: 20;
   display: grid;
-  place-items: center;
-  background: radial-gradient(ellipse at center, rgba(255, 252, 240, 0.25), rgba(30, 40, 25, 0.35));
+  /* High, under the objective: centred, it stood in front of the bridge it was celebrating. */
+  place-items: start center;
+  padding-top: 112px;
+  background: radial-gradient(ellipse at 50% 30%, rgba(255, 252, 240, 0.18), rgba(30, 40, 25, 0.16));
   animation: game-fade 0.5s ease;
+  /* The world carries on and stays in reach: only the card takes clicks. */
+  pointer-events: none;
 }
 
 .game-celebrate > div {
+  pointer-events: auto;
   max-width: min(440px, calc(100vw - 40px));
   padding: 26px 30px 24px;
   border-radius: 22px;
@@ -669,11 +1235,27 @@
   }
 }
 
-@media (max-width: 900px) {
+/* Below 1040 px the world bar (300 px, 16 px from the edge) meets the centred objective (388 px):
+   measured overlapping at 1000. The right column starts under the objective instead, the bar
+   narrower — 260 px, which stays clear of the 330 px card slot on the left down to 721 px, where the
+   compact layout takes over. (Its breakpoint was 640 px; between 641 and 720 the toolbar, 684 px wide,
+   ran off the screen and the card slot met Photo and Journal.) (It used
+   to move to the lower right below 900 px, where it would sit on the toasts.) */
+@media (max-width: 1040px) {
+  .game-right {
+    top: 104px;
+  }
+
   .game-top-right {
-    top: auto;
-    bottom: 96px;
     width: 260px;
+  }
+}
+
+@media (max-width: 900px) {
+  /* The season card (235 px under the exit) reaches under the objective below about 890 px: measured
+     overlapping at 800. It starts below the objective's foot (92 px) instead. */
+  .game-season {
+    margin-top: 50px;
   }
 
 
@@ -682,7 +1264,7 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   /* The counter sits near the right edge on a phone: open the breakdown leftward, inside the screen. */
   .game-seeds-pop {
     left: auto;
@@ -693,6 +1275,8 @@
   .game-objective {
     left: 64px;
     right: 12px;
+    width: auto;
+    max-width: none;
     transform: none;
   }
 
@@ -750,9 +1334,80 @@
     min-width: 54px;
   }
 
-  .game-top-right,
-  .game-coach {
+  .game-top-right {
     display: none;
+  }
+
+  /* The coach and hints, on a phone: a sheet above the toolbar, which wraps to three rows here
+     (194 px tall at 390 wide); at 132 px it slid under it. */
+  /* The voice, on a phone: under the left column (the Debug toggle ends near 242 px), not at the foot,
+     where 104 px from the bottom put it over the toolbar's three rows, and the card slot takes the rest. */
+  .game-toasts {
+    top: 252px;
+    bottom: auto;
+  }
+
+  .game-slot {
+    position: fixed;
+    bottom: 212px;
+    left: 8px;
+    right: 8px;
+    margin: 0;
+  }
+
+  .game-coach,
+  .game-pill {
+    width: auto;
+  }
+
+  .game-coach {
+    padding: 11px 13px;
+  }
+
+  .game-coach strong {
+    font-size: 17px;
+  }
+
+  .game-milestone {
+    top: 150px;
+  }
+
+  /* Photo, Journal and Help: icons at the top right, beside the season. At the foot (journal.css's
+     bottom: 96px) they were behind the toolbar, and couldn't be pressed. */
+  .game-right {
+    top: 112px;
+    right: 12px;
+  }
+
+  .game .game-memories {
+    gap: 6px;
+  }
+
+  .game .game-memories .game-chip {
+    width: 40px;
+    height: 36px;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+    white-space: nowrap;
+  }
+
+  .game .game-memories .game-chip span {
+    font-size: 17px;
+  }
+
+  /* The icon-only chip hides overflow (its label is font-size 0): the count sits on its corner instead. */
+  .game .game-memories .game-chip {
+    position: relative;
+    overflow: visible;
+  }
+
+  .game .game-memories .game-chip .game-chip-badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    margin: 0;
+    font-size: 11px;
   }
 }
 
@@ -844,6 +1499,35 @@
   font-size: clamp(19px, 2.2vw, 24px);
   font-weight: 500;
   line-height: 1.3;
+}
+
+.play-premise-sub {
+  margin: -4px 0 0;
+  color: rgba(251, 248, 239, 0.86);
+  font-size: clamp(15px, 1.5vw, 17px);
+  line-height: 1.45;
+}
+
+/* How to Play: a third, quieter action — a ghost button on the hero. */
+.play-button.is-quiet {
+  border-color: rgba(251, 248, 239, 0.55);
+  background: rgba(251, 248, 239, 0.08);
+  color: #fbf8ef;
+}
+
+.play-button.is-quiet:hover {
+  background: rgba(251, 248, 239, 0.18);
+}
+
+.play-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.play-continue-why {
+  margin: -4px 0 0;
+  color: rgba(251, 248, 239, 0.75);
+  font-size: 13px;
 }
 
 .play-actions {
