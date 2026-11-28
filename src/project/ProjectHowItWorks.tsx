@@ -29,13 +29,13 @@ const STAGES: Stage[] = [
     technique: 'Voxel grid · flood fill · union–find',
     summary: 'The player builds on a voxel grid; the game works out which blocks form separate buildings, and whether living architecture joins them.',
     how: [
-      'A 14 × 14 grid, 8 storeys tall, one byte per cell; the two existing buildings are locked.',
+      'A 14 × 14 grid, 8 storeys tall, one byte per cell; the starting buildings are locked — the lawn’s two blocks, or a neighbourhood generated for the world (Guided Start: two homes and smaller buildings between, candidates checked and scored). No budget: the grid is the bound.',
       'A block takes the colour of the one it was placed against; Undo keeps a stack of edits.',
       'A flood fill over the six face neighbours gives every connected group of blocks — a building — an id.',
-      'A mature structure whose ends are in different buildings is a living connection; a union–find over those says whether west and east are joined. Joining them with blocks doesn’t count.',
+      'A mature structure whose ends are in different buildings is a living connection; a union–find over those says whether the two homes are joined. A block that would make the homes one building isn’t placed.',
     ],
-    numbers: ['14 × 14 × 8 grid', '30-block budget', 'goal: join two buildings 8 columns apart'],
-    code: ['src/build/town.ts', 'src/build/game.ts'],
+    numbers: ['14 × 14 × 8 grid', 'no block budget', 'goal: a living connection, home to home'],
+    code: ['src/build/town.ts', 'src/build/game.ts', 'src/build/layout.ts', 'src/build/guidedStart.ts'],
   },
   {
     id: 'rules',

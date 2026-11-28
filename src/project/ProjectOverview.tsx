@@ -10,7 +10,7 @@ const LOOP = ['build', 'plant', 'grow', 'interact', 'mutate', 'adapt']
 
 /** What the player does, in order. */
 const ACTIONS = [
-  'construct a starting structure from a limited budget of rigid blocks',
+  'shape the buildings with rigid blocks — as many as they like, but never joining the two homes',
   'place plants where they will matter',
   'live through the seasons — or, in the Lab, set the rain and the sun themselves',
   'run the growth, and watch the plants interact',

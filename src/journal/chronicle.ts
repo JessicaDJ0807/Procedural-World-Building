@@ -214,7 +214,7 @@ export function eventCaption(e: WorldEvent): { title: string; caption: string } 
   const kind = e.kind ? KIND_TITLES[e.kind].toLowerCase() : 'structure'
   switch (e.type) {
     case 'connection':
-      return { title: 'They’re holding hands!', caption: `The two buildings, joined at last — ${e.season}, Year ${e.year}.` }
+      return { title: 'They’re holding hands!', caption: `The buildings, joined at last — ${e.season}, Year ${e.year}.` }
     case 'season':
       return { title: `Our first ${e.season.toLowerCase()}`, caption: `Year ${e.year}: the world turns ${e.season === 'Autumn' ? 'golden' : e.season === 'Winter' ? 'quiet and cold' : 'warm and green'}.` }
     case 'discovery':

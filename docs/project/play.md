@@ -5,9 +5,9 @@ Jessica Hsiao · Procedural World Building
 *Wildform, the game: the same simulation as the Lab, full-screen, with a HUD
 instead of a sidebar and a playful voice instead of an event log.*
 
-**Project → Play** is the front door: the premise in a line — *Two buildings
-that won't talk to each other. Time to send in the plants.* — and why it
-matters, **Begin a New World**, **Continue** (with a saved world), **How to
+**Project → Play** is the front door: the premise in a line — *Buildings that
+won't talk to each other. Time to send in the plants.* — and why it
+matters (no count: a Guided Start may have three), **Begin a New World**, **Continue** (with a saved world), **How to
 Play**, three steps of the game, and a way to the Lab. The game opens
 full-screen at `/play`, with none of the site's navigation. The welcome, the
 opening story, the tutorial, the hints and the celebrations are
@@ -64,17 +64,27 @@ the system both share.) The game is a new presentation over the same
 
 ## The opening
 
-A new player gets a four-card story over the real world, then a five-step
-tutorial — look around, plant a first seed (on a spot tried to grow), let it
-grow, meet whoever wakes, the three plants — each step ending on what the
-game reports, all of it skippable, and hints for the rest later, once each.
-A returning player gets straight in; Continue never starts it. See
+Every new world opens on its **setup**, over the world itself: **Guided
+Start** (recommended), a small neighbourhood generated for it — two homes and a
+smaller building between, every gap within a living bridge's reach — or
+**Minimal Start**, the lawn's two blocks, with **Regenerate Buildings** and
+**Begin**. There is no block budget; a block that would join the two homes
+isn't placed, and the game says why.
+See [guided-start.md](guided-start.md).
+
+Then a new player gets a four-card story over the real world, and a five-step
+tutorial: look around, plant a first seed (on a spot tried to grow), let it
+grow, build a first block (where one is suggested, by the weakest gap), the
+three plants. Each step ends on what the game reports, all of it is
+skippable, and hints for the rest come later, once each. A returning player
+goes from the setup straight in; Continue starts neither. See
 [onboarding.md](onboarding.md).
 
 The first opening, four beats beginning with *Mind the gap* (place a
 stepping-stone block), is gone: it asked a new player to plan before
-they'd seen anything grow. What it taught about the gap is now in the
-tutorial's last step, the Building hint and How to Play. A player who had
+they'd seen anything grow. What it taught about the gap is now the
+tutorial's fourth step, the Building hint and How to Play, after the first
+growth rather than before it. A player who had
 finished or skipped it is read as having done the new one.
 
 ## The voice
@@ -373,6 +383,7 @@ simulation's own data.
 | Mutation points | markers by status — gathering (yellow), qualifies (amber), the next to form (orange), too near a structure (grey), formed (pink) — labelled with the combination, cells against cells needed, age against age needed, and the step it forms at | `BuildGame.nodeCandidates()` |
 | State & target | each inhabitant's state and goal; a line to where it's going | the agent's `behavior`, `goal`, `destinationPos` |
 | Navigation paths | its planned route, cell by cell; where it has been since the view was turned on (grey) | the agent's `path` — the A* route it is walking |
+| Starting layout | each starting group's footprint (west blue, east orange) labelled with its blocks, height and anchor; ground no layout may use (the grid's edge and the paths, red); open ground toward the gap (green); the gap, with a bridge's reach beside it; Climber walls facing the gap (gold); a ring and label at each nest. The panel adds the seeds, the generator's version, the chosen candidate, its scores and planting counts, and what refused the others | `startReport`, read off the world; the plan that made it, while it is still in this visit ([guided-start.md](guided-start.md#debug-and-the-lab)) |
 
 **Mutation points are the game's own rule, not a prediction.** `findNode` and
 `nodeCandidates` share their code: the cells considered, the gathering within

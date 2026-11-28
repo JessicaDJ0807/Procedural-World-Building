@@ -11,8 +11,8 @@ import { useShowInhabitants } from '../inhabitants/visibility'
 import { newLandscape, useShowDecorations } from './landscapePrefs'
 import { DENSITIES, DENSITY_NAMES } from './landscape'
 import { LandLinesPanel } from './LandLinesPanel'
+import { GuidedStartPanel } from './GuidedStartPanel'
 import { COMBO_NAMES, type Combo, type Kind } from './living'
-import { BUDGET } from './town'
 import '../study/study.css'
 import '../green/green.css'
 import '../wildform/wildform.css'
@@ -124,7 +124,7 @@ function sunNote(azimuth: number): string {
 
 /**
  * Build: the gameplay prototype. The player builds part of the architecture,
- * from a budget of blocks, and plants; the plants grow over it, and where
+ * with as many blocks as they like, and plants; the plants grow over it, and where
  * they meet they grow living architecture — bridges, scaffolds, terraces —
  * that the player can build on and around in turn.
  *
@@ -185,7 +185,6 @@ export function BuildPage() {
   }
   const hint: SurfaceView = !weatherHint ? 'off' : species === 1 ? 'spreader' : 'climber'
 
-  const left = report?.left ?? BUDGET
   const coverage = (id: number) => (!report ? null : id === DRAPER ? report.draperCoverage : report.bySpecies[id])
   // The four steps to the goal, for the progress strip.
   const planted = !!report && (report.bySpecies[0] + report.bySpecies[1] > 0 || report.drapers > 0)
@@ -246,7 +245,7 @@ export function BuildPage() {
           {/* ---- Goal ---- */}
           <section className="build-section">
             <h3 className="control-group">
-              <InfoTip text="The two buildings stand eight columns apart; a living bridge reaches about five. Bring them within reach with blocks — a wing, or a stepping-stone between — and let the plants make the connection. If blocks join them, they become one building, and it doesn't count.">
+              <InfoTip text="A living bridge reaches about five columns. On the lawn the two buildings stand eight apart: bring them within reach with blocks — a wing, or a stepping-stone between — and let the plants make the connection. A block that would join the two homes isn't placed: the connection has to be living.">
                 Goal
               </InfoTip>
             </h3>
@@ -254,7 +253,7 @@ export function BuildPage() {
               <div className="build-done" role="status">
                 <strong>✓ Goal complete</strong>
                 <span>
-                  West ↔ East connected, with {report.placed} of {BUDGET} blocks
+                  The homes connected, with {report.placed} {report.placed === 1 ? 'block' : 'blocks'} placed
                 </span>
               </div>
             ) : (
@@ -287,7 +286,7 @@ export function BuildPage() {
           {/* ---- Mode ---- */}
           <section className="build-section">
             <h3 className="control-group">
-              <InfoTip text="Build places a block, Remove takes one away, Plant places the plant behavior chosen below. Right-click removes in any mode. Blocks are rigid architecture: immediate, but each costs one from the budget. The two existing buildings are free, and stay.">
+              <InfoTip text="Build places a block, Remove takes one away, Plant places the plant behavior chosen below. Right-click removes in any mode. Blocks are rigid architecture: immediate, and as many as you like — but none may join the two homes. The starting buildings stay.">
                 Mode
               </InfoTip>
             </h3>
@@ -298,12 +297,10 @@ export function BuildPage() {
                 </button>
               ))}
             </div>
+            {/* No budget: blocks are counted, not rationed. The one rule — no block may join the two homes — is the game's (BuildGame.edit). */}
             <div className="build-budget">
               <span>
-                Blocks <strong>{left}</strong> / {BUDGET}
-              </span>
-              <span className="build-budget-bar" aria-hidden="true">
-                <span style={{ width: `${(left / BUDGET) * 100}%` }} />
+                Blocks placed <strong>{report?.placed ?? 0}</strong>
               </span>
             </div>
             {/* The same count as Play's (BuildGame.seeds): the player's plantings, never growth. */}
@@ -455,6 +452,12 @@ export function BuildPage() {
               </button>
             </div>
             <LandLinesPanel game={game} onChanged={() => landBump((n) => n + 1)} />
+          </section>
+
+          {/* ---- Guided Start: the generator's experiment ---- */}
+          <section className="build-section">
+            <h3 className="control-group">Guided Start</h3>
+            <GuidedStartPanel game={game} onChanged={changed} />
           </section>
 
           {/* ---- Growth ---- */}

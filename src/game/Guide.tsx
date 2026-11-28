@@ -1,12 +1,88 @@
 import { useEffect, useRef } from 'react'
+import type { Plan } from '../build/guidedStart'
 import { STEPS, card, type Scene, type Tutorial } from './onboarding'
 
 /**
- * The opening's faces: the story's text card, the tutorial's coach card and a
- * hint card. Each is small and sits at the edge of the screen; none blocks the
- * world except the story, which is short and always skippable. The decisions —
- * which card, which step — are onboarding.ts's.
+ * The opening's faces: a new world's setup card, the story's text card, the tutorial's coach card
+ * and a hint card. Each is small and sits at the edge of the screen; none blocks the world except
+ * the story, which is short and always skippable. The decisions — which card, which step — are
+ * onboarding.ts's.
  */
+
+/**
+ * A new world's setup, over the world itself (so what it shows is what you get): Guided Start
+ * (recommended) or Minimal, Regenerate Buildings for another Guided layout on the same land, and
+ * Begin. The camera can still be turned to look the buildings over; nothing can be planted or
+ * built until Begin. One small card, not a settings screen.
+ */
+export function SetupCard({ kind, plan, sleepers, onKind, onRegenerate, onBegin, onLeave }: { kind: 'guided' | 'minimal'; plan: Plan | null; sleepers: number; onKind: (k: 'guided' | 'minimal') => void; onRegenerate: () => void; onBegin: () => void; onLeave: () => void }) {
+  const begin = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    begin.current?.focus({ preventScroll: true })
+  }, [])
+  const busy = kind === 'guided' && !plan
+  const c = plan?.chosen
+  const m = c?.metrics
+  const tallWest = c?.clusters[0].archetype === 'vertical'
+  const sides = tallWest ? ['west', 'east'] : ['east', 'west']
+  // Only what the layout's checks established: every gap within a living bridge's reach, by the game's
+  // own bridge search (layout.ts' reach graph) — not that the plants will cross it.
+  const links = c ? c.clusters.filter((g) => !g.home).length : 0
+  const what =
+    kind === 'minimal'
+      ? 'The lawn’s two small blocks, eight columns apart — more of the building is yours to do.'
+      : busy
+        ? 'Composing the buildings…'
+        : plan?.fallback === 'lawn' || !m || !c
+          ? 'No layout passed its checks, so this is the lawn’s two blocks instead.'
+          : links > 0
+            ? `A tall home to the ${sides[0]}, a terraced one to the ${sides[1]}, and ${links === 1 ? 'a smaller building' : 'smaller buildings'} between. Every gap is within a living bridge’s reach — the plants can join them on their own, if they grow in the right places.`
+            : `A tall home to the ${sides[0]} and a terraced one to the ${sides[1]}, ${Math.round(m.gap)} blocks apart — within a living bridge’s reach.`
+  const options: { k: 'guided' | 'minimal'; title: string; text: string }[] = [
+    { k: 'guided', title: 'Guided Start', text: 'Buildings made for growing on.' },
+    { k: 'minimal', title: 'Minimal Start', text: 'Two small blocks. Build the rest yourself.' },
+  ]
+  return (
+    <section className="game-setup" role="dialog" aria-modal="false" aria-labelledby="game-setup-title">
+      <p id="game-setup-title" className="game-setup-title game-display">
+        A new world
+      </p>
+      <div className="game-setup-options" role="radiogroup" aria-label="Starting buildings">
+        {options.map((o) => (
+          <button key={o.k} type="button" role="radio" aria-checked={kind === o.k} className={`game-setup-option${kind === o.k ? ' is-chosen' : ''}`} onClick={() => kind !== o.k && onKind(o.k)}>
+            <strong>
+              {o.title}
+              {o.k === 'guided' && <span className="game-setup-badge">Recommended</span>}
+            </strong>
+            <span>{o.text}</span>
+          </button>
+        ))}
+      </div>
+      <p className="game-setup-what" aria-live="polite">
+        {what}
+        {!busy && sleepers > 0 && ` ${sleepers} little inhabitants asleep in their nests.`}
+      </p>
+      <div className="game-setup-actions">
+        <button type="button" className="game-coach-skip" onClick={onLeave}>
+          Leave
+        </button>
+        {kind === 'guided' && (
+          <button type="button" className="game-coach-button" onClick={onRegenerate} disabled={busy} title="Another layout of buildings on the same land">
+            ↻ Regenerate Buildings
+          </button>
+        )}
+        <button ref={begin} type="button" className="play-button is-primary" onClick={onBegin} disabled={busy}>
+          Begin
+        </button>
+      </div>
+      {plan && kind === 'guided' && (
+        <p className="game-setup-seed">
+          Layout {plan.layoutSeed} · world {plan.worldSeed}
+        </p>
+      )}
+    </section>
+  )
+}
 
 /** One card of the opening story over the world itself: Next (Enter, →) and Skip (Esc). */
 export function StoryCard({ scenes, index, onNext, onSkip }: { scenes: Scene[]; index: number; onNext: () => void; onSkip: () => void }) {
@@ -60,14 +136,14 @@ const PLANT_LINES = [
 
 /**
  * The tutorial's coach: which step, one line, one thing to do, and how far
- * along. Next where a step is passed by choice (looking around; meeting an
- * inhabitant, which may take a while; the plants); Skip always.
+ * along. Next where a step is passed by choice (looking around; building,
+ * which a player may not want yet; the plants); Skip always.
  */
 export function CoachCard({ t, spot, onNext, onSkip, onShow }: { t: Tutorial; spot: boolean; onNext: () => void; onSkip: () => void; onShow: (() => void) | null }) {
   const c = card(t, spot)
   if (!c || t.step === 'done' || t.step === 'skipped') return null
   const n = STEPS.indexOf(t.step)
-  const next = t.step === 'look' ? 'Continue' : t.step === 'meet' ? (t.awake ? 'Continue' : 'Carry on without waiting') : t.step === 'plants' ? 'Start exploring' : null
+  const next = t.step === 'look' ? 'Continue' : t.step === 'build' ? 'Not now' : t.step === 'plants' ? 'Start exploring' : null
   return (
     <section className="game-coach" aria-label={`Tutorial, step ${n + 1} of ${STEPS.length}: ${c.title}`}>
       <span className="game-coach-step" aria-hidden="true">
@@ -90,7 +166,6 @@ export function CoachCard({ t, spot, onNext, onSkip, onShow }: { t: Tutorial; sp
         </ul>
       )}
       <p className="game-coach-todo">{c.todo}</p>
-      {t.step === 'plants' && <p className="game-coach-note">Plants can’t reach all the way across. Build adds blocks to grow on.</p>}
       <div className="game-coach-actions">
         {onShow && (
           <button type="button" className="game-coach-button" onClick={onShow}>
@@ -98,7 +173,8 @@ export function CoachCard({ t, spot, onNext, onSkip, onShow }: { t: Tutorial; sp
           </button>
         )}
         {next && (
-          <button type="button" className="game-coach-button is-primary" onClick={onNext}>
+          // "Not now" is a way out, not the thing to do: never the primary button.
+          <button type="button" className={`game-coach-button${t.step === 'build' ? '' : ' is-primary'}`} onClick={onNext}>
             {next}
           </button>
         )}

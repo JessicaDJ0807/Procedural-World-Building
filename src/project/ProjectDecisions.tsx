@@ -58,9 +58,9 @@ const DESIGN: DesignDecision[] = [
   {
     title: 'Unlimited building → constrained building',
     question: 'Should players have Townscaper-like unlimited freedom?',
-    decision: 'Simple, expressive modular building — the rules decide walls, roofs, arches — but from a budget of 30 rigid blocks.',
-    why: 'Freedom makes construction expressive; constraints make choices meaningful. With the two buildings first four columns apart, the plants joined them without a block spent and there was no decision to make; at eight apart, the player has to choose what to build.',
-    discuss: 'Three blocks of thirty win today — a stepping-stone tower. Should the budget tighten, or the challenge ask for more?',
+    decision: 'Simple, expressive modular building — the rules decide walls, roofs, arches. First from a budget of 30 rigid blocks; now as many as the player likes, with one rule instead: no block may join the two homes.',
+    why: 'Freedom makes construction expressive; constraints make choices meaningful. With the two buildings first four columns apart, the plants joined them without a block spent and there was no decision to make; at eight apart, the player had to choose what to build. The budget only rationed blocks, and three of thirty won. The rule that matters is the one it stood in for: the connection has to be living — so a block that would make the homes one building isn’t placed.',
+    discuss: 'With no budget, is the challenge the gap — or what grows across it?',
   },
   {
     title: 'The player designs conditions, not outcomes',

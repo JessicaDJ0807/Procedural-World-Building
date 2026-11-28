@@ -3,7 +3,8 @@
 Jessica Hsiao · Procedural World Building
 
 *How Wildform greets someone who has never played it: a welcome page that
-makes them curious, a four-card story told over the real world, a five-step
+makes them curious, a new world's setup (its starting buildings, generated or
+not), a four-card story told over the real world, a five-step
 tutorial that teaches by playing, hints that wait until they matter, and
 celebrations for the first connection and the first crossing.*
 
@@ -30,7 +31,8 @@ celebrations for the first connection and the first crossing.*
 
 ## What a new player meets
 
-    Welcome → Begin a New World → the story (4 cards, skippable)
+    Welcome → Begin a New World → the setup (Guided or Minimal Start, Regenerate, Begin)
+            → the story (4 cards, skippable)
             → the tutorial (5 steps, skippable) → free play
             → hints, once each, when they matter → "They're holding hands!" → "Pip made it across!"
 
@@ -41,17 +43,18 @@ no tutorial and no "firsts" that already happened.
 ## The welcome page
 
 **Project → Play**. The look is the one that was there: the title, the hero
-render, *Two buildings that won't talk to each other. Time to send in the
-plants.* Below the tagline, one quieter line gives the reason to care: *Help
+render, *Buildings that won't talk to each other. Time to send in the plants.*
+(It said *Two buildings* until the Guided Start could open on three; the
+opening story card counts them, but this page shows before any world exists.) Below the tagline, one quieter line gives the reason to care: *Help
 their little inhabitants find their way together.*
 
-<p><img src="../images/onboarding-welcome.jpg" width="100%" alt="The welcome page: 'Wildform' over the hero render of grown-over buildings, the tagline and the line 'Help their little inhabitants find their way together', and three buttons — Begin a New World (green), Continue, and How to Play (outlined)"></p>
+<p><img src="../images/onboarding-welcome.jpg" width="100%" alt="The welcome page: 'Wildform' over the hero render of grown-over buildings, the tagline and the line 'Help their little inhabitants find their way together', and the buttons Begin a New World (green) and How to Play (outlined); Continue joins them once there is a saved world"></p>
 
 Three actions, in order of weight:
 
 | Button | Does |
 | --- | --- |
-| **Begin a New World** (primary) | Opens the game on a fresh world, with whatever guidance the player hasn't had |
+| **Begin a New World** (primary) | Opens the game on a new world's setup card: Guided Start (recommended: a generated neighbourhood — two homes and a smaller building between, [guided-start.md](guided-start.md)) or Minimal Start (the lawn's two blocks), Regenerate Buildings, Begin. Then whatever guidance the player hasn't had |
 | **Continue** | Opens the game with My worlds showing, as before. Enabled only when the signed-in player has a saved world; otherwise disabled with the reason under it (*No saved worlds yet* / *Sign in (top right) to continue a saved world*). Hidden in a build with no Firebase, which can't save at all |
 | **How to Play** | The How to Play sheet, without starting anything |
 
@@ -89,22 +92,35 @@ has been found by card 3, it looks at both buildings and shows no marker.
 ## The tutorial
 
 Five steps. Each ends on what it teaches being done, from what the game
-reports; none waits on a timer.
+reports; none waits on a timer. The fourth teaches building, since changing
+the architecture is half the game. It replaced one that waited for an
+inhabitant to wake (see [Notes](#notes)).
 
 | Step | Says | Points at | Done when |
 | --- | --- | --- | --- |
-| 1 Look around | *Two buildings. Two little communities. Take a look around!* Drag to turn, right-drag to move, scroll or pinch to zoom. | — | **Continue** (nothing to prove: looking needs no test) — or a seed planted |
+| 1 Look around | *Two buildings, apart. Their little inhabitants are asleep — and one day, greenery might join them.* Drag to turn, right-drag to move, scroll or pinch to zoom. | — | **Continue** (nothing to prove: looking needs no test) — or a seed planted |
 | 2 Plant your first seed | *These buildings could use a little greenery.* Choose Climber and click a building wall — the glowing spot under the 🌱 pin is a good one. | Climber, the marker; **Show me** flies there | the game counts a planting (`BuildGame.seeds` rises), any plant |
 | 3 Let it grow | *Let's see what grows!* Press ▶ to start time, and ⏩ to speed it up. | ▶, then ⏩ once running | 20 cells have grown since the step began |
-| 4 Meet an inhabitant | *Pip is awake!* Your little inhabitants explore on their own. They can only walk on green — so where you plant is where they can go. | **Show me** flies to Pip | **Continue** — or, while nobody is up yet (*Someone's stirring…*), **Carry on without waiting** |
-| 5 What happens when they meet? | Climber grows upward, Spreader spreads across surfaces, Draper hangs downward. Mix them where they'll meet. *Plants can't reach all the way across. Build adds blocks to grow on.* | All three plants | **Start exploring** |
+| 4 Build a little | *Buildings shape where plants can grow. Try adding a block to give them somewhere new to reach.* Choose ▣ Build and click the glowing block. A new wall to climb, a roof to spread on, a step across a gap — what grows there is the plants' call. | Build, and a glowing block with the pin over it, by the weakest gap (`blockSuggestion`); **Show me** flies there | the game counts a block of the player's (`Town.placed` rises) — or **Not now** |
+| 5 What happens when they meet? | *Different plants grow in different ways — and where they meet, they build.* Climber grows upward, Spreader spreads across surfaces, Draper hangs downward. Try a Spreader on a flat roof, or a Draper from an edge, near your Climber. | All three plants | a Spreader or a Draper planted — or **Start exploring** |
 
-<p><img src="../images/onboarding-meet.jpg" width="100%" alt="Play during the tutorial's fourth step: in the left column, under the season and a closed Debug toggle, the coach card reads 'Step 4 of 5 — Bramble is awake!', with Show me, Continue and Skip tutorial; the east building is green with the player's first Climber. The game's postcard offer for the waking waits its turn instead of showing beside it"></p>
+<p><img src="../images/onboarding-build.jpg" width="100%" alt="Play during the tutorial's fourth step: in the left column the coach card reads 'Step 4 of 5 — Build a little', 'Buildings shape where plants can grow. Try adding a block to give them somewhere new to reach.' and the instruction to click the glowing block, with Show me, Not now and Skip tutorial; the Build tool is ringed; on the lawn against the tower's gap side, a glowing pale block with the seedling pin above it"></p>
+
+**The suggested block** is where the game would take one: on the lawn,
+against a starting building, by the **weakest gap** of the row (the one the
+reach graph gives fewest places to start a bridge from), not in a nest's room,
+never one that would join the two homes (the game would refuse it), nearest
+the building across. The player places it with the ordinary Build tool. On a
+Guided Start every gap is already within a bridge's reach, so the block is an
+offer, not a requirement: plants alone can make the connection. Tested on 10
+layouts and the lawn, the game took it every time and no nest moved. **Not
+now** is the quiet button.
+
 
 What the player already did counts. A seed planted while still looking
-around passes the planting step too; a Spreader counts as a first seed;
-someone who woke before step 4 is named as soon as the tutorial gets there.
-No step requires a bridge or any architecture.
+around passes the planting step too; a Spreader counts as a first seed; a
+block placed before step 4 passes it. No step requires a bridge, a mutation
+or a waking. Those happen, and the game's voice says so (*Pip woke up!*).
 
 **A seed that doesn't grow is noticed.** If, after 160 steps of running
 growth (five seconds at 4×), fewer than three cells have grown, step 3 turns
@@ -165,7 +181,7 @@ The later lessons, each once, and only when it's relevant:
 
 | Hint | When | Says |
 | --- | --- | --- |
-| Building | The first time Build is picked | *Need a little more room?* How to place and remove; plants reach about five columns, the buildings are eight apart |
+| Building | The first time Build is picked | *Need a little more room?* Click to add a block — as many as you like — and right-click (or Remove) to take one away. Blocks can reach toward the other home but never join it: that has to be the plants |
 | Living architecture | The first structure forms (the journal's `discovery`) | *When plants meet, surprising things can happen!* — with **Take a look**, which flies to it |
 | Seasons | The first change of season (`season`) | *The world changes with the seasons. Some plants grow, while others rest.* — said on that season's moment pill when there is one, on its own card otherwise |
 | Postcards | The first postcard the game offers | A line on that pill: a moment not kept now waits in the Journal; Photo stops time to frame your own |
@@ -443,6 +459,7 @@ click:
 | E — existing world | A world grown to the goal with two awake, saved, then opened via Continue with the record cleared | no story, tutorial, celebration, crossing card, hint or wake-up line |
 | F — first connection | The stepping-stone recipe: card at step 736, time still running at 873; See it; later *Bramble made it across!* at step 2,506. Rerun with one card at a time: goal at 738, See it closed it and a pill took the slot after; the crossing at step 2,050 was the only card on screen, with 6 moments waiting in the Journal | passed |
 | G — sizes | 1440 × 900, 1280 × 720, 390 × 844 | coach, sheet and Help all reachable after the phone fix |
+| H — Guided Start, first visit | World 1, layout 3: setup (plan 380–473 ms) → Begin → four story cards → Continue → the spot clicked, planted → ▶ ⏩ → *Build a little*, the suggested block (5, 0, 6) shown → Show me → Build, the block clicked: the player's, 30 → 29 left → step 5 → a Spreader on a terrace → done | passed, no errors |
 | H — one card at a time | Debug open, grown to step 1,650 at 16×; every 500 ms, every card's box against every other card and the HUD | never more than 1 card; no overlap; the hint below Debug (Debug ends at 547 px, the card starts at 557) |
 | I — the pill's life | The card log, in the page: pills expired after 20.1–20.2 s (25.7 s once, under load); the next card came 6.0–7.8 s after one closed; each card expired once; the goal card opened at once | passed |
 | J — merged season | *Our first summer* with the seasons line, no separate hint; afterwards `postcard` and `season` both marked seen | passed |
@@ -484,14 +501,16 @@ in the code, untested), a touch device, and a screen reader.
 - **"Highlight Climber" when Climber is already chosen.** Play now starts
   with Climber in hand, so the planting step keeps it highlighted anyway: the
   highlight says *this one*, not *pick something*.
-- **Why the meet step can be passed.** Waking depends on where the player
-  planted. Planted on the marked spot, a sleeper woke in 5–11 s at 4×; planted
-  anywhere else, maybe never. Waiting would trap them.
+- **The meet step is gone.** Step 4 used to wait for someone to wake
+  (*Someone's stirring…*, with *Carry on without waiting*, because waking
+  depends on where the player planted and waiting would trap them). Building
+  is half of what the player does, and the tutorial never taught it, so step
+  4 teaches it now. Waking is still said when it happens.
 - **Why building is taught later.** The old opening began with it (*Mind the
   gap*), which is right about the goal — plants reach about five columns, the
   buildings are eight apart — but asks a new player to plan before they've
-  seen anything grow. It is now in step 5's last line, the third welcome step,
-  the Building hint and How to Play.
+  seen anything grow. It comes fourth, after the first growth: a block is
+  something to give a plant that is already growing.
 
 ## Limitations
 

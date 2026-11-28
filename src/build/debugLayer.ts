@@ -6,6 +6,11 @@ import { ENTER_CUTOFF } from '../wildform/growth'
 import { CLIMBER, SPREADER } from '../wildform/species'
 import { COMBO_NAMES, KIND_TITLES, MATURE_AT, NODE_RULES, type NodeCandidate } from './living'
 import { SEG } from './draper'
+import { startReport } from './guidedStart'
+import { BRIDGE_REACH } from './layout'
+import { D, W } from './town'
+import { TOWN_SCALE } from './townBuilding'
+import { cellX, cellZ } from './townMesh'
 import { BEHAVIOR_NAMES, type Inhabitant } from '../inhabitants/agent'
 import { GOAL_NAMES } from '../inhabitants/mind'
 import type { Population } from '../inhabitants/population'
@@ -33,6 +38,8 @@ export type DebugOptions = {
   mutations: boolean
   inhabitants: boolean
   paths: boolean
+  /** The starting architecture (Guided Start): footprints, the gap, ground kept clear, nests, walls facing the gap. */
+  layout: boolean
   /** Simulation timing: frozen (growth, inhabitants, weather), its time scale, and a counter each Step bumps. */
   paused: boolean
   timeScale: number
@@ -47,6 +54,7 @@ export const DEBUG_OFF: DebugOptions = {
   mutations: false,
   inhabitants: false,
   paths: false,
+  layout: false,
   paused: false,
   timeScale: 1,
   stepToken: 0,
@@ -72,6 +80,16 @@ export const DEBUG_COLOURS = {
   target: '#f0c46a',
   path: '#7dd3fc',
   trail: '#a3a3a3',
+  groupA: '#6fb7ff',
+  groupB: '#ff9f6b',
+  groupC: '#c9a3ff',
+  hopStrong: '#8fd16a',
+  hopWeak: '#ffe066',
+  hopClosed: '#e06a5a',
+  banned: '#c0504d',
+  buildable: '#8fd16a',
+  gap: '#ffe066',
+  nest: '#f4a3d6',
 }
 
 const SPECIES_COLOUR = [DEBUG_COLOURS.climber, DEBUG_COLOURS.spreader]
@@ -149,7 +167,7 @@ export class DebugLayer {
    * the Climber's). `dt` is real seconds, for the throttle and the inhabitants' trails.
    */
   update(game: BuildGame, population: Population | null, o: DebugOptions, species: number, camera: THREE.Camera, width: number, height: number, dt: number) {
-    const any = o.nodes || o.directions || o.suitability || o.radius || o.mutations || o.inhabitants || o.paths
+    const any = o.nodes || o.directions || o.suitability || o.radius || o.mutations || o.inhabitants || o.paths || o.layout
     this.group.visible = any
     this.labelLayer.hidden = !any
     if (!any) {
@@ -184,6 +202,10 @@ export class DebugLayer {
     const needNodes = o.radius || o.mutations
     const candidates = needNodes && (due || !this.lastCandidates) ? (this.lastCandidates = thin(game.nodeCandidates(), game)) : this.lastCandidates
     want('radius', o.radius, stamp, () => this.buildRadius(game, candidates ?? []))
+    // The starting layout changes only with the town (and the residents' nests with it).
+    const report = o.layout ? (this.lastReport?.revision === game.revision && this.lastReport.epoch === game.epoch ? this.lastReport.r : startReport(game)) : null
+    if (report) this.lastReport = { revision: game.revision, epoch: game.epoch, r: report }
+    want('layout', o.layout, `${game.epoch}:${game.revision}`, () => this.buildLayout(game, report!))
     want('mutations', o.mutations, stamp, () => this.buildMutations(game, candidates ?? []))
     if (rebuilt) this.sinceRebuild = 0
 
@@ -235,6 +257,22 @@ export class DebugLayer {
         label(`cand-${c.cell}`, new THREE.Vector3(b.px[c.cell], b.py[c.cell] + 0.9, b.pz[c.cell]), `${shortCombo(c.combo)} ${c.count}/${c.need} · ${Math.round(c.age)}/${c.minAge} steps${c.crowded ? ' · too near a structure' : c.ready ? ` · forms at step ${game.nextNodeCheck}` : c.meets ? ' · qualifies' : ''}`, c.ready ? 'is-ready' : c.meets ? 'is-meets' : c.crowded ? 'is-crowded' : 'is-gathering')
       }
     }
+    if (o.layout && report) {
+      const S = TOWN_SCALE
+      // G1, G2… west to east: a home (west or east) or an intermediate volume.
+      const homeAt = report.groups.map((g, k) => (g.home ? k : -1)).filter((k) => k >= 0)
+      const names = report.groups.map((_, k) => `G${k + 1}`)
+      const kind = (k: number) => (!report.groups[k].home ? 'intermediate' : k === homeAt[0] ? 'west home' : 'east home')
+      report.groups.forEach((g, k) => label(`grp-${k}`, new THREE.Vector3(cellX(g.centre[0]) * S, g.height * S + 1.2, cellZ(g.centre[1]) * S), `${names[k]} ${kind(k)} · ${g.blocks} blocks · ${g.height} storeys`, g.home ? (k === homeAt[0] ? 'is-group-a' : 'is-group-b') : 'is-group-c'))
+      label('paths', new THREE.Vector3(0, 7 * S, 0), report.paths ? `${report.paths} plant-only ${report.paths === 1 ? 'way' : 'ways'} home to home (every gap of it strong)` : 'no plant-only way home to home: a gap needs blocks', report.paths ? 'is-hop-strong' : 'is-hop-closed')
+      report.hops.forEach((h, k) => {
+        const e = report.hopEnds[k]
+        const m = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2]
+        const how = h.strength === 'closed' ? 'out of reach' : `${h.faces} launch faces · storeys ${h.storeys.map((y) => y + 1).join(', ')}`
+        label(`hop-${h.a}-${h.b}`, new THREE.Vector3(cellX(m[0]) * S, 0.8 + k * 0.9, cellZ(m[1]) * S), `${names[h.a]}–${names[h.b]} · ${h.gap.toFixed(1)} blocks · ${h.strength}: ${how} · a bridge reaches ${BRIDGE_REACH}`, `is-hop-${h.strength}`)
+      })
+      for (const r of game.residents) label(`nest-${r.id}`, new THREE.Vector3(...r.nest.pos).add(new THREE.Vector3(0, 1.4, 0)), `nest #${r.id}${r.awakenedAt === null ? ' · asleep' : ''}`, 'is-nest')
+    }
     if (o.inhabitants) {
       for (const a of agents) {
         // Not yet in the state machine: its stage of life, and — asleep — the first thing its nest still lacks.
@@ -253,12 +291,74 @@ export class DebugLayer {
   }
 
   private lastCandidates: NodeCandidate[] | null = null
+  private lastReport: { revision: number; epoch: number; r: ReturnType<typeof startReport> } | null = null
+
+  /**
+   * The starting architecture, on the ground and on the walls: each group's footprint outlined
+   * (west blue, east orange), the ground no layout may use (the grid's edge and the paths, red), the
+   * empty ground between the groups where blocks can go toward the gap (green), the gap itself (a
+   * yellow line, nearest block to nearest block), the Climber's walls that face the other group
+   * (gold points) and a ring at every nest.
+   */
+  private buildLayout(game: BuildGame, r: ReturnType<typeof startReport>): THREE.Object3D {
+    const S = TOWN_SCALE
+    const g = new THREE.Group()
+    const tile = (cells: number[], colour: string, opacity: number, inset: number) => {
+      const geo = new THREE.PlaneGeometry(S * (1 - inset), S * (1 - inset)).rotateX(-Math.PI / 2)
+      const mesh = new THREE.InstancedMesh(geo, this.mat(new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide })), Math.max(1, cells.length))
+      const m4 = new THREE.Matrix4()
+      cells.forEach((c, k) => mesh.setMatrixAt(k, m4.makeTranslation(cellX(c % W) * S, 0.06, cellZ(Math.floor(c / W)) * S)))
+      mesh.count = cells.length
+      mesh.computeBoundingSphere()
+      g.add(mesh)
+    }
+    tile(r.banned.filter((c) => c % W >= 0 && c % W < W && Math.floor(c / W) < D), DEBUG_COLOURS.banned, 0.28, 0.12)
+    tile(r.gapGround, DEBUG_COLOURS.buildable, 0.22, 0.2)
+    // Footprint outlines: every ground cell's edge that borders a cell outside its group.
+    r.groups.forEach((grp, k) => {
+      const set = new Set(grp.foot)
+      const pts: number[] = []
+      for (const c of grp.foot) {
+        const x = c % W
+        const z = Math.floor(c / W)
+        const x0 = (x - W / 2) * S, x1 = x0 + S, z0 = (z - D / 2) * S, z1 = z0 + S
+        const y = 0.1
+        if (!set.has(c - 1) || x === 0) pts.push(x0, y, z0, x0, y, z1)
+        if (!set.has(c + 1) || x === W - 1) pts.push(x1, y, z0, x1, y, z1)
+        if (!set.has(c - W)) pts.push(x0, y, z0, x1, y, z0)
+        if (!set.has(c + W)) pts.push(x0, y, z1, x1, y, z1)
+      }
+      const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+      const homes = r.groups.map((x, j) => (x.home ? j : -1)).filter((j) => j >= 0)
+      g.add(new THREE.LineSegments(geo, this.lineMat(!grp.home ? DEBUG_COLOURS.groupC : k === homes[0] ? DEBUG_COLOURS.groupA : DEBUG_COLOURS.groupB, 0.95)))
+    })
+    // Each hop, nearest block to nearest block, in its strength's colour.
+    r.hops.forEach((h, k) => {
+      const a = r.hopEnds[k].a, b = r.hopEnds[k].b
+      const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([cellX(a[0]) * S, 0.3, cellZ(a[1]) * S, cellX(b[0]) * S, 0.3, cellZ(b[1]) * S], 3))
+      g.add(new THREE.LineSegments(geo, this.lineMat(h.strength === 'strong' ? DEBUG_COLOURS.hopStrong : h.strength === 'weak' ? DEBUG_COLOURS.hopWeak : DEBUG_COLOURS.hopClosed, 1)))
+    })
+    const b = game.building
+    const wall: number[] = []
+    for (const i of r.gapWalls) if (i % 3 === 0) wall.push(b.px[i] + b.nx[i] * 0.06, b.py[i], b.pz[i] + b.nz[i] * 0.06)
+    g.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wall, 3)), this.pointsMat(DEBUG_COLOURS.gap, 2.5)))
+    const ring: number[] = []
+    for (const res of game.residents) {
+      const [x, y, z] = res.nest.pos
+      for (let k = 0; k < 24; k++) {
+        const t0 = (k / 24) * Math.PI * 2, t1 = ((k + 1) / 24) * Math.PI * 2
+        ring.push(x + Math.cos(t0) * 0.7, y + 0.05, z + Math.sin(t0) * 0.7, x + Math.cos(t1) * 0.7, y + 0.05, z + Math.sin(t1) * 0.7)
+      }
+    }
+    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(ring, 3)), this.lineMat(DEBUG_COLOURS.nest, 1)))
+    return g
+  }
   private epoch = -1
   private building: unknown = null
 
   /** Whether any overlay is on: the render loop stays awake (slowly) while one is, so it follows the world. */
   static active(o: DebugOptions | undefined): boolean {
-    return !!o && (o.nodes || o.directions || o.suitability || o.radius || o.mutations || o.inhabitants || o.paths)
+    return !!o && (o.nodes || o.directions || o.suitability || o.radius || o.mutations || o.inhabitants || o.paths || o.layout)
   }
 
   private hideLabels(keep: Set<string>) {

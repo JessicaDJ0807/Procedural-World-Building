@@ -14,8 +14,8 @@ import { PostcardEditor, type CardChoice, type Draft } from '../journal/Postcard
 import { Journal } from '../journal/Journal'
 import '../journal/journal.css'
 import { DRAPER_SWATCH } from '../build/draperMesh'
-import { BuildGame } from '../build/game'
-import { BUDGET } from '../build/town'
+import { BuildGame, MINIMAL } from '../build/game'
+import { newLayoutSeed, planGuidedStart, type Plan } from '../build/guidedStart'
 import { WorldMenu, type WorldSession } from '../build/WorldMenu'
 import { DebugPanel } from './DebugPanel'
 import { DEBUG_OFF, type DebugOptions } from '../build/debugLayer'
@@ -25,10 +25,10 @@ import { newLandscape, nextDensity, useShowDecorations } from '../build/landscap
 import { DENSITY_NAMES } from '../build/landscape'
 import { WILD_SPECIES } from '../wildform/species'
 import type { Route } from '../routes'
-import { LOW_BLOCKS, MERGED, OPEN_WORLDS_KEY, narrate, plantLine, verdict } from './narrator'
+import { MERGED, OPEN_WORLDS_KEY, narrate, plantLine, verdict } from './narrator'
 import { deserializeWorld, serializeWorld } from '../build/worldState'
-import { HINTS, advance, grows, guidance, spotCandidates, loadPrefs, savePrefs, startTutorial, storyScenes, type HintId, type Prefs, type Scene, type Signal, type Spot, type Tutorial } from './onboarding'
-import { CoachCard, HintCard, MomentPill, StoryCard } from './Guide'
+import { HINTS, advance, blockSuggestion, grows, guidance, spotCandidates, loadPrefs, savePrefs, startTutorial, storyScenes, type HintId, type Prefs, type Scene, type Signal, type Spot, type Tutorial } from './onboarding'
+import { CoachCard, HintCard, MomentPill, SetupCard, StoryCard } from './Guide'
 import { CARDS, IDLE, MOMENT_MS, SETTLE_MS, TRAY_MAX, settle, visible, type CardId, type Held, type Waiting } from './notices'
 import { isTyping } from '../keys'
 import { HowToPlay } from './HowToPlay'
@@ -115,8 +115,28 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   /** The story showing, and whether the tutorial follows it. */
   const [story, setStory] = useState<{ scenes: Scene[]; i: number; then: boolean } | null>(null)
   const [tutorial, setTutorial] = useState<Tutorial | null>(null)
+  const tutorialRef = useRef(tutorial)
+  useEffect(() => {
+    tutorialRef.current = tutorial
+  })
   const send = useCallback((sig: Signal) => setTutorial((t) => (t ? advance(t, sig) : t)), [])
   const [spot, setSpot] = useState<Spot | null>(null)
+  /**
+   * A new world's setup, before anything happens in it: Guided or Minimal Start, Regenerate
+   * Buildings, Begin. Over the real world, drawn by the real renderer — what it shows is what the
+   * world will be. `then`: the guidance that follows Begin (the story, the tutorial, or none).
+   */
+  const [setup, setSetup] = useState<{ kind: 'guided' | 'minimal'; plan: Plan | null; then: 'story' | 'tutorial' | null } | null>(null)
+  const setupRef = useRef(setup)
+  /** The plan that made this world's starting architecture, this visit (Debug shows why it was chosen); null for one opened from a save. */
+  const [startPlan, setStartPlan] = useState<Plan | null>(null)
+  /** The last Guided layout's blocks: Regenerate passes over one that shares most of them. */
+  const lastLayout = useRef<Uint8Array | null>(null)
+  /** The start chosen last, this visit: a new world's setup opens on it (Guided at first). */
+  const startKind = useRef<'guided' | 'minimal'>('guided')
+  /** The player's blocks and each plant's seeds at the last report: a rise is a placement the game confirmed. */
+  const placedSeen = useRef<number | null>(null)
+  const speciesSeen = useRef<[number, number, number] | null>(null)
   const [hints, setHints] = useState<{ id: HintId; structure?: number; signedOut?: boolean }[]>([])
   const [helpOpen, setHelpOpen] = useState(false)
   /** The world's first crossing, as it happens: who, for the moment it is shown. */
@@ -277,7 +297,6 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   // --- the voice: new log events, said playfully ---
   const seen = useRef<Set<string> | null>(null)
   const nextToast = useRef(0)
-  const lastLeft = useRef(BUDGET)
   const wasMerged = useRef(false)
   const wasGoal = useRef(false)
   const say = useCallback((text: string) => {
@@ -292,8 +311,15 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       syncWorldKey()
       // The tutorial hears what the game reports: a planting it counted, growth, someone awake.
       const planted = r.seeds[0] + r.seeds[1] + r.seeds[2]
-      if (seedsSeen.current !== null && planted > seedsSeen.current) send({ type: 'plant_placed' })
+      if (seedsSeen.current !== null && planted > seedsSeen.current) {
+        const before = speciesSeen.current
+        const sp = before ? r.seeds.findIndex((n, k) => n > before[k]) : -1
+        send({ type: 'plant_placed', species: sp >= 0 ? sp : undefined })
+      }
       seedsSeen.current = planted
+      speciesSeen.current = [...r.seeds]
+      if (placedSeen.current !== null && r.placed > placedSeen.current) send({ type: 'block_placed' })
+      placedSeen.current = r.placed
       send({ type: 'growth', cells: r.grown, step: r.step })
       const woke = game.residents.filter((x) => x.awakenedAt !== null).sort((p, q) => p.awakenedAt! - q.awakenedAt!)[0]
       if (woke) send({ type: 'inhabitant_awakened', id: woke.id, name: nameFor(game.seed, woke.id) })
@@ -301,7 +327,6 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       // The first report (a fresh or loaded world) says nothing about its history.
       if (!seen.current) {
         seen.current = new Set(keys)
-        lastLeft.current = r.left
         wasMerged.current = r.merged
         wasGoal.current = r.goal
         return
@@ -314,8 +339,6 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
         const line = narrate(e.text)
         if (line) say(line)
       })
-      for (const n of [10, 3, 0]) if (lastLeft.current > n && r.left <= n && r.placed > 0) say(LOW_BLOCKS[n])
-      lastLeft.current = r.left
       if (r.merged && !wasMerged.current) say(MERGED)
       wasMerged.current = r.merged
       if (r.goal && !wasGoal.current) {
@@ -534,6 +557,8 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     setCrossing(null)
     seen.current = null
     seedsSeen.current = null
+    speciesSeen.current = null
+    placedSeen.current = null
     appliedSeason.current = -1
     weatherBucket.current = -1
     setRevision((v) => v + 1)
@@ -630,12 +655,82 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     (then: boolean) => {
       // Its third card looks at the spot if one has been found by then (the search runs meanwhile), else at both buildings.
       const sleepers = game.residents.filter((r) => r.awakenedAt === null).length
-      setStory({ scenes: storyScenes(sleepers, sleepers > 0), i: 0, then })
+      setStory({ scenes: storyScenes(sleepers, sleepers > 0, game.buildingCount), i: 0, then })
     },
     [game],
   )
-  // A new world (Begin a New World, or /play opened directly) opens with whatever guidance the player
-  // hasn't had; Continue — a saved world — with none. Once, when the camera is ready.
+  // --- a new world's setup: Guided or Minimal Start, Regenerate Buildings, Begin ---
+  /** The plan last made for this world's Guided Start: back from Minimal, it comes back rather than a new one. */
+  const guidedPlan = useRef<Plan | null>(null)
+  /**
+   * The world's starting architecture, chosen: Guided (planned for this world's seed and land,
+   * guidedStart.ts — a new layout seed when regenerating, the previous layout passed over) or
+   * Minimal (the lawn's two blocks). Only while the world is pristine (BuildGame.setStart refuses
+   * otherwise): the terrain, the seed and the land stay as they are.
+   */
+  const chooseStart = useCallback(
+    (kind: 'guided' | 'minimal', regenerate = false) => {
+      const cur = setupRef.current
+      if (!cur || !game.pristine) return
+      let plan: Plan | null = null
+      if (kind === 'guided') {
+        const kept = guidedPlan.current
+        if (!regenerate && kept && kept.worldSeed === game.seed) plan = kept
+        else {
+          // Dev only: a layout seed to start from, so a headless check can drive a known layout.
+          const dev = import.meta.env.DEV ? (window as unknown as { __layoutSeed?: number }).__layoutSeed : undefined
+          const layoutSeed = !regenerate && typeof dev === 'number' ? dev : newLayoutSeed()
+          plan = planGuidedStart({ worldSeed: game.seed, layoutSeed, landscape: game.landscape, avoid: regenerate ? (lastLayout.current ?? undefined) : undefined })
+        }
+        if (plan.chosen) lastLayout.current = plan.chosen.cells
+        guidedPlan.current = plan
+        if (!game.setStart(plan.start)) return
+      } else if (!game.setStart(MINIMAL)) return
+      startKind.current = kind
+      setStartPlan(plan)
+      const next = { ...cur, kind, plan }
+      setupRef.current = next
+      setSetup(next)
+      onReplaced()
+      viewport.current?.focus({ kind: 'overview' }, 0.8)
+      if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__setup = { kind, variant: plan?.chosen?.variant, hops: plan?.chosen?.metrics.hops.map((h) => [h.a, h.b, h.strength, h.faces, h.gap]), layoutSeed: plan?.layoutSeed, candidate: plan?.chosen?.index, fallback: plan?.fallback, ms: plan && Math.round(plan.ms), metrics: plan?.chosen?.metrics }
+    },
+    [game, onReplaced],
+  )
+  /** Opens the setup on a new world (nothing has happened in it), then the guidance `then` after Begin. False if it can't. */
+  const openSetup = useCallback(
+    (then: 'story' | 'tutorial' | null) => {
+      if (!game.pristine) return false
+      // Already open (the first world's setup, asked for twice as the page settles): only what follows it changes.
+      const cur = setupRef.current
+      if (cur) {
+        const next = { ...cur, then: then ?? cur.then }
+        setupRef.current = next
+        setSetup(next)
+        return true
+      }
+      guidedPlan.current = null
+      const s = { kind: startKind.current, plan: null, then }
+      setupRef.current = s
+      setSetup(s)
+      // A frame for the card to appear before the plan's few hundred milliseconds.
+      window.setTimeout(() => chooseStart(startKind.current), 30)
+      return true
+    },
+    [game, chooseStart],
+  )
+  const beginWorld = useCallback(() => {
+    const cur = setupRef.current
+    setupRef.current = null
+    setSetup(null)
+    if (!cur) return
+    findSpot()
+    if (cur.then === 'story') startStory(true)
+    else if (cur.then === 'tutorial') setTutorial(startTutorial())
+  }, [findSpot, startStory])
+
+  // A new world (Begin a New World, or /play opened directly) opens on its setup, then with whatever
+  // guidance the player hasn't had; Continue — a saved world — with neither. Once, when the camera is ready.
   const opened = useRef(false)
   useEffect(() => {
     if (!api || opened.current) return
@@ -644,18 +739,15 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       return
     }
     const g = guidance(prefsRef.current)
-    if (!g.story && !g.tutorial) return
     // After the first frame. Marked as started only when it starts: marked first, a new camera API inside the 60 ms (the
     // viewport mounting twice in development) cancelled the timer, and the opening never began.
     const id = window.setTimeout(() => {
       if (opened.current) return
       opened.current = true
-      findSpot()
-      if (g.story) startStory(true)
-      else setTutorial(startTutorial())
+      openSetup(g.story ? 'story' : g.tutorial ? 'tutorial' : null)
     }, 60)
     return () => window.clearTimeout(id)
-  }, [api, initialBrowse, findSpot, startStory])
+  }, [api, initialBrowse, openSetup])
 
   // Each story card moves the camera to what it is about.
   useEffect(() => {
@@ -719,8 +811,11 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       firstRevision.current = false
       return
     }
+    // The setup's own change of buildings: the same new world, still being set up.
+    if (setupRef.current) return
     setHints([])
     if (session.current?.id) {
+      setStartPlan(null)
       setStory(null)
       setTutorial(null)
       searching.current++
@@ -728,11 +823,22 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       return
     }
     const id = window.setTimeout(() => {
+      // The page's first world is the opening's to set up (with the story or the tutorial after it).
+      if (!opened.current) return
+      // A new world: its setup first, and the tutorial starts over after Begin if it was running.
+      const t = tutorialRef.current
+      const going = !!t && t.step !== 'done' && t.step !== 'skipped'
+      if (openSetup(going ? 'tutorial' : null)) {
+        if (going) setTutorial(null)
+        searching.current++
+        setSpot(null)
+        return
+      }
       findSpot()
-      setTutorial((t) => (t && t.step !== 'done' && t.step !== 'skipped' ? startTutorial() : t))
+      if (going) setTutorial(startTutorial())
     }, 60)
     return () => window.clearTimeout(id)
-  }, [revision, findSpot])
+  }, [revision, findSpot, openSetup])
 
   const replayTutorial = () => {
     setHelpOpen(false)
@@ -764,7 +870,6 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     else void s?.startNew(true)
   }
 
-  const left = report?.left ?? BUDGET
   const steps = [
     { label: 'Plant', done: !!report && (report.bySpecies[0] + report.bySpecies[1] > 0 || report.drapers > 0) },
     { label: 'Sprout', done: (report?.structures ?? 0) > 0 },
@@ -820,8 +925,18 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     hint: hint ? `hint:${hint.id}` : null,
     moment: pill ? `moment:${pill.event.id}` : null,
   }
-  const takeover = covered || !!story
+  const takeover = covered || !!story || !!setup
   const card = visible(held, { takeover, ready })
+  // The build step's block, where the game would take one — worked out again each render, so it
+  // follows the town as it changes (a homesOf and a ring of cells: well under a millisecond).
+  const suggest = guiding?.step === 'build' ? blockSuggestion(game) : null
+  const markedBlock = card === 'coach' && suggest ? suggest : null
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__suggest = suggest
+  })
+  useEffect(() => {
+    api?.markBlock(markedBlock)
+  }, [api, markedBlock?.[0], markedBlock?.[1], markedBlock?.[2]]) // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * What the pill says under its title, if anything: the hint its event brought (the seasons), or —
    * on the first one — where moments go. Marked seen when the pill goes, however it goes.
@@ -849,13 +964,13 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     }
   })
   /** What the tutorial points at in the toolbar. */
-  const coached = story || !guiding ? null : guiding.step === 'plant' ? 'climber' : guiding.step === 'grow' && !guiding.stuck ? (running ? 'speed' : 'play') : guiding.step === 'plants' ? 'plants' : null
+  const coached = story || !guiding ? null : guiding.step === 'plant' ? 'climber' : guiding.step === 'grow' && !guiding.stuck ? (running ? 'speed' : 'play') : guiding.step === 'build' ? (tool === 'build' ? null : 'build') : guiding.step === 'plants' ? 'plants' : null
   const coach = (on: boolean) => (on ? ' is-coached' : '')
   const joining = () => game.living.find((l) => l.matured && l.ends.to)?.id ?? game.living.find((l) => l.ends.to)?.id
 
   return (
-    <div className={`game${photo || draft ? ' is-photo' : ''}${story ? ' is-story' : ''}`}>
-      <BuildViewport game={game} tool={tool} species={species} running={running} speed={speed} stepToken={0} revision={revision} surfaceView="off" onPlanted={onPlanted} onAdvance={applyWeather} look={look} inhabitants={showInhabitants} decorations={showDecorations} onReport={onReport} debug={debug} photo={photo || !!draft} onApi={onApi} observe={observe} />
+    <div className={`game${photo || draft ? ' is-photo' : ''}${story || setup ? ' is-story' : ''}${setup ? ' is-setup' : ''}`}>
+      <BuildViewport game={game} tool={tool} species={species} running={running} speed={speed} stepToken={0} revision={revision} surfaceView="off" onPlanted={onPlanted} onSay={say} onAdvance={applyWeather} look={look} inhabitants={showInhabitants} decorations={showDecorations} onReport={onReport} debug={debug} photo={photo || !!draft || !!setup} onApi={onApi} observe={observe} />
 
       <div className="game-top-left">
         <button type="button" className="game-chip" onClick={exit} aria-label="Leave the game">
@@ -875,16 +990,16 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
             {now.next.emoji} {now.next.name} in {now.left.toLocaleString()} steps
           </p>
         </div>
-        <DebugPanel value={debug} onChange={setDebug} suitabilityFor={species === 1 ? 'Spreader' : species === 0 ? 'Climber' : 'Climber (the Draper hangs from edges and has no wall suitability of its own)'} step={report?.step ?? game.sim.step} />
+        <DebugPanel value={debug} onChange={setDebug} suitabilityFor={species === 1 ? 'Spreader' : species === 0 ? 'Climber' : 'Climber (the Draper hangs from edges and has no wall suitability of its own)'} step={report?.step ?? game.sim.step} start={{ record: game.start, worldSeed: game.seed, plan: startPlan }} placed={report?.placed ?? 0} />
         {/* The one card that isn't a celebration, in the same column: the Debug panel opened above it pushes it down instead of being covered. */}
         <div className="game-slot" {...holdClock}>
           {card === 'coach' && guiding && (
             <CoachCard
               t={guiding}
-              spot={!!spot}
+              spot={guiding.step === 'build' ? !!suggest : !!spot}
               onNext={() => send({ type: 'next' })}
               onSkip={() => send({ type: 'skip' })}
-              onShow={guiding.step === 'meet' && guiding.awake ? () => api?.focus({ kind: 'inhabitant', id: guiding.awake!.id }) : guiding.step === 'plant' && spot ? () => api?.focus({ kind: 'cell', cell: spot.cell }) : null}
+              onShow={guiding.step === 'build' && suggest ? () => api?.focus({ kind: 'block', block: suggest }) : guiding.step === 'plant' && spot ? () => api?.focus({ kind: 'cell', cell: spot.cell }) : null}
             />
           )}
           {card === 'hint' && hint && (
@@ -913,7 +1028,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       </div>
 
       <div className="game-objective" role="status">
-        <p className="game-objective-title">{report?.goal ? 'They’re holding hands!' : 'Get these two buildings holding hands'}</p>
+        <p className="game-objective-title">{report?.goal ? 'They’re holding hands!' : game.buildingCount === 3 ? 'Get all three buildings holding hands' : 'Get these two buildings holding hands'}</p>
         <ol className="game-steps">
           {steps.map((s) => (
             <li key={s.label} className={s.done ? 'is-done' : ''}>
@@ -995,6 +1110,17 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       )}
 
       {story && <StoryCard scenes={story.scenes} index={story.i} onNext={nextScene} onSkip={skipStory} />}
+      {setup && (
+        <SetupCard
+          kind={setup.kind}
+          plan={setup.plan}
+          sleepers={game.residents.filter((r) => r.awakenedAt === null).length}
+          onKind={(k) => chooseStart(k)}
+          onRegenerate={() => chooseStart('guided', true)}
+          onBegin={beginWorld}
+          onLeave={exit}
+        />
+      )}
 
       {card === 'crossing' && crossing && (
         <aside className="game-milestone" {...holdClock} role="status" aria-label={`${crossing.name} made it across`}>
@@ -1024,7 +1150,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
         <div className="game-group">
           <button
             type="button"
-            className={`game-tool${tool === 'build' ? ' is-active' : ''}`}
+            className={`game-tool${tool === 'build' ? ' is-active' : ''}${coach(coached === 'build')}`}
             onClick={() => {
               setTool('build')
               offerHint('build')
@@ -1038,9 +1164,6 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
             <span className="game-tool-icon" aria-hidden="true">✕</span>
             Remove
           </button>
-          <span className={`game-blocks${left <= 3 ? ' is-low' : ''}`} title="Blocks you can still place">
-            <strong>{left}</strong> blocks
-          </span>
         </div>
         <div className="game-group">
           {PLANTS.map((p, k) => (

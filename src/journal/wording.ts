@@ -40,7 +40,7 @@ export function worldLine(e: WorldEvent): string {
   const k = kindOf(e)
   switch (e.type) {
     case 'connection':
-      return 'The two buildings were joined by living architecture.'
+      return 'The buildings were joined by living architecture.'
     case 'season':
       return `The world’s first ${e.season.toLowerCase()}.`
     case 'discovery':

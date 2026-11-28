@@ -118,7 +118,7 @@ test('temper: from the two traits the mind uses, and only when one leans far eno
 
 test('world lines: every milestone kind has words', () => {
   const base = { id: 'w|k', world: 'w', key: 'k', step: 10, season: 'Autumn', year: 1, at: 0, postcards: [], v: 1 } as const
-  assert.equal(worldLine({ ...base, type: 'connection' }), 'The two buildings were joined by living architecture.')
+  assert.equal(worldLine({ ...base, type: 'connection' }), 'The buildings were joined by living architecture.')
   assert.equal(worldLine({ ...base, type: 'season' }), 'The world’s first autumn.')
   assert.match(worldLine({ ...base, type: 'discovery', kind: 'bridge' }), /^The first bridge grew\.$/)
   assert.equal(worldLine({ ...base, type: 'structure', kind: 'balcony' }), 'A balcony formed.')

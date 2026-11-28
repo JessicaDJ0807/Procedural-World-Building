@@ -77,7 +77,7 @@ export function PlayPage({ navigate }: { navigate: (route: Route) => void }) {
         <img src="/project/play-hero.jpg" alt="" />
         <div className="play-hero-text">
           <h1 className="game-display">Wildform</h1>
-          <p className="play-premise">Two buildings that won’t talk to each other. Time to send in the plants.</p>
+          <p className="play-premise">Buildings that won’t talk to each other. Time to send in the plants.</p>
           <p className="play-premise-sub">Help their little inhabitants find their way together.</p>
           <div className="play-actions">
             <button type="button" className="play-button is-primary" onClick={() => play(false)}>

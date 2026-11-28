@@ -1,7 +1,7 @@
 import type { ResidentRecord } from '../inhabitants/homes'
 import type { GrowthState } from '../wildform/growth'
 import type { Draper } from './draper'
-import type { BuildGame, Counters, Environment, GameEvent, LoadableWorld } from './game'
+import type { BuildGame, Counters, Environment, GameEvent, LoadableWorld, StartRecord } from './game'
 import type { Living } from './living'
 import { pathSettings, streamSettings, type LandscapeSettings } from './landscape'
 import type { RescueRecord } from './rescue'
@@ -90,6 +90,13 @@ type BodyV1 = {
    * (game.ts' `residentsInferred`). Where an awake one stands isn't kept: it comes back by its nest.
    */
   residents?: ResidentRecord[]
+  /**
+   * How its starting architecture was made (game.ts' StartRecord): its seed, generator version and
+   * variant. Optional: a world saved before Guided Start has none, and is the lawn's. Only a record —
+   * the blocks are `town` (and each starting block's role, home or intermediate, is its `locked`
+   * byte), so loading a Guided world puts back the blocks it had, never a regenerated layout.
+   */
+  start?: StartRecord
 }
 
 /** A saved world that can't be read: too new, malformed, or missing pieces. */
@@ -166,6 +173,7 @@ export function serializeWorld(game: BuildGame): { head: WorldHead; body: string
     events: game.events,
     simEvents: game.sim.events,
     landscape: { ...game.landscape },
+    start: { ...game.start },
     ...(game.rescues.length ? { rescues: game.rescues.map((r) => ({ ...r })) } : {}),
     // Still to be inferred (an older world, saved again before anyone looked at its nests): saved
     // without, so the next load infers them — rather than saving everyone asleep.
@@ -215,6 +223,19 @@ function landscapeOf(v: unknown): LandscapeSettings | undefined {
   if (!Number.isInteger(seed) || (density !== 'low' && density !== 'medium' && density !== 'high')) return undefined
   // The stream's and paths' parameters, if the world has any: brought into range, the rest defaults.
   return { seed, density, ...(isObject(v.stream) ? { stream: streamSettings(v.stream) } : {}), ...(isObject(v.paths) ? { paths: pathSettings(v.paths) } : {}) }
+}
+
+/** A saved start record, or undefined (an older world, or one that doesn't make sense: then the lawn's). */
+function startOf(v: unknown): StartRecord | undefined {
+  if (!isObject(v)) return undefined
+  if (v.kind === 'minimal') return { kind: 'minimal' }
+  if (v.kind !== 'guided') return undefined
+  const layoutSeed = Number(v.layoutSeed)
+  const version = Number(v.version)
+  const candidate = Number(v.candidate)
+  if (!Number.isInteger(layoutSeed) || !Number.isInteger(version) || !Number.isInteger(candidate)) return undefined
+  const variant = v.variant === 'row' || v.variant === 'pair' ? v.variant : undefined
+  return { kind: 'guided', layoutSeed, version, candidate, fallback: v.fallback === true, ...(variant ? { variant } : {}) }
 }
 
 /** Three non-negative whole counts, or undefined if the save has none (or none that make sense). */
@@ -310,6 +331,7 @@ export function deserializeWorld(rawHead: unknown, bodyText: string): LoadableWo
     events: events(body.events),
     simEvents: events(body.simEvents),
     landscape: landscapeOf(body.landscape),
+    start: startOf(body.start),
     rescues: rescuesOf(body.rescues),
     residents: residentsOf(body.residents),
   }

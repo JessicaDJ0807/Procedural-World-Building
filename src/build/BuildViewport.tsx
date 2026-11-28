@@ -32,6 +32,7 @@ import { D, W } from './town'
 import { DebugLayer, type DebugOptions } from './debugLayer'
 import { TOWN_SCALE } from './townBuilding'
 import { buildTown, cellX, cellZ, worldToCell } from './townMesh'
+import { OPENING_VIEW, openingPosition } from './layout'
 
 export type Tool = 'build' | 'remove' | 'plant'
 
@@ -42,7 +43,7 @@ export type SurfaceView = 'off' | 'climber' | 'spreader' | 'draper'
 export const DRAPER = 2
 
 export type GameReport = {
-  left: number
+  /** The player's blocks: counted for the win card and Debug; there is no budget. */
   placed: number
   step: number
   bySpecies: number[]
@@ -110,6 +111,12 @@ type Props = {
   decorations?: boolean
   /** After a successful planting of Climber or Spreader, with the cell. */
   onPlanted?: (species: number, cell: number) => void
+  /**
+   * Something about building worth saying: a block refused and why (BuildGame.refusal), or that the
+   * town has grown big enough to make each block slow (BuildGame.rebuildMs). Play says it in its own
+   * voice; the Lab shows the note in the scene.
+   */
+  onSay?: (text: string) => void
   onReport: (report: GameReport) => void
   /**
    * The Debug layer (debugLayer.ts): what to draw over the scene, and the simulation's
@@ -140,6 +147,7 @@ export type FocusView =
   | { kind: 'wide' }
   | { kind: 'nest'; resident: number }
   | { kind: 'cell'; cell: number }
+  | { kind: 'block'; block: [number, number, number] }
   | { kind: 'structure'; id: number }
   | { kind: 'inhabitant'; id: number }
 
@@ -161,14 +169,18 @@ export type ViewportApi = {
   focus: (view: FocusView, seconds?: number) => boolean
   /** A ring on a building cell (a place worth planting), or none. */
   mark: (cell: number | null) => void
+  /** A suggested place for a block (grid cell): a glowing block with the pin over it, or none. */
+  markBlock: (block: [number, number, number] | null) => void
 }
 
 /** A press that moves less than this many pixels is a click, not an orbit. */
 const CLICK_SLOP = 5
 const STEPS_PER_SECOND = 8
-const DEBUG_NONE: DebugOptions = { nodes: false, directions: false, suitability: false, radius: false, mutations: false, inhabitants: false, paths: false, paused: false, timeScale: 1, stepToken: 0 }
+const DEBUG_NONE: DebugOptions = { nodes: false, directions: false, suitability: false, radius: false, mutations: false, inhabitants: false, paths: false, layout: false, paused: false, timeScale: 1, stepToken: 0 }
 const MAX_STEPS_PER_FRAME = 24
 const NOTE_MS = 3600
+/** A rebuild this slow (ms) is said, once: with no budget, the town may grow until every block takes a moment. */
+const SLOW_REBUILD_MS = 500
 const GROUND_EVERY = 16
 /** Steps between redraws of the Drapers while they grow. */
 const DRAPER_EVERY = 4
@@ -216,7 +228,7 @@ export function BuildViewport(props: Props) {
     // thickens out to 175: the forest and hills soften with distance. The land reaches 160 and the
     // forest 140, so the haze softens them rather than hiding where they end.
     scene.fog = new THREE.Fog(DAY.haze, 55, 190)
-    const camera = new THREE.PerspectiveCamera(32, container.clientWidth / Math.max(container.clientHeight, 1), 0.3, 420)
+    const camera = new THREE.PerspectiveCamera(OPENING_VIEW.fov, container.clientWidth / Math.max(container.clientHeight, 1), 0.3, 420)
     // The opening view: 16° down, 30 units out from the south-east, aimed just behind and above the
     // two buildings. Aiming above the ground keeps the forested ridge to the
     // north-west in the frame, its tree line against the sky, while the closer distance makes the
@@ -225,8 +237,9 @@ export function BuildViewport(props: Props) {
     // left the buildings small, low in the frame, behind a lot of empty grass.
     // Centred a little east of midway (x −1.2): aimed further west, a grown world's structures on
     // the east building ran into the toolbar at the foot of the frame.
-    const OPENING_TARGET = new THREE.Vector3(-1.2, 3.2, -2.6)
-    camera.position.set(-1.2 + Math.sin(0.63) * Math.cos(0.28) * 31, 3.2 + Math.sin(0.28) * 31, -2.6 + Math.cos(0.63) * Math.cos(0.28) * 31)
+    // The numbers live in layout.ts (OPENING_VIEW), which Guided Start's occlusion check projects through.
+    const OPENING_TARGET = new THREE.Vector3(...OPENING_VIEW.target)
+    camera.position.set(...openingPosition())
     const controls = new OrbitControls(camera, renderer.domElement)
     applyViewControls(controls, { ground: true })
     controls.enableDamping = true
@@ -474,7 +487,6 @@ export function BuildViewport(props: Props) {
       for (const l of game.living) byKind[l.kind]++
       const last = game.living[game.living.length - 1]
       latest.current.onReport({
-        left: game.town.left,
         placed: game.town.placed(),
         step: game.sim.step,
         bySpecies: [0, 1].map((k) => g.coverageOf(k)),
@@ -782,11 +794,13 @@ export function BuildViewport(props: Props) {
       }
       const t = pick(event)
       const removing = tool === 'remove' || shift
-      const cell = removing ? (t.remove && !game.town.isLocked(...t.remove) ? t.remove : null) : game.town.left > 0 ? t.add : null
+      const cell = removing ? (t.remove && !game.town.isLocked(...t.remove) ? t.remove : null) : t.add
       ghost.visible = !!cell
       if (cell) {
         ghost.position.set(cellX(cell[0]), cell[1] + 0.5, cellZ(cell[2]))
-        ghostMaterial.color.set(removing ? '#e06a5a' : '#ffffff')
+        // Red where a click would take a block away — or wouldn't place one, because it would make
+        // the two homes one building (BuildGame.edit refuses it, and says why).
+        ghostMaterial.color.set(removing || game.wouldJoinHomes(...cell) ? '#e06a5a' : '#ffffff')
       }
       loop.wake()
     }
@@ -813,6 +827,7 @@ export function BuildViewport(props: Props) {
       loop.wake()
     }
 
+    let slowSaid = false
     let down: { x: number; y: number; button: number } | null = null
     const onDown = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY, button: e.button }
@@ -869,8 +884,20 @@ export function BuildViewport(props: Props) {
       const t = pick(e)
       let changed = false
       if (remove && t.remove) changed = game.edit(...t.remove, 0)
-      else if (!remove && button === 0 && t.add) changed = game.edit(...t.add, game.town.colourFor(...t.add, t.remove))
+      else if (!remove && button === 0 && t.add) {
+        changed = game.edit(...t.add, game.town.colourFor(...t.add, t.remove))
+        // Refused for a reason worth saying (it would join the homes with blocks): said where it was clicked.
+        if (!changed && game.refusal) {
+          note(game.refusal, [cellX(t.add[0]) * TOWN_SCALE, (t.add[1] + 1) * TOWN_SCALE, cellZ(t.add[2]) * TOWN_SCALE], [0, 0, 0])
+          latest.current.onSay?.(game.refusal)
+        }
+      }
       if (changed) refresh()
+      // Said once a visit: blocks aren't rationed, so a big town is allowed to be slow — and told so.
+      if (changed && !slowSaid && game.rebuildMs > SLOW_REBUILD_MS) {
+        slowSaid = true
+        latest.current.onSay?.(`Big town! Each block now takes ${(game.rebuildMs / 1000).toFixed(1)} s to rebuild the plants’ surfaces.`)
+      }
       showGhost(e)
     }
     const onMove = (e: PointerEvent) => {
@@ -1047,8 +1074,21 @@ export function BuildViewport(props: Props) {
       // Dev only: edit, plant and run exactly, and place the camera — for checks and figures.
       const w = window as unknown as Record<string, unknown>
       w.__buildGame = game
+      // A point in town units (a block is one) to client pixels: for headless checks that click where a player would.
+      w.__project = (x: number, y: number, z: number) => {
+        const v = new THREE.Vector3(x, y, z).project(camera)
+        const r = container.getBoundingClientRect()
+        return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]
+      }
       w.__buildPopulation = population
       w.__buildRefresh = refresh
+      // The camera, placed exactly (town units): for figures from views a player would orbit to.
+      w.__buildView = (target: [number, number, number], position: [number, number, number]) => {
+        controls.target.set(...target)
+        camera.position.set(...position)
+        controls.update()
+        loop.wake()
+      }
       w.__inhabitants = population
       w.__debugLayer = debugLayer
       w.__debugTiming = timing
@@ -1126,7 +1166,7 @@ export function BuildViewport(props: Props) {
       const maxBuffer = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number, 8192)
       const ratio = Math.max(0.5, Math.min(longSide / Math.max(w, h), maxBuffer / Math.max(w, h)))
       // Nothing that is the interface: the ghost block, the cursor's marker, the debug overlays.
-      const hide: [THREE.Object3D, boolean][] = [ghost, marker, spotRing, debugLayer.group].map((o) => [o, o.visible])
+      const hide: [THREE.Object3D, boolean][] = [ghost, marker, spotRing, suggestBlock, debugLayer.group].map((o) => [o, o.visible])
       for (const [o] of hide) o.visible = false
       // Drawn once at the photo's size and copied in the same task — before the browser can clear
       // a WebGL canvas (no preserveDrawingBuffer, so nothing is kept every frame for this).
@@ -1312,6 +1352,10 @@ export function BuildViewport(props: Props) {
       } else if (view.kind === 'cell') {
         const b = game.building
         if (view.cell >= 0 && view.cell < b.count) v = wallView([b.px[view.cell], b.py[view.cell], b.pz[view.cell]], [b.nx[view.cell], b.ny[view.cell], b.nz[view.cell]], 0.8)
+      } else if (view.kind === 'block') {
+        // From the opening view's side (the south-east), a little above: the block and both buildings either side of it.
+        const [x, y, z] = view.block
+        v = wallView([cellX(x) * TOWN_SCALE, y * TOWN_SCALE, cellZ(z) * TOWN_SCALE], [0.6, 0, 0.8], 0.5)
       } else if (view.kind === 'structure') {
         const l = game.living.find((x) => x.id === view.id)
         if (l) v = structureView(l)
@@ -1407,8 +1451,37 @@ export function BuildViewport(props: Props) {
     grown.add(spotRing)
     const pinBase = new THREE.Vector3()
     let markTime = 0
+    // The Build step's suggestion: a glowing block where one can go, and the same pin over it. In town
+    // units (a block is one), so it sits exactly where the build ghost would.
+    const suggestMaterial = new THREE.MeshBasicMaterial({ color: '#ffd36b', transparent: true, opacity: 0.5, depthWrite: false })
+    const suggestEdges = new THREE.LineBasicMaterial({ color: '#fff3c9', transparent: true, opacity: 0.95 })
+    const suggestBlock = new THREE.Group()
+    const suggestBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), suggestMaterial)
+    suggestBox.renderOrder = 9
+    suggestBlock.add(suggestBox, new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02, 1.02, 1.02)), suggestEdges))
+    const suggestPin = new THREE.Sprite(spotPin.material)
+    suggestPin.scale.copy(spotPin.scale).multiplyScalar(1 / TOWN_SCALE)
+    suggestPin.center.set(0.5, 0)
+    suggestPin.renderOrder = 10
+    suggestBlock.add(suggestPin)
+    suggestBlock.visible = false
+    scene.add(suggestBlock)
+    const stepSuggest = (delta: number) => {
+      if (!suggestBlock.visible) return false
+      const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (still) {
+        suggestPin.position.set(0, 0.75, 0)
+        suggestMaterial.opacity = 0.5
+        return false
+      }
+      markTime += delta
+      suggestPin.position.set(0, 0.75 + 0.07 * Math.sin(markTime * 3), 0)
+      suggestMaterial.opacity = 0.35 + 0.25 * (0.5 + 0.5 * Math.sin(markTime * 2.2))
+      return true
+    }
     stepMarker = (delta) => {
-      if (!spotRing.visible) return false
+      const suggesting = stepSuggest(delta)
+      if (!spotRing.visible) return suggesting
       const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
       if (still) {
         spotPin.position.copy(pinBase)
@@ -1465,6 +1538,14 @@ export function BuildViewport(props: Props) {
       agents: () => population?.agents ?? [],
       focus,
       mark,
+      markBlock: (block) => {
+        suggestBlock.visible = !!block
+        if (block) {
+          suggestBlock.position.set(cellX(block[0]), block[1] + 0.5, cellZ(block[2]))
+          markTime = 0
+        }
+        loop.wake()
+      },
     }
     latest.current.onApi?.(photoApi)
 

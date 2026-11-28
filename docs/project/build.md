@@ -8,7 +8,7 @@ architecture, and plants grow the rest.*
     build → plant → grow → plants meet → living architecture → build again
 
 The design idea: **the player controls the starting conditions, but not the
-exact final form.** Where rigid blocks go, from a budget, and where seeds go,
+exact final form.** Where rigid blocks go and where seeds go
 are the player's; what the plants make of them is the simulation's.
 
 ![The lawn scenario played out under a clear sky: the three-storey west building and two-storey east building, a one-column stepping-stone tower between them, and a living bridge arching from each building to the tower, with a balcony-pod on the tower. Teal Draper curtains hang from the roof edges and a ledge of the west and east buildings and from the tower's roof, and under the west bridge where a curtain spread onto it; patchy beds of ground cover spread from the foot of the tower and the east building](../images/build-living.jpg)
@@ -43,8 +43,12 @@ A lawn, and two existing buildings on it: a three-storey block to the west
 and a two-storey block to the east, **eight columns apart**. They are free,
 and can't be removed.
 
-**Goal: join the two buildings with living architecture, using no more than
-30 blocks — and keep them two buildings.**
+**Goal: join the two buildings with living architecture — and keep them two
+buildings.**
+
+*(This was "using no more than 30 blocks" until the budget was removed: blocks are now as many as
+the player likes, and the rule the budget stood in for is enforced instead — a block that would
+make the two homes one building isn't placed. See* Rigid architecture *below.)*
 
 A living bridge reaches about five columns, so the plants can't do it alone.
 The player has to bring the buildings within reach, and that is the decision:
@@ -59,13 +63,20 @@ The player has to bring the buildings within reach, and that is the decision:
 The first version stood the buildings four columns apart: both bridges grew
 without a block spent, and there was no decision to make.
 
+This is **Minimal Start**. A new world in Play can instead start on two
+generated building groups, **Guided Start** ([guided-start.md](guided-start.md)),
+6–8 blocks apart on the same reasoning. Either way, "the two buildings" are
+the world's first two homes: its locked blocks in two connected groups
+(`BuildGame.goalEnds`). The goal once read two fixed cells, the lawn's west
+and east blocks, which only the lawn had.
+
 ## Two kinds of architecture
 
 | | Rigid | Living |
 | --- | --- | --- |
 | Made by | the player, block by block | the plants, where they meet |
 | Comes | at once | over hundreds of steps, in stages |
-| Costs | one block from the budget each | time, and the right conditions |
+| Costs | nothing — as many as you like, none joining the homes | time, and the right conditions |
 | Form | modular, predictable | decided by the plants and the context |
 | Looks | clean boxes, warm stone, muted terracotta roofs | irregular decks, fibrous below and stone with moss above, on roots |
 
@@ -86,7 +97,15 @@ Townscaper's interaction: the player only places and removes blocks on a
   where the growth model has one;
 - a stone **footing** into the lawn.
 
-Each block the player places costs one of 30. A new block takes the colour of
+There is no budget: the player places as many blocks as they like (the 14 × 14 × 8 grid is the
+bound), and removing one is free. One rule: **no block may make the two homes one building**
+(`BuildGame.edit`, `wouldJoinHomes`). The ghost turns red over such a cell, and a click says why
+instead of placing it — in Play as a line in the game's voice, in the Lab beside the click. It
+reads the town's masses with the block in and out, so a block may extend a home toward the other,
+or onto a building between them, but never close the last gap; that is the plants' to do. The
+budget was 30 blocks, and three of them won (a stepping-stone tower): it rationed blocks without
+protecting the goal, which blocks could still have short-circuited had the goal not refused to count
+them. A new block takes the colour of
 the block it was placed against, so a house stays one colour; on open ground
 a stone from the Site's palette. The sky and light are a clear day of the
 page's own (see *Sky and light*).
@@ -1104,11 +1123,11 @@ player asks:
 1. **Goal.** The objective, and a four-step progress strip: plant → node →
    mature → join. Under it, living connections and whether West ↔ East are
    joined, and one hint while the goal is open. On completion it becomes a
-   completion block: *✓ Goal complete — West ↔ East connected, with n of
-   30 blocks*. There is no target count of connections, because it depends
+   completion block: *✓ Goal complete — The homes connected, with n blocks
+   placed*. There is no target count of connections, because it depends
    on the layout: a wing needs one link, a stepping-stone tower two.
 2. **Mode.** Build / Remove / Plant. The active mode gets a tint and a short
-   accent bar. Below that, the block budget, then the quieter secondary
+   accent bar. Below that, the count of blocks placed (no budget), then the quieter secondary
    actions Undo / Clear / Restart.
 3. **Plant behavior.** Climber ↑ (*climbs, follows edges*), Spreader ↔
    (*spreads, seeks light*), Draper ↓ (*hangs from edges, follows gravity*).
@@ -1138,6 +1157,14 @@ player asks:
    Balcony 4 — Climber + Spreader · 3 bridges, 1 balcony*. Below it, the
    mutation rules in a fold-out.
 8. **Events.** The last three by default, and *Show history* for up to 40.
+9. **Guided Start** (under Environment). The generator's experiment: its
+   parameters (the gap's range, height and roof variation, density) and a
+   layout seed. **Generate candidates** lists every candidate it built, each
+   with the checks that refused it, its scores, how much of it Play's opening
+   view hides, and whether it was built as a world. **Use** puts any of them,
+   refused ones included, into this world to look at. Only an untouched world
+   takes one: Restart makes one.
+   [guided-start.md](guided-start.md#debug-and-the-lab)
 
 The camera follows the app's convention: drag rotates, right-drag moves, scroll zooms — a short click is a click, so a left-drag never places a block. Right-click removes a block with any tool; a white ghost shows where a block
 will go, red what will be removed. A label appears in the scene beside a new
@@ -1234,7 +1261,7 @@ these cases (`tests/seeds.test.ts`).
 
 | File | What it holds |
 | --- | --- |
-| `town.ts` | The grid, the existing (locked) blocks, the budget, masses, undo, the lawn scenario |
+| `town.ts` | The grid, the existing (locked) blocks and their roles (home, intermediate), masses, undo, the lawn scenario |
 | `townMesh.ts` | The rigid rules: walls, windows, doors, roofs, arches, stilts, string courses, footings |
 | `townBuilding.ts` | The town as growth cells for the plants |
 | `lawn.ts` | The lawn: gentle relief, mown stripes over the grid |
@@ -1351,8 +1378,8 @@ plant layer kept.
   for a stitch, so growth near a stitch is a little less connected there.
 - **Spreader + Layered is rare.** It needs a Spreader to grow onto a two-layer
   stack, which takes a long time; a player waiting for a terrace waits.
-- **The strategy is cheap.** Three blocks of thirty win; the budget will want
-  tuning once there is more to spend it on.
+- **The strategy was cheap.** Three blocks of thirty won. The budget is gone
+  now; what keeps the goal a living one is the rule against joining the homes.
 - **One scenario**, a lawn; no hills, water or seasons.
 
 ## Notes

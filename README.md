@@ -5,10 +5,10 @@
 Jessica Hsiao · Procedural World Building — coursework for a weekly design
 course, built with React, TypeScript and Three.js.
 
-![Wildform's welcome page: a world grown in the game — clusters of buildings covered in Climber and Spreader, with a spiralling scaffold, balconies, a bridge and a suspended walkway — beside the title, "Two buildings that won't talk to each other. Time to send in the plants.", "Help their little inhabitants find their way together.", and the buttons Begin a New World, Continue and How to Play](docs/images/onboarding-welcome.jpg)
+![Wildform's welcome page: a world grown in the game — clusters of buildings covered in Climber and Spreader, with a spiralling scaffold, balconies, a bridge and a suspended walkway — beside the title, "Buildings that won't talk to each other. Time to send in the plants.", "Help their little inhabitants find their way together.", and the buttons Begin a New World and How to Play](docs/images/onboarding-welcome.jpg)
 
-**Wildform** is a procedural building game. The player builds a little — rigid
-blocks from a budget of thirty — and plants a lot: **Climber**, which climbs
+**Wildform** is a procedural building game. The player builds — rigid blocks,
+as many as they like, but never joining the two homes — and plants a lot: **Climber**, which climbs
 and follows edges; **Spreader**, which spreads toward the light; and
 **Draper**, which hangs from edges and falls with gravity. Where the plants
 meet and pile up, they grow **living architecture** the player never draws:
@@ -114,7 +114,7 @@ the player places to the living architecture the plants grow, and back:
 
 | Stage | Technique | How it works |
 | --- | --- | --- |
-| **Blocks** | Voxel grid · flood fill · union–find | A 14 × 14 × 8 grid and a 30-block budget. A flood fill finds the separate buildings; a union–find over mature structures says whether west and east are joined. |
+| **Blocks** | Voxel grid · flood fill · union–find | A 14 × 14 × 8 grid, no block budget. A flood fill finds the separate buildings; a union–find over mature structures says whether the two homes are joined; a block that would make them one building isn't placed. |
 | **Building rules** | Deterministic adjacency rules | Each block reads its neighbours: walls and windows on open sides, a door on the ground floor, a hip, gable or flat roof by the neighbours at its height, arches, stilts, ledges — the Townscaper idea. Not Wave Function Collapse: every neighbourhood has exactly one answer, so a player can predict what a click builds. |
 | **Growth cells** | Surface sampling · nearest-neighbour graph | Every wall and roof is sampled into 0.25-unit cells (12 × 12 a block face), each joined to its eight nearest neighbours across the surface. Pitched roofs and mature structures are added as patches stitched to the walls beside them. |
 | **Fields** | Ray-cast shadows · runoff simulation · BFS features | Sunlight from a 38° sun with exact shadow rays against every building; moisture from rain running down each wall, caught by ledges, draining onto roofs; "something to hold" from a search out from frames, ledges and corners. |
@@ -147,10 +147,14 @@ The project is the app's **Project** section, nine pages:
 - **Overview** — what Wildform is: the loop, the behaviors, living
   architecture, the challenge, and future environments (not built).
 - **Play** — the game, full-screen at `/play`, and the page to try first: a
-  welcome page (Begin a New World, Continue, How to Play), a four-card story
+  welcome page (Begin a New World, Continue, How to Play); a new world's
+  **Guided Start** — a small neighbourhood generated for it: two homes, a tall
+  one and a terraced one, in a loose row with a smaller building between, every
+  gap within a living bridge's reach, previewed and regenerated before it begins
+  (or the lawn's two blocks, Minimal Start); a four-card story
   told over the real world and a five-step tutorial that teaches by playing —
   its first seed suggested on a spot tried on a copy of the world, so it grows
-  and wakes someone — hints that wait until they matter, a goal always on
+  and wakes someone; its fourth step a first block, by the weakest gap — hints that wait until they matter, a goal always on
   screen, a playful voice, the seasons, the
   inhabitants — asleep in nests until the player's planting wakes them —
   blocks and seeds counted, and a proper win. A **Debug** panel
@@ -160,10 +164,11 @@ The project is the app's **Project** section, nine pages:
   time for a picture, made into a postcard; the **World Journal** keeps them,
   with each inhabitant's firsts under its name and the living architecture
   grown so far — and the game offers to keep its milestones as they happen.
-  [`play.md`](docs/project/play.md) · [`onboarding.md`](docs/project/onboarding.md) · [`journal.md`](docs/project/journal.md)
+  [`play.md`](docs/project/play.md) · [`guided-start.md`](docs/project/guided-start.md) · [`onboarding.md`](docs/project/onboarding.md) · [`journal.md`](docs/project/journal.md)
 - **Lab** — the same game with every control and number showing, the weather
-  sliders and the river's and footpaths' parameters included: for taking it
-  apart. [`build.md`](docs/project/build.md)
+  sliders, the river's and footpaths' parameters and the Guided Start
+  generator's (every candidate, and why it passed or not) included: for taking
+  it apart. [`build.md`](docs/project/build.md)
 - **How it works** — every mechanism in the order the data flows, each with its
   technique, how it works, its key numbers and its code.
   [`how-it-works.md`](docs/project/how-it-works.md)
@@ -447,7 +452,9 @@ src/
 │   ├── sunPath.ts            The real sun's path over a day, and each cell's sun hours
 │   └── green.css             Shared sidebar, legend and ramp styles for Build, Explore and Site
 ├── build/                    Project Build: the gameplay prototype
-│   ├── town.ts               The grid, existing blocks, the budget, masses, the lawn scenario
+│   ├── town.ts               The grid, existing blocks and their roles, masses, the lawn scenario, who owns a block
+│   ├── layout.ts             Guided Start's grammar: Staggered Row and Compact Pair, the reach graph, the grid's checks, scores
+│   ├── guidedStart.ts        Guided Start's selection: candidates built as worlds, floors, the fallback
 │   ├── townMesh.ts           The rigid rules: walls, windows, roofs, arches, stilts, ledges
 │   ├── townBuilding.ts       The town as growth cells for the plants
 │   ├── lawn.ts               The lawn, and its drawn surface for anything laid on it
@@ -456,6 +463,7 @@ src/
 │   ├── landscapeDecor.ts     The land drawn: trees, decorations, water, paths, their seasons
 │   ├── landscapePrefs.ts     Show decorations: a display preference shared by Play and the Lab
 │   ├── LandLinesPanel.tsx    The Lab's river and footpath sliders
+│   ├── GuidedStartPanel.tsx  The Lab's Guided Start experiment: parameters, candidates, why
 │   ├── living.ts             Mutation nodes and what grows from each combination
 │   ├── draperLiving.ts       The Draper's meetings, read from its curtain: root column, hanging pod, suspended walkway
 │   ├── livingMesh.ts         Living architecture drawn, grown in stages
@@ -467,7 +475,7 @@ src/
 │   ├── seasonFx.ts           The seasons made visible: leaf tint, lawn, sky, light, weather particles
 │   ├── rescue.ts             A rescue's ground: the record, the lawn route, the patch, the pull
 │   ├── debugLayer.ts         Play's Debug overlays: the simulation's own data, drawn over the scene
-│   ├── game.ts               One game, carried through every edit; the goal; seeds planted
+│   ├── game.ts               One game, carried through every edit; the goal; seeds planted; its start
 │   ├── worldState.ts         A world as data: what is saved, read back and checked
 │   ├── WorldMenu.tsx         Save, Save as, New world, My worlds, unsaved changes
 │   ├── BuildViewport.tsx     The scene, tools and picking
@@ -476,8 +484,8 @@ src/
 ├── game/                     Project Play: Wildform as a game, full-screen
 │   ├── PlayPage.tsx          The welcome page: Begin a New World, Continue, How to Play
 │   ├── GamePage.tsx          The game: HUD, the opening, the voice, seasons, seeds, the win
-│   ├── onboarding.ts         The opening's state machine, story, hints, stored record, first spot
-│   ├── Guide.tsx             The story card, the tutorial's coach, a hint card
+│   ├── onboarding.ts         The opening's state machine, story, hints, stored record, first spot, first block
+│   ├── Guide.tsx             A new world's setup card, the story card, the tutorial's coach, a hint card
 │   ├── HowToPlay.tsx         How to Play, on the welcome page and in Help
 │   ├── narrator.ts           Logged events said playfully; planting verdicts
 │   ├── seasons.ts            The four seasons, eased; the badge's words; moods
@@ -606,6 +614,7 @@ docs/
 │   ├── how-it-works.md
 │   ├── wildform.md
 │   ├── play.md
+│   ├── guided-start.md
 │   ├── onboarding.md
 │   ├── journal.md
 │   ├── build.md
@@ -633,7 +642,8 @@ tests/
 ├── rescue.test.ts            Rescue: A–E, bare lawn never walkable, touching isn't joining, save and load, untouched without one
 ├── homes.test.ts             Homes: four per world, nests on their buildings, no waking without local green, waking once, winter, save and older worlds
 ├── debug.test.ts             The Debug layer reads the game's own answers and changes nothing
-├── onboarding.test.ts        The opening: tutorial steps on the game's reports, skipping, a stuck seed, the stored record, a first spot that grows and wakes
+├── onboarding.test.ts        The opening: tutorial steps on the game's reports, the build step, skipping, a stuck seed, the stored record, a first spot that grows and wakes
+├── guidedStart.test.ts       Guided Start over 33 plans: seeded, varied, compact, separate with a plant-only path, nobody's home between, places to plant, nests, no budget, no block shortcut, setup, save and load, older worlds, the fallbacks
 ├── journal.test.ts           The journal's events: quiet on opening, dated by formation, once each, renamed on first save, inhabitants' firsts, names
 ├── seeds.test.ts             Seed counting: planting, refusals, growth, undo, save and load (npm test)
 ├── agents.test.ts            Topic 9: determinism, no agent in a wall, states, evaporation, emergence, blocks, saved shape

@@ -1,7 +1,7 @@
 import type { BuildGame } from '../build/game'
 import { toTown, type V3 } from '../build/living'
 import { SURFACE } from '../build/surfaces'
-import { D, H, Town, W } from '../build/town'
+import { D, H, LOCK, Town, W } from '../build/town'
 import { TOWN_SCALE } from '../build/townBuilding'
 import { GLASS, LEDGE } from '../green/building'
 import { spawn, type Inhabitant } from './agent'
@@ -80,7 +80,8 @@ export function blockCentre(i: number): V3 {
 }
 
 /**
- * The home buildings: the locked blocks, in connected groups. Not the town's
+ * The home buildings: the locked blocks that are a home's (LOCK.home — not a Guided Start's
+ * intermediate volumes, which are nobody's home), in connected groups. Not the town's
  * masses — the player's blocks can join two buildings into one mass, and a
  * home must stay the same building whatever is built against it. West to east
  * (then north to south), so the first home is always the same one.
@@ -89,7 +90,7 @@ export function homesOf(town: Town): Home[] {
   const seen = new Uint8Array(W * H * D)
   const homes: Home[] = []
   for (let start = 0; start < seen.length; start++) {
-    if (!town.locked[start] || !town.cells[start] || seen[start]) continue
+    if (town.locked[start] !== LOCK.home || !town.cells[start] || seen[start]) continue
     const blocks = new Set<number>()
     const stack = [start]
     seen[start] = 1
@@ -102,7 +103,7 @@ export function homesOf(town: Town): Home[] {
       for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
         if (!town.inBounds(x + dx, y + dy, z + dz)) continue
         const j = Town.index(x + dx, y + dy, z + dz)
-        if (town.locked[j] && town.cells[j] && !seen[j]) {
+        if (town.locked[j] === LOCK.home && town.cells[j] && !seen[j]) {
           seen[j] = 1
           stack.push(j)
         }
@@ -120,7 +121,7 @@ export function homesOf(town: Town): Home[] {
   homes.sort((a, b) => a.centre[0] - b.centre[0] || a.centre[2] - b.centre[2])
   homes.forEach((h, k) => {
     h.id = k
-    h.name = homes.length === 2 ? (k === 0 ? 'the west building' : 'the east building') : `building ${k + 1}`
+    h.name = homes.length === 2 ? (k === 0 ? 'the west building' : 'the east building') : homes.length === 3 ? ['the west building', 'the middle building', 'the east building'][k] : `building ${k + 1}`
   })
   return homes
 }

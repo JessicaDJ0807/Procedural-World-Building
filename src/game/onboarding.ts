@@ -1,5 +1,8 @@
 import type { BuildGame } from '../build/game'
+import { toTown } from '../build/living'
+import { D, Town, W } from '../build/town'
 import { FRAME, GLASS } from '../green/building'
+import { startGroups, worldHops } from '../build/guidedStart'
 
 /**
  * Wildform's first minutes: the opening story, the guided first play, and the
@@ -30,9 +33,9 @@ export type Scene = { text: string; view: 'wide' | 'nest' | 'spot' | 'overview' 
  * are about the sleepers and only say so when there are sleepers — a world
  * whose inhabitants are all awake (or has none) gets the line that is true.
  */
-export function storyScenes(sleepers: number, spot: boolean): Scene[] {
+export function storyScenes(sleepers: number, spot: boolean, buildings = 2): Scene[] {
   return [
-    { text: 'Two little buildings stand apart.', view: 'wide' },
+    { text: buildings === 3 ? 'Three little buildings stand apart.' : 'Two little buildings stand apart.', view: 'wide' },
     sleepers > 0
       ? { text: `Inside, ${sleepers === 1 ? 'a tiny inhabitant is' : 'a few tiny inhabitants are'} sleeping.`, view: 'nest' }
       : { text: 'A few tiny inhabitants live here.', view: 'overview' },
@@ -43,8 +46,15 @@ export function storyScenes(sleepers: number, spot: boolean): Scene[] {
 
 // ---------------------------------------------------------------- the tutorial
 
-export type StepId = 'look' | 'plant' | 'grow' | 'meet' | 'plants'
-export const STEPS: StepId[] = ['look', 'plant', 'grow', 'meet', 'plants']
+/**
+ * Look, plant, grow, build, then the other plants — and then the player's own. Building is taught
+ * as a step of its own because changing the architecture is half the game: the plants grow on
+ * what the player builds, and a block toward the gap is a step the plants can't take alone.
+ * (There was a "meet" step that waited for someone to wake; waking is the player's to discover
+ * now, and is said in the game's own voice when it happens.)
+ */
+export type StepId = 'look' | 'plant' | 'grow' | 'build' | 'plants'
+export const STEPS: StepId[] = ['look', 'plant', 'grow', 'build', 'plants']
 
 /**
  * Cells of new growth that count as "it's growing": enough to see. Measured on
@@ -69,8 +79,10 @@ export type Tutorial = {
   /** New cells since then, and whether that is too few for too long. */
   grown: number
   stuck: boolean
-  /** Someone awake — as soon as anyone is, whichever step it is on — for the meet step to name. */
+  /** Someone awake — as soon as anyone is, whichever step it is on. */
   awake: { id: number; name: string } | null
+  /** A block placed while the tutorial ran, at any step: the build step is then already done. */
+  built: boolean
 }
 
 /** What the tutorial listens to: the card's own buttons, and what the game reports. */
@@ -78,27 +90,31 @@ export type Signal =
   | { type: 'next' }
   | { type: 'skip' }
   /** A seed went in: the game's count of plantings rose (any plant — a Spreader first counts too). */
-  | { type: 'plant_placed' }
+  | { type: 'plant_placed'; species?: number }
+  /** A block went in: the game's count of the player's blocks rose (the build tool, an edit that took). */
+  | { type: 'block_placed' }
   /** The growth as it stands: cells grown by every plant, and the simulation step. */
   | { type: 'growth'; cells: number; step: number }
   /** An inhabitant is awake (or already was): `game.residents`, named. */
   | { type: 'inhabitant_awakened'; id: number; name: string }
 
-export const startTutorial = (): Tutorial => ({ step: 'look', grownFrom: null, stepFrom: null, grown: 0, stuck: false, awake: null })
+export const startTutorial = (): Tutorial => ({ step: 'look', grownFrom: null, stepFrom: null, grown: 0, stuck: false, awake: null, built: false })
 
 const after = (s: StepId): StepId | 'done' => STEPS[STEPS.indexOf(s) + 1] ?? 'done'
 
 /**
  * One signal in, the tutorial after it. Each step ends on what it teaches
  * being done, however it was done: a planting during "look around" moves past
- * the planting step too; someone already awake is recognised, not waited for.
- * The meet step can always be passed (`next`) — waking depends on where the
- * player planted, and nobody should be trapped waiting for it.
+ * the planting step too; a block placed before the build step is recognised,
+ * not asked for again. The build step can always be passed (`next`) — and the
+ * last ends on a Spreader or a Draper going in, or on the player's say-so; no
+ * step waits for a mutation or for anyone to wake, which depend on the plants.
  */
 export function advance(t: Tutorial, s: Signal): Tutorial {
   if (t.step === 'done' || t.step === 'skipped') return t
   if (s.type === 'skip') return { ...t, step: 'skipped' }
   if (s.type === 'inhabitant_awakened') return t.awake ? t : { ...t, awake: { id: s.id, name: s.name } }
+  if (s.type === 'block_placed' && t.step !== 'build') return t.built ? t : { ...t, built: true }
   switch (t.step) {
     case 'look':
       if (s.type === 'next') return { ...t, step: 'plant' }
@@ -110,32 +126,38 @@ export function advance(t: Tutorial, s: Signal): Tutorial {
       if (s.type !== 'growth') return t
       if (t.grownFrom === null || t.stepFrom === null) return { ...t, grownFrom: s.cells, stepFrom: s.step, grown: 0 }
       const grown = Math.max(0, s.cells - t.grownFrom)
-      if (grown >= GROW_CELLS) return { ...t, step: 'meet', grown, stuck: false }
+      if (grown >= GROW_CELLS) return { ...t, step: t.built ? 'plants' : 'build', grown, stuck: false }
       return { ...t, grown, stuck: grown < STUCK_CELLS && s.step - t.stepFrom >= STUCK_STEPS }
     }
-    case 'meet':
+    case 'build':
+      return s.type === 'block_placed' ? { ...t, step: 'plants', built: true } : s.type === 'next' ? { ...t, step: 'plants' } : t
     case 'plants':
+      if (s.type === 'plant_placed' && (s.species === 1 || s.species === 2)) return { ...t, step: 'done' }
       return s.type === 'next' ? { ...t, step: after(t.step) } : t
   }
 }
 
-/** The card for a step: a title, one playful line, one thing to do. */
+/** The card for a step: a title, one playful line, one thing to do. `spot`: whether the step's suggestion (a first spot, a block) is marked. */
 export function card(t: Tutorial, spot = true): { title: string; line: string; todo: string } | null {
   switch (t.step) {
     case 'look':
-      return { title: 'Look around', line: 'Two buildings. Two little communities. Take a look around!', todo: 'Drag to turn, right-drag to move, scroll or pinch to zoom.' }
+      return { title: 'Look around', line: 'The buildings stand apart. Their little inhabitants are asleep — and one day, greenery might join them.', todo: 'Drag to turn, right-drag to move, scroll or pinch to zoom.' }
     case 'plant':
       return { title: 'Plant your first seed', line: 'These buildings could use a little greenery.', todo: spot ? 'Choose Climber and click a building wall — the glowing spot under the 🌱 pin is a good one.' : 'Choose Climber and click a building wall — a sunny one, near a nest.' }
     case 'grow':
       return t.stuck
         ? { title: 'Hmm, nothing’s spreading', line: 'That spot is too dry or too dark for it.', todo: spot ? 'Try another wall — the glowing spot under the 🌱 pin is one it likes.' : 'Try another wall, a sunnier one.' }
         : { title: 'Let it grow', line: 'Let’s see what grows!', todo: 'Press ▶ to start time, and ⏩ to speed it up.' }
-    case 'meet':
-      return t.awake
-        ? { title: `${t.awake.name} is awake!`, line: 'Your little inhabitants explore on their own.', todo: 'They can only walk on green — so where you plant is where they can go.' }
-        : { title: 'Someone’s stirring…', line: 'A sleeper wakes when the green round its nest is thick enough to live in.', todo: 'Keep it growing by a nest — or carry on and meet them later.' }
+    case 'build':
+      return {
+        title: 'Build a little',
+        line: 'Buildings shape where plants can grow. Try adding a block to give them somewhere new to reach.',
+        todo: spot
+          ? 'Choose ▣ Build and click the glowing block. A new wall to climb, a roof to spread on, a step across a gap — what grows there is the plants’ call.'
+          : 'Choose ▣ Build and click the lawn beside a building. A new wall to climb, a roof to spread on — what grows there is the plants’ call.',
+      }
     case 'plants':
-      return { title: 'What happens when they meet?', line: 'Different plants grow in different ways.', todo: 'Mix them where they’ll meet, and see what they build.' }
+      return { title: 'What happens when they meet?', line: 'Different plants grow in different ways — and where they meet, they build.', todo: 'Try a Spreader on a flat roof, or a Draper from an edge, near your Climber.' }
     default:
       return null
   }
@@ -151,7 +173,7 @@ export function card(t: Tutorial, spot = true): { title: string; line: string; t
 export type HintId = 'build' | 'mutation' | 'season' | 'postcard' | 'save'
 
 export const HINTS: Record<HintId, { title: string; text: string }> = {
-  build: { title: 'Need a little more room?', text: 'Click the lawn or a block to add one — plants grow on blocks too. Right-click (or Remove) takes one away. Plants reach about five columns; these buildings are eight apart.' },
+  build: { title: 'Need a little more room?', text: 'Click the lawn or a block to add one — as many as you like; plants grow on blocks too. Right-click (or Remove) takes one away. Blocks can reach toward the other home, but never join it: that has to be the plants.' },
   mutation: { title: 'When plants meet, surprising things can happen!', text: 'Where growth piles up, it turns into living architecture — and you don’t get to choose what.' },
   season: { title: 'The seasons are turning', text: 'The world changes with the seasons. Some plants grow, while others rest.' },
   postcard: { title: 'A moment worth remembering!', text: 'Not now? It waits in your 📖 Journal for a while. 📷 Photo stops time to frame a shot of your own.' },
@@ -274,4 +296,71 @@ export function grows(copy: () => BuildGame, cell: number): boolean {
   const from = twin.sim.growth.grownBy[0]
   twin.advance(TRIAL_STEPS)
   return twin.sim.growth.grownBy[0] - from >= GROW_CELLS
+}
+
+// ---------------------------------------------------------------- where to build first
+
+const suggestionCache = new WeakMap<BuildGame, { key: string; at: [number, number, number] | null }>()
+const STRENGTH = { closed: 0, weak: 1, strong: 2 }
+
+/**
+ * A place for the build step's first block: on the lawn, against one of the world's starting
+ * buildings, toward the building across its **weakest hop** — the one the reach graph
+ * (build/layout.ts' `hopBetween`, the game's own bridge search) gives fewest places to start a
+ * bridge from: a stretch on a Guided Start, the only gap on the lawn or an Open one. And where the
+ * game would take it (town.ts' `set`: empty, in the grid, a block left in the budget). Never in a
+ * nest's room (its seat and the column above it: a block there would move the nest), never on the
+ * grid's outer ring. Of those, the one nearest the other building; ties go to the lower grid
+ * index, so the same world suggests the same block. Null when nothing qualifies (no budget, one
+ * building). Worked out once per town (the reach graph takes a few milliseconds), not per render.
+ */
+export function blockSuggestion(game: BuildGame): [number, number, number] | null {
+  const key = `${game.epoch}:${game.revision}`
+  const hit = suggestionCache.get(game)
+  if (hit?.key === key) return hit.at
+  const at = suggest(game)
+  suggestionCache.set(game, { key, at })
+  return at
+}
+
+function suggest(game: BuildGame): [number, number, number] | null {
+  const { groups } = startGroups(game.town)
+  if (groups.filter((g) => g.home).length < 2) return null
+  // Along the row only (each group to the next), not the homes' direct gap.
+  const hops = worldHops(game).filter((h) => h.b === h.a + 1)
+  const weakest = [...hops].sort((p, q) => STRENGTH[p.strength] - STRENGTH[q.strength] || p.faces - q.faces || q.gap - p.gap)[0]
+  const pair = weakest ? [weakest.a, weakest.b] : [0, 1]
+  const nestRoom = new Set<number>()
+  for (const r of game.residents) {
+    const s = r.nest.pos
+    for (const dy of [0.2, 1.2, 2.2]) {
+      const [x, y, z] = toTown([s[0], s[1] + dy, s[2]])
+      if (game.town.inBounds(x, y, z)) nestRoom.add(Town.index(x, y, z))
+    }
+  }
+  let best: { at: [number, number, number]; d: number; i: number } | null = null
+  for (const [k, o] of [[pair[0], pair[1]], [pair[1], pair[0]]]) {
+    const home = groups[k]
+    const ox = groups[o].centre[0] - 0.5
+    const oz = groups[o].centre[1] - 0.5
+    for (const b of home.blocks) {
+      if (Math.floor(b / (W * D)) !== 0) continue
+      const x = b % W
+      const z = Math.floor(b / W) % D
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx
+        const nz = z + dz
+        if (nx < 1 || nz < 1 || nx >= W - 1 || nz >= D - 1 || game.town.filled(nx, 0, nz)) continue
+        // Toward the other building: the step must close the gap, not open a side.
+        if (dx * (ox - x) + dz * (oz - z) <= 0) continue
+        const i = Town.index(nx, 0, nz)
+        if (nestRoom.has(i)) continue
+        // Never a block the game would refuse: one that makes the two homes one building.
+        if (game.wouldJoinHomes(nx, 0, nz)) continue
+        const d = Math.hypot(ox - nx, oz - nz)
+        if (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) < 1e-9 && i < best.i)) best = { at: [nx, 0, nz], d, i }
+      }
+    }
+  }
+  return best ? (best as { at: [number, number, number] }).at : null
 }

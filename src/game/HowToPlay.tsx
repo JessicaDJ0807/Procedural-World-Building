@@ -8,7 +8,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 const SECTIONS: { title: string; body: ReactNode }[] = [
   {
     title: 'The idea',
-    body: 'Two buildings, a few sleeping inhabitants who can’t reach each other. You plant; the plants grow; where they meet, they build. Help the green carry everyone across.',
+    body: 'A few buildings standing apart, and sleeping inhabitants who can’t reach each other. You plant; the plants grow; where they meet, they build. Help the green carry everyone across.',
   },
   {
     title: 'Looking around',
@@ -36,7 +36,7 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
   },
   {
     title: 'Building',
-    body: 'Plants reach about five columns, and the buildings are further apart than that. Build adds blocks for plants to grow on (thirty in all); Remove, or a right-click, takes yours away.',
+    body: 'Build adds blocks for plants to grow on — as many as you like; Remove, or a right-click, takes yours away. Blocks can reach toward the other home but never join it: that connection has to be living.',
   },
   {
     title: 'Seasons',

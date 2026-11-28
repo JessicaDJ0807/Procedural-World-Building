@@ -43,9 +43,15 @@ The same account, shorter, is the app's **Project → How it works** page.
 
 `src/build/town.ts`. The player's world is a **voxel grid**, 14 × 14 cells
 and 8 storeys, stored as one byte per cell (0 empty, else a colour), with a
-parallel mask for the two existing buildings, which can't be removed.
+parallel mask for the starting buildings, which can't be removed — each
+block's role, a home's (1) or an intermediate volume's (2): the lawn's two
+blocks (Minimal Start), or a neighbourhood generated for the world (Guided
+Start: two homes and smaller buildings between, a grammar of modules,
+candidates checked on the grid and on a built world, scored, the best kept —
+[guided-start.md](guided-start.md)).
 
-- **Budget:** 30 blocks; a new block is refused when none are left.
+- **No budget:** as many blocks as the player likes (it was 30); the one refusal is a block
+  that would make the two homes one building (`BuildGame.edit`, `wouldJoinHomes`).
 - **Colour:** a block takes the colour of the one it was placed against; on
   open ground, a position hash weighted toward the stone palette.
 - **Undo:** a stack of edits; Clear is one undoable edit.
@@ -53,8 +59,9 @@ parallel mask for the two existing buildings, which can't be removed.
   neighbours gives every connected group of blocks an id. The goal reads it:
   a mature structure whose two ends are in different masses is a *living
   connection*, and a **union–find** over those connections says whether west
-  and east are joined (`game.ts: updateConnections`). Blocks that make west
-  and east one mass don't count — the goal asks that they stay two.
+  and east — the world's two homes — are joined, through any buildings
+  between (`game.ts: updateConnections`, `goalEnds`). A block that would make
+  the homes one mass isn't placed at all.
 
 ## 2. Building rules: blocks into houses
 

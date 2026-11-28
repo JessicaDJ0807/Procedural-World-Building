@@ -63,13 +63,6 @@ export function narrate(text: string): string | null {
   return null
 }
 
-/** Said when the blocks run low: at these counts left. */
-export const LOW_BLOCKS: Record<number, string> = {
-  10: 'Ten blocks left. Still plenty. Probably.',
-  3: 'Three blocks left. No pressure. (Some pressure.)',
-  0: 'Out of blocks! Time to let the plants do the heavy lifting.',
-}
-
 /** Asks the game to open with My worlds showing; set by the Play page's "Continue". */
 export const OPEN_WORLDS_KEY = 'wildform.game.open-worlds'
 

@@ -1168,6 +1168,13 @@ the same building whatever is built against it (tested). Residents are dealt
 `PER_HOME` to each home in that order. Two homes, so four inhabitants; the
 count follows the number of buildings.
 
+The same code serves a **Guided Start**'s generated groups
+([guided-start.md](guided-start.md#f-inhabitant-integration)): their blocks
+are locked as the lawn's are, so each group is a home and gets its two nests,
+by the rules below. The generator builds every candidate it might choose and
+refuses one where a group can't have two nests on a ledge. In 60 chosen
+layouts, all four nests faced the other group in 58.
+
 **Nest placement** (`placeNests`). A wall cell qualifies if it is:
 
 - on the **ledge row** at a storey line (`LEDGE`, the string course the

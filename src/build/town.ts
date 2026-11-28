@@ -41,15 +41,21 @@ export const pickColour = (u: number) => {
 
 export type Edit = { x: number; y: number; z: number; before: number; after: number }
 
-/** Structural blocks the player may place. */
-export const BUDGET = 30
+/**
+ * What `locked` holds for a starting block. A **home** is one of the world's home buildings (the
+ * lawn's two, a Guided Start's two home groups): its residents nest there, and the goal joins the
+ * homes. An **intermediate** volume is generated architecture between them — free and not
+ * removable like a home, but nobody's home (inhabitants/homes.ts reads only `home`). Saved as the
+ * byte it is (worldState.ts): a world saved before intermediates holds only 0 and 1, and reads as before.
+ */
+export const LOCK = { home: 1, intermediate: 2 } as const
 /** A block of each existing building, in the lawn scenario. */
 export const WEST: [number, number, number] = [1, 0, 6]
 export const EAST: [number, number, number] = [11, 0, 6]
 
 export class Town {
   readonly cells = new Uint8Array(W * H * D)
-  /** The scenario's existing buildings: free, and not removable. */
+  /** The scenario's existing buildings, by role (LOCK): free, and not removable. 0 for the player's blocks and empty cells. */
   readonly locked = new Uint8Array(W * H * D)
   private undoStack: Edit[][] = []
 
@@ -71,29 +77,27 @@ export class Town {
   }
 
   isLocked(x: number, y: number, z: number): boolean {
-    return this.inBounds(x, y, z) && this.locked[Town.index(x, y, z)] === 1
+    return this.inBounds(x, y, z) && this.locked[Town.index(x, y, z)] !== 0
   }
 
-  /** Blocks the player has placed, against the budget. */
+  /**
+   * Blocks the player has placed. Counted for the win card, the Debug panel and statistics; there
+   * is no budget to count them against any more — the grid itself (14 × 14 × 8) is the bound.
+   */
   placed(): number {
     let n = 0
     for (let i = 0; i < this.cells.length; i++) if (this.cells[i] && !this.locked[i]) n++
     return n
   }
 
-  get left(): number {
-    return BUDGET - this.placed()
-  }
-
   /**
-   * Sets a cell, recording it for undo. Returns false if nothing changed, if
-   * the cell is an existing building, or if a new block would overspend.
+   * Sets a cell, recording it for undo. Returns false if nothing changed or if the cell is a
+   * starting building. (Whether a block may join two homes is the game's rule: BuildGame.edit.)
    */
   set(x: number, y: number, z: number, value: number): boolean {
     if (!this.inBounds(x, y, z)) return false
     const i = Town.index(x, y, z)
     if (this.cells[i] === value || this.locked[i]) return false
-    if (value && !this.cells[i] && this.left <= 0) return false
     this.undoStack.push([{ x, y, z, before: this.cells[i], after: value }])
     this.cells[i] = value
     return true
@@ -159,6 +163,38 @@ export class Town {
     put(WEST[0], WEST[0] + 1, WEST[2], WEST[2] + 1, 3, 1)
     put(EAST[0], EAST[0] + 1, EAST[2], EAST[2] + 1, 2, 2)
     this.undoStack = []
+  }
+
+  /**
+   * A starting architecture given as cells (Guided Start, layout.ts): every block is an existing
+   * building, locked like the lawn's — free, not removable, and what the world's homes are.
+   */
+  build(cells: Uint8Array, roles?: Uint8Array) {
+    if (cells.length !== this.cells.length) throw new Error(`A layout has ${cells.length} cells; this grid has ${this.cells.length}`)
+    this.cells.set(cells)
+    // Each block's role (LOCK): home or intermediate. With none given, every block is a home's.
+    for (let i = 0; i < cells.length; i++) this.locked[i] = cells[i] ? (roles?.[i] || LOCK.home) : 0
+    this.undoStack = []
+  }
+
+  /**
+   * Back to the world's starting architecture: the existing buildings stay, the player's blocks go,
+   * and no history. The starting blocks are the locked ones, whichever start made them — so a
+   * restart never needs the generator again.
+   */
+  resetToStart() {
+    for (let i = 0; i < this.cells.length; i++) if (!this.locked[i]) this.cells[i] = 0
+    this.undoStack = []
+  }
+
+  /**
+   * Whose a block is: the starting world's (generated, or the lawn's two buildings — locked, free,
+   * never removed, so removing one can't refund the budget), or the player's (one each from the
+   * budget, refunded when removed). Null for an empty cell.
+   */
+  owner(x: number, y: number, z: number): 'start' | 'player' | null {
+    if (!this.filled(x, y, z)) return null
+    return this.isLocked(x, y, z) ? 'start' : 'player'
   }
 
   /** Which mass each block belongs to: blocks joined face to face are one building. 0 for empty. */

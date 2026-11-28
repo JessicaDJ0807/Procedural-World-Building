@@ -1,7 +1,7 @@
 import type { Building } from '../green/building'
 import { WildSim } from '../wildform/sim'
 import { SPECIES_NAMES } from '../wildform/names'
-import { BUDGET, EAST, Town, WEST } from './town'
+import { Town } from './town'
 import { Drapers, type Draper, type DraperEvent, type Edge } from './draper'
 import type { GrowthState } from '../wildform/growth'
 import { SURFACE, appendSurfaces, livingPatches, roofPatches, surfaceOverlay, type SurfaceInfo } from './surfaces'
@@ -10,7 +10,7 @@ import { COMBOS, COMBO_NAMES, KIND_TITLES, MATURE_AT, connects, findNode, living
 import { findDraperLiving } from './draperLiving'
 import type { Density, LandscapeSettings, PathSettings, StreamSettings } from './landscape'
 import { GUIDE, groundKey, groundPatch, progress, type RescueRecord } from './rescue'
-import { carryResidents, residentsFor, type ResidentRecord } from '../inhabitants/homes'
+import { carryResidents, homesOf, residentsFor, type ResidentRecord } from '../inhabitants/homes'
 
 /**
  * The Build page's game: the town the player builds, the plants growing on
@@ -76,6 +76,8 @@ export type LoadableWorld = {
   simEvents: GameEvent[]
   /** The land round the town (landscape.ts). Absent in worlds saved before it existed. */
   landscape?: LandscapeSettings
+  /** How its starting architecture was made. Absent in worlds saved before Guided Start: the lawn's. */
+  start?: StartRecord
   /** Rescues given to stranded inhabitants (rescue.ts). Absent in worlds saved before rescues existed: none. */
   rescues?: RescueRecord[]
   /** The inhabitants' homes, nests and waking (inhabitants/homes.ts). Absent in worlds saved before homes: inferred on load. */
@@ -85,6 +87,27 @@ export type LoadableWorld = {
 const TITLE = KIND_TITLES
 
 export type Environment = { rain: number; sunAzimuth: number }
+
+/**
+ * How a world's starting architecture was made: the lawn scenario's two blocks (Minimal Start, and
+ * every world saved before Guided Start), or the generator (layout.ts, guidedStart.ts) — its seed,
+ * its version, which candidate it chose and whether that was the fallback. A record, not the
+ * blocks: those are the town's locked cells, saved with it, so a world never regenerates.
+ */
+export type StartRecord =
+  | { kind: 'minimal' }
+  | { kind: 'guided'; layoutSeed: number; version: number; candidate: number; fallback: boolean; variant?: 'row' | 'pair' }
+
+/**
+ * A start to make a world from: the record, and for Guided Start the blocks it chose and each
+ * block's role (town.ts' LOCK: home, or an intermediate volume that is nobody's home).
+ */
+export type Start = { record: StartRecord; cells?: Uint8Array; roles?: Uint8Array }
+
+/** Why a block was refused: said where the player clicked. */
+export const JOIN_REFUSAL = 'Not with blocks — the homes have to be joined by something living. Build toward each other; let the plants close the gap.'
+
+export const MINIMAL: Start = { record: { kind: 'minimal' } }
 
 export const DEFAULT_ENV: Environment = { rain: 0.55, sunAzimuth: -58 }
 
@@ -167,6 +190,8 @@ export class BuildGame {
   groundCells = new Map<string, number>()
   /** Each rescue's own ground cells (its footprint), by rescue id. */
   rescueCells = new Map<number, number[]>()
+  /** How this world's starting architecture was made (its blocks are the town's locked ones). */
+  start: StartRecord = { kind: 'minimal' }
   private goalMet = false
   private connected = 0
   private wasJoined = false
@@ -174,17 +199,53 @@ export class BuildGame {
   /** Cells whose node was declined (another balcony past the cap), not asked again. */
   private declined = new Set<number>()
 
-  constructor() {
-    this.town.lawn()
+  /** The lawn scenario's world, or one made from a start (Guided Start's blocks), seed 1 unless `seed`. */
+  constructor(start: Start = MINIMAL, seed = 1) {
+    this.seed = seed
+    this.landscape = { seed, density: 'medium' }
+    this.setTown(start)
     this.rebuild(false)
     this.residents = residentsFor(this)
   }
 
-  /** Back to the scenario's start: the two buildings, no plants, nothing grown. */
+  private setTown(start: Start) {
+    this.start = { ...start.record }
+    if (start.record.kind === 'guided' && start.cells) this.town.build(start.cells, start.roles)
+    else {
+      this.start = { kind: 'minimal' }
+      this.town.lawn()
+    }
+  }
+
+  /**
+   * Nothing has happened in this world yet: no step, no seed, no block, nothing grown or given.
+   * Only then may its starting architecture be replaced (`setStart`) — a world with history keeps
+   * the buildings it has.
+   */
+  get pristine(): boolean {
+    return this.sim.step === 0 && this.seedsPlanted === 0 && this.town.placed() === 0 && this.living.length === 0 && this.drapers.list.length === 0 && this.rescues.length === 0
+  }
+
+  /**
+   * Another starting architecture for this world, during a new world's setup (Regenerate
+   * Buildings, or Guided ↔ Minimal): the same seed and land, new blocks, its residents placed
+   * again. Refused (false) once anything has happened in the world.
+   */
+  setStart(start: Start): boolean {
+    if (!this.pristine) return false
+    // One untouched world for another is not an unsaved change: nothing the player did is lost.
+    const changes = this.changes
+    this.setTown(start)
+    this.restart()
+    this.changes = changes
+    return true
+  }
+
+  /** Back to the scenario's start: the world's starting buildings, no plants, nothing grown. */
   restart() {
     this.changes++
     this.epoch++
-    this.town.lawn()
+    this.town.resetToStart()
     this.living = []
     this.drapers.clear()
     this.notes = []
@@ -212,6 +273,7 @@ export class BuildGame {
    * the mature living structures back into the world.
    */
   rebuild(carry = true) {
+    const started = performance.now()
     const old = carry ? this.sim : null
     const { building: blocks, ms } = townToBuilding(this.town)
     // Pitched roofs, and every mature structure, become surfaces too: grown
@@ -261,7 +323,16 @@ export class BuildGame {
     this.updateConnections()
     // The nests, on the new town: kept where they hold, moved where a block took their room.
     this.residents = carryResidents(this, this.residents)
+    this.rebuildMs = performance.now() - started
   }
+
+  /**
+   * How long the last rebuild took, ms. Every edit rebuilds the town's growth surfaces and carries
+   * the plants onto them, and with no block budget that grows with the town: on a Guided Start,
+   * 115 ms with one of the player's blocks, 191 with 30, 465 with 100, 771 with 400 (Node). Play
+   * says so when it gets slow, rather than capping the blocks.
+   */
+  rebuildMs = 0
 
   private draperEvents(events: DraperEvent[]) {
     for (const e of events) {
@@ -282,12 +353,16 @@ export class BuildGame {
     return true
   }
 
-  /** A fresh lawn: default weather, a new seed, nothing built or planted. */
-  newWorld(seed: number) {
+  /**
+   * A fresh world: default weather, a new seed, nothing built or planted — on the lawn scenario's
+   * two blocks, or on a start's (Guided Start plans one for the seed: guidedStart.ts).
+   */
+  newWorld(seed: number, start: Start = MINIMAL) {
     this.seed = seed
     this.env = { ...DEFAULT_ENV }
     // The density and the stream's and paths' parameters carry over, like a preference; the land is new.
     this.landscape = { ...this.landscape, seed }
+    this.setTown(start)
     this.restart()
   }
 
@@ -300,6 +375,7 @@ export class BuildGame {
    */
   load(w: LoadableWorld) {
     this.town.restore(w.cells, w.locked)
+    this.start = w.start ? { ...w.start } : { kind: 'minimal' }
     this.seed = w.seed
     // Older worlds have no landscape: the world's own seed gives them one, the same every time they load.
     this.landscape = w.landscape ? { ...w.landscape } : { seed: w.seed, density: 'medium' }
@@ -374,11 +450,41 @@ export class BuildGame {
   }
 
   /** Places or removes a block; false if the budget or an existing building refuses it. */
+  /**
+   * Places or removes a block; false if refused, with the reason in `refusal`. No budget: any
+   * empty cell of the grid takes a block. One rule: no block may make two homes one building —
+   * the goal is a living connection, and a wall of blocks across the gap would be a shortcut
+   * the game can't tell from one (it once let them, and only hid the win; now the block isn't
+   * placed). Extending a home toward the other, or onto an intermediate volume, is fine.
+   */
   edit(x: number, y: number, z: number, value: number): boolean {
+    this.refusal = null
+    if (value && this.wouldJoinHomes(x, y, z)) {
+      this.refusal = JOIN_REFUSAL
+      return false
+    }
     if (!this.town.set(x, y, z, value)) return false
     this.changes++
     this.rebuild()
     return true
+  }
+
+  /** Why the last edit was refused, if it was for a reason worth saying (null otherwise). */
+  refusal: string | null = null
+
+  /**
+   * Whether a block at this empty cell would make two homes, separate now, one building. Read on
+   * the town's masses with the block in and out again, so the ghost can show it before a click.
+   */
+  wouldJoinHomes(x: number, y: number, z: number): boolean {
+    if (!this.town.inBounds(x, y, z) || this.town.filled(x, y, z)) return false
+    const before = this.goalEnds()
+    if (!before || new Set(before).size < before.length) return false
+    const i = Town.index(x, y, z)
+    this.town.cells[i] = 1
+    const after = this.goalEnds()
+    this.town.cells[i] = 0
+    return !!after && new Set(after).size < after.length
   }
 
   undo(): boolean {
@@ -519,30 +625,47 @@ export class BuildGame {
       const b = find(masses[Town.index(...l.ends.to!)])
       if (a !== b) parent.set(a, b)
     }
-    const west = masses[Town.index(...WEST)]
-    const east = masses[Town.index(...EAST)]
-    const joined = west !== east && find(west) === find(east)
-    if (joined && !this.wasJoined) this.log('West ↔ East joined')
+    // Every starting building, each its own mass, all in one group of living connections.
+    const ends = this.goalEnds(masses)
+    const joined = !!ends && new Set(ends).size === ends.length && ends.every((m) => find(m) === find(ends[0]))
+    if (joined && !this.wasJoined) this.log(ends!.length === 2 ? 'West ↔ East joined' : `All ${ends!.length} buildings joined`)
     this.wasJoined = joined
     if (joined && !this.goalMet) {
       this.goalMet = true
-      this.log(`Goal complete · ${this.town.placed()} of ${BUDGET} blocks`)
+      this.log(`Goal complete · ${this.town.placed()} blocks placed`)
     }
+  }
+
+  /**
+   * The masses of the buildings the goal joins: the world's homes — its starting buildings (the
+   * lawn's west and east blocks, or a Guided Start's two or three groups), whatever the player has
+   * built against them. Null if a world has fewer than two (an Architecture specimen). With two,
+   * exactly what the goal always read.
+   */
+  private goalEnds(masses = this.town.masses()): number[] | null {
+    const homes = homesOf(this.town)
+    if (homes.length < 2) return null
+    return homes.map((h) => masses[Math.min(...h.blocks)])
+  }
+
+  /** How many starting buildings the goal joins. */
+  get buildingCount(): number {
+    return homesOf(this.town).length
   }
 
   get connections() {
     return this.connected
   }
 
-  /** Whether the west and east buildings are joined by living architecture now. */
+  /** Whether the starting buildings are all joined by living architecture now. */
   get joined() {
     return this.wasJoined
   }
 
-  /** Whether blocks have made west and east one building — which the goal forbids. */
+  /** Whether blocks have made two starting buildings one — which the goal forbids. */
   get mergedByBlocks() {
-    const masses = this.town.masses()
-    return masses[Town.index(...WEST)] === masses[Town.index(...EAST)]
+    const ends = this.goalEnds()
+    return !!ends && new Set(ends).size < ends.length
   }
 
   get goalComplete() {
