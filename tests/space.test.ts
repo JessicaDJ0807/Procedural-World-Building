@@ -297,3 +297,64 @@ test('Play’s world, two minutes: a body’s shift doesn’t shake — it doesn
   }
   assert.ok(reversals < 60, `${reversals} reversals of a body's shift`)
 })
+
+/** How far a body's capsule reaches into the building's solids: rings round its axis, at its feet, middle and head. */
+function inSolids(a: Inhabitant, nav: NavGraph): number {
+  const { radius: r, height: h } = DEFAULT_BODY
+  const up = a.up
+  const ref = Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
+  const cross = (u: number[], v: number[]) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+  const unit = (v: number[]) => v.map((x) => x / Math.hypot(...v))
+  const e1 = unit(cross(up, ref))
+  const e2 = unit(cross(up, e1))
+  const p = [0, 1, 2].map((i) => a.pos[i] + a.offset[i] + a.exit[i] + up[i] * (a.stand + DEFAULT_BODY.lift))
+  let worst = 0
+  for (const along of [r, h / 2, h - r])
+    for (let s = 0; s <= r; s += r / 4)
+      for (let k = 0; k < 12; k++) {
+        const t = (k / 12) * Math.PI * 2
+        const q = [0, 1, 2].map((i) => p[i] + up[i] * along + (e1[i] * Math.cos(t) + e2[i] * Math.sin(t)) * s)
+        if (nav.solids.some((v) => q[1] > v.y0 + 0.02 && q[1] < v.y1 && inPolygon(v.polygon, q[0], q[2]))) worst = Math.max(worst, r - s)
+      }
+  return worst
+}
+function inPolygon(poly: [number, number][], x: number, z: number) {
+  let h = false
+  for (let a = 0, c = poly.length - 1; a < poly.length; c = a++) {
+    const [xa, za] = poly[a]
+    const [xc, zc] = poly[c]
+    if (za > z !== zc > z && x < ((xc - xa) * (z - za)) / (zc - za) + xa) h = !h
+  }
+  return h
+}
+
+test('wall to a structure’s root: a shift carried into the wall is undone, not pushed deeper', () => {
+  // Walking off a wall onto a structure's root, a body's shift along the wall turned with its up and
+  // carried its middle past the wall's face — where the building's push, "away from the nearest
+  // surface point", points further in. In a guided world it ran 0.88 into the tower while the
+  // solid's exit pulled 0.63 back: a third of its width in the wall. Here, on every deck cell beside
+  // a wall, a body is started shifted 0.9 into it and given a second and a half to come out.
+  const sim = scene('bridged')
+  const nav = sim.nav
+  const b = nav.building
+  const a = sim.agents[0]
+  a.life = 'awake'
+  const rest = sim.agents.slice(1)
+  for (const o of rest) o.cell = -1
+  const beside = [...Array(b.count).keys()].filter((c) => nav.walkable[c] && nav.placeOf(c).structure >= 0 && b.ny[c] > 0.7 && nav.solids.some((v) => v.y1 - v.y0 > 2 && b.py[c] > v.y0 && b.py[c] < v.y1 && [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].some(([dx, dz]) => inPolygon(v.polygon, b.px[c] + dx, b.pz[c] + dz))))
+  assert.ok(beside.length >= 4, `${beside.length} deck cells beside a wall`)
+  let worst = 0
+  for (const cell of beside) {
+    const into = [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].find(([dx, dz]) => nav.solids.some((v) => v.y1 - v.y0 > 2 && b.py[cell] > v.y0 && b.py[cell] < v.y1 && inPolygon(v.polygon, b.px[cell] + dx, b.pz[cell] + dz)))!
+    a.cell = cell
+    a.next = -1
+    a.pos = nav.pos(cell)
+    a.up = nav.normal(cell)
+    a.offset = [into[0] * 1.5, 0, into[1] * 1.5]
+    a.exit = [0, 0, 0]
+    for (let k = 0; k < 90; k++) settle([a], nav, 1 / 60)
+    worst = Math.max(worst, inSolids(a, nav))
+
+  }
+  assert.ok(worst < 0.15, `${beside.length} cells, deepest ${worst.toFixed(2)} into the wall`)
+})

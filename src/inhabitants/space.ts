@@ -27,7 +27,7 @@ import type { Parapet } from '../build/townBuilding'
  *   no cells, so the push from the building's surfaces can't see it; its box
  *   is kept a radius from the body's axis instead, along its surface.
  * - **Out of the solids** (`settle`, `exitFrom`): a structure's cells lie on
- *   every side of it, some against or inside the wall; a body is moved out of
+ *   every side of it, some against or inside the wall; a body (its whole width) is moved out of
  *   any block or slab by the shortest way; and agent.ts' `facing` keeps it on
  *   the side it was standing on, where a thin part has cells on both.
  */
@@ -146,30 +146,48 @@ const PUSH_TAU = 0.08
 /** Per inhabitant, the building's push as it has been felt (averaged). */
 const pushes = new WeakMap<Inhabitant, V3>()
 
+const inOutline = (poly: [number, number][], x: number, z: number) => {
+  let inside = false
+  for (let a = 0, c = poly.length - 1; a < poly.length; c = a++) {
+    const [xa, za] = poly[a]
+    const [xc, zc] = poly[c]
+    if (za > z !== zc > z && x < ((xc - xa) * (z - za)) / (zc - za) + xa) inside = !inside
+  }
+  return inside
+}
+const inAny = (solids: Volume[], p: V3) => solids.some((v) => p[1] > v.y0 && p[1] < v.y1 && inOutline(v.polygon, p[0], p[2]))
+
 /**
- * The shortest way out of the solids a point is in: up over a solid's top, down under its
- * bottom, or out past the nearest side of its outline — whichever is shortest — plus a margin.
- * Null if it is in none. Solids are prisms (an outline and a height), so this is exact.
+ * The shortest way for a point on a body's axis to be `reach` clear of the solids: up over a
+ * solid's top, down under its bottom, or out past the nearest side of its outline — whichever is
+ * shortest — plus a margin. Null if it is clear of all of them. Solids are prisms (an outline and a
+ * height), so this is exact.
+ *
+ * `reach` is the body's radius, and it is sideways only: a body stands on a roof, its axis a radius
+ * above it, and that is not in the roof. Clearing only the axis left the rest of the body behind —
+ * on a structure's root against a tower, a body with no shift at all stood 0.4 to 0.53 in the wall,
+ * its middle just outside and moved 0.05 clear. A way out that ends inside another solid (the next
+ * block of the same building, across a face they share) is no way out, and is not taken.
  */
-function exitFrom(solids: Volume[], p: V3, margin: number): V3 | null {
+function exitFrom(solids: Volume[], p: V3, margin: number, reach = 0): V3 | null {
   let best: V3 | null = null
   let bestLen = Infinity
+  const consider = (o: V3) => {
+    const l = len(o)
+    if (l < bestLen && !inAny(solids, add(p, o))) {
+      bestLen = l
+      best = o
+    }
+  }
   for (const v of solids) {
     if (p[1] <= v.y0 || p[1] >= v.y1) continue
     const poly = v.polygon
-    let inside = false
+    const inside = inOutline(poly, p[0], p[2])
+    // Outside: the nearest side, if it is within reach.
+    let nearest: [number, number] | null = null
+    let nearestD = Infinity
+    const sides: V3[] = []
     for (let a = 0, c = poly.length - 1; a < poly.length; c = a++) {
-      const [xa, za] = poly[a]
-      const [xc, zc] = poly[c]
-      if (za > p[2] !== zc > p[2] && p[0] < ((xc - xa) * (p[2] - za)) / (zc - za) + xa) inside = !inside
-    }
-    if (!inside) continue
-    const options: V3[] = [
-      [0, v.y1 - p[1] + margin, 0],
-      [0, v.y0 - p[1] - margin, 0],
-    ]
-    for (let a = 0, c = poly.length - 1; a < poly.length; c = a++) {
-      // To the nearest point of this side, and a margin beyond.
       const [xa, za] = poly[c]
       const [xb, zb] = poly[a]
       const ex = xb - xa
@@ -177,15 +195,23 @@ function exitFrom(solids: Volume[], p: V3, margin: number): V3 | null {
       const t = Math.max(0, Math.min(1, ((p[0] - xa) * ex + (p[2] - za) * ez) / (ex * ex + ez * ez || 1)))
       const qx = xa + ex * t - p[0]
       const qz = za + ez * t - p[2]
-      const d = Math.hypot(qx, qz) || 1
-      options.push([qx * (1 + margin / d), 0, qz * (1 + margin / d)])
-    }
-    for (const o of options) {
-      const l = len(o)
-      if (l < bestLen) {
-        bestLen = l
-        best = o
+      const d = Math.hypot(qx, qz)
+      if (d < nearestD) {
+        nearestD = d
+        nearest = [qx, qz]
       }
+      // Inside: to the nearest point of this side, and reach and a margin beyond.
+      const k = (d + reach + margin) / (d || 1)
+      sides.push([qx * k, 0, qz * k])
+    }
+    if (inside) {
+      consider([0, v.y1 - p[1] + margin, 0])
+      consider([0, v.y0 - p[1] - margin, 0])
+      for (const o of sides) consider(o)
+    } else if (nearest && nearestD < reach && nearestD > 1e-6) {
+      // Away from the nearest side, until it is reach and a margin off.
+      const k = -(reach + margin - nearestD) / nearestD
+      consider([nearest[0] * k, 0, nearest[1] * k])
     }
   }
   return best
@@ -362,7 +388,7 @@ export function settle(agents: Inhabitant[], nav: NavGraph, dt: number, bd: Body
   const worstExit = (a: Inhabitant, shift: V3): V3 | null => {
     let worst: V3 | null = null
     for (const along of [bd.radius, bd.height / 2, bd.height - bd.radius]) {
-      const e = exitFrom(nav.solids, add(add(drawn(a), shift), scale(a.up, a.stand + along)), 0.05)
+      const e = exitFrom(nav.solids, add(add(drawn(a), shift), scale(a.up, a.stand + along)), 0.05, bd.radius)
       if (e && (!worst || len(e) > len(worst))) worst = e
     }
     return worst
@@ -390,6 +416,18 @@ export function settle(agents: Inhabitant[], nav: NavGraph, dt: number, bd: Body
     }
     let target = add(near.has(a) ? a.offset : scale(a.offset, Math.max(0, 1 - RELAX * dt)), w)
     target = flat(target, a.up)
+    // Never into a solid it is being moved out of: the building's push is "away from the nearest
+    // surface point", and once its middle is past a wall's face that points further in. Stepping
+    // from a wall onto a sloping structure root, the shift ran 0.88 into the tower while the exit
+    // pulled 0.63 back, and the body stood a third of its width in the wall for over a second.
+    if (out || held.has(a)) {
+      const e = out ?? a.exit
+      const el = len(e)
+      if (el > 1e-3) {
+        const inward = dot(target, e) / el
+        if (inward < 0) target = sub(target, scale(e, inward / el))
+      }
+    }
     const l = len(target)
     const cap = MAX_SHIFT * bd.radius
     if (l > cap) target = scale(target, cap / l)

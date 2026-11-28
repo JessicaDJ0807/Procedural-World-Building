@@ -567,8 +567,9 @@ numbers are after both, and after the turning fix below):
 - **Out of any solid, the shortest way.** `settle` checks the body's feet,
   middle and head against the solids themselves (blocks and structures' slabs —
   prisms, so exactly) and moves it out — over the top, under, or past the
-  nearest side — eased, held while it would be inside without it, at most 1.5
-  units. For the cells with a solid on *both* sides (26 in the bridge scene: a
+  nearest side, far enough that its whole width clears (see *Where a structure
+  grows from a wall*, below) — eased, held while it would be inside without it,
+  at most 1.5 units. For the cells with a solid on *both* sides (26 in the bridge scene: a
   root inside the wall, wall cells behind a deck's root), reversing can't help;
   this does.
 
@@ -672,6 +673,63 @@ Three things on the way, each measured:
 Two more were tried and **not kept**, measuring no difference (52 samples
 either way): adding the parapets to the solids the body's middle is moved out
 of, and letting bare roof count as footing beside a parapet.
+
+### Where a structure grows from a wall
+
+In a Guided Start, a creature that had just crossed stood a third of its width
+inside the tower its bridge grew from. Measured in guided worlds (14 layouts,
+both buildings and the link grown over, four minutes each, a sample every 0.1 s,
+a body counted when more than 0.15 of its width is inside a solid), an upright
+body was inside a building in 27 samples on one set of layouts and 37 on
+another, every one at a structure's root against a wall. Tracing one step from
+the wall onto a sloping root found three things:
+
+- **The shift turned with the body.** On the wall it was shifted 0.5 along the
+  wall. Stepping onto the root, its up swung from level to nearly upright, and
+  the shift carried its middle past the wall's face.
+- **Past the face, the push points in.** The building pushes a body "away from
+  the nearest surface point"; with its middle behind the wall, that is further
+  in. The shift ran 0.88 into the tower while the move out of the solid pulled
+  0.63 back. The two held each other there for over a second.
+- **The move out cleared only the middle.** On the deck cells beside a wall, a
+  body with no shift at all stood 0.4–0.53 in it: its axis was moved 0.05 past
+  the face, and the rest of its width stayed behind.
+
+Two changes, in `settle`. A shift may no longer point into a solid the body is
+being moved out of. And the move out keeps the axis a **radius** clear of a
+solid's sides (sideways only, since a body stands on a roof with its axis a
+radius above it), never ending inside the next block of the same building.
+
+| | Inside a solid, all bodies | Upright, in a building |
+| --- | --- | --- |
+| 8 layouts, before | 0.99% | 27 |
+| … no shift into the solid | 0.91% | 13 |
+| … and the move out clears the radius | **0.42%** | **0** |
+| 6 other layouts, before | 0.62% | 37 |
+| … both changes | **0.25%** | **2** |
+
+`settle` costs 0.25 ms a frame for four awake in a guided world with 90 solids,
+from 0.14. A test starts a body shifted into the wall on every deck cell beside
+one in the bridge scene (56 of them) and requires it out within a second and a
+half. Before, it read 0.53, the whole radius, with or without the first change.
+What is left is mostly creatures climbing a wall just above a lower roof, the
+roof's edge in their lower side.
+
+Two more ideas were measured and **not kept**:
+
+- **A wall pushes only toward the side it faces.** That's the obvious fix for
+  the push pointing in. It cut the upright cases from 27 to 7, but in the
+  bridge scene creatures overlapped each other 8.3% of the time (from 5.0%) and
+  were deep in the building 5.0% (from 1.7%). The structure's own cells lie on
+  both sides of its thin parts, and near the root a body is often sunk in one.
+- **Standing upright on near-level ground** (within about 25°, not square to
+  a sloping root). This was meant for a head leaning into the wall. After the
+  two changes it measured nothing to fix (0.42% → 0.43%, 0.25% → 0.25%), and it
+  failed the bridge scene's test.
+
+With both changes, the bridge scene's test reads 7.1% of samples with two
+bodies overlapping (from 5.0%; its limit is 8%) and 1.7% deep in the building
+(the same).
 
 ### Not shaking
 
