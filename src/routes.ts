@@ -34,7 +34,7 @@ export type PlaygroundId =
   | 'agents'
   | 'city'
   | 'creatures'
-export type ProjectId = 'overview' | 'play' | 'explore' | 'build' | 'how' | 'architecture' | 'inhabitants' | 'site' | 'progress' | 'decisions'
+export type ProjectId = 'overview' | 'play' | 'explore' | 'build' | 'how' | 'architecture' | 'inhabitants' | 'creatures' | 'site' | 'progress' | 'decisions'
 
 export type Route =
   | { section: 'playground'; page: PlaygroundId }
@@ -80,6 +80,7 @@ export const PROJECT: { id: ProjectId; title: string; blurb: string }[] = [
   { id: 'how', title: 'How it works', blurb: 'Every mechanism behind Wildform, in the order the data flows' },
   { id: 'architecture', title: 'Architecture', blurb: 'Living Architecture: an atlas of the eight structures the plants grow' },
   { id: 'inhabitants', title: 'Inhabitants', blurb: 'The Little Lives of Wildform: a studio for the creatures that live on the green' },
+  { id: 'creatures', title: 'Creature Design', blurb: 'Design the inhabitants: their colours, their eyes, what grows from their heads' },
   { id: 'site', title: 'Site', blurb: 'Wildform at campus scale: Cornell Tech on Roosevelt Island' },
   { id: 'progress', title: 'Progress', blurb: 'How the project evolved, phase by phase' },
   { id: 'decisions', title: 'Decisions', blurb: 'The design decisions behind the pivots' },

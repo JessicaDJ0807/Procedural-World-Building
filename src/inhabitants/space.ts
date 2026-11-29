@@ -289,7 +289,9 @@ function clearOf(pp: Parapet, bottom: V3, axis: V3, up: V3, r: number, cell: V3)
 /** Per inhabitant, the last settle's push from others and from the building, and whether its footing cut the shift: for measuring. */
 export const settleStats = new Map<number, { others: number; building: number; held: boolean }>()
 
-export function settle(agents: Inhabitant[], nav: NavGraph, dt: number, bd: Body = body) {
+export function settle(agents: Inhabitant[], nav: NavGraph, dt: number, fallback: Body = body) {
+  // Each its own body: a creature wearing a designed look brings the room it measures (`Inhabitant.body`).
+  const bodyOf = (a: Inhabitant) => a.body ?? fallback
   const b = nav.building
   const index = surfaceIndex(b)
   const on = agents.filter((a) => a.cell >= 0 && !a.fallen)
@@ -305,7 +307,7 @@ export function settle(agents: Inhabitant[], nav: NavGraph, dt: number, bd: Body
       const p = on[i]
       const q = on[j]
       const d = sub(drawn(p), drawn(q))
-      const gap = 2 * bd.radius - len(d)
+      const gap = bodyOf(p).radius + bodyOf(q).radius - len(d)
       if (gap > -0.1) {
         near.add(p)
         near.add(q)
@@ -326,6 +328,7 @@ export function settle(agents: Inhabitant[], nav: NavGraph, dt: number, bd: Body
     }
   // The building.
   for (const a of on) {
+    const bd = bodyOf(a)
     const up = a.up
     // Where it is drawn: on what is under it (agent.ts' `stand`).
     const base = add(drawn(a), scale(up, a.stand))
@@ -386,6 +389,7 @@ export function settle(agents: Inhabitant[], nav: NavGraph, dt: number, bd: Body
   const exits = new Map<Inhabitant, V3>()
   const held = new Set<Inhabitant>()
   const worstExit = (a: Inhabitant, shift: V3): V3 | null => {
+    const bd = bodyOf(a)
     let worst: V3 | null = null
     for (const along of [bd.radius, bd.height / 2, bd.height - bd.radius]) {
       const e = exitFrom(nav.solids, add(add(drawn(a), shift), scale(a.up, a.stand + along)), 0.05, bd.radius)
@@ -429,7 +433,7 @@ export function settle(agents: Inhabitant[], nav: NavGraph, dt: number, bd: Body
       }
     }
     const l = len(target)
-    const cap = MAX_SHIFT * bd.radius
+    const cap = MAX_SHIFT * bodyOf(a).radius
     if (l > cap) target = scale(target, cap / l)
     // Never shifted off its footing: the shifted spot must have a walkable cell under it. Cut back to
     // as much of the shift as keeps it — searched for, so it comes to rest at its footing's edge. A

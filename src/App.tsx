@@ -17,6 +17,7 @@ import { GamePage } from './game/GamePage'
 import { PlayPage } from './game/PlayPage'
 import { ArchitecturePage } from './architecture/ArchitecturePage'
 import { InhabitantsPage } from './inhabitants/InhabitantsPage'
+import { CreatureDesignPage } from './inhabitants/CreatureDesignPage'
 import { ProjectHowItWorks } from './project/ProjectHowItWorks'
 import { SitePage } from './site/SitePage'
 import { ProjectOverview } from './project/ProjectOverview'
@@ -74,6 +75,7 @@ const PROJECT_PAGES: Record<ProjectId, (navigate: (route: Route) => void) => Rea
   how: (navigate) => <ProjectHowItWorks navigate={navigate} />,
   architecture: (navigate) => <ArchitecturePage navigate={navigate} />,
   inhabitants: (navigate) => <InhabitantsPage navigate={navigate} />,
+  creatures: (navigate) => <CreatureDesignPage navigate={navigate} />,
   site: () => <SitePage />,
   progress: (navigate) => <ProjectProgress navigate={navigate} />,
   decisions: (navigate) => <ProjectDecisions navigate={navigate} />,

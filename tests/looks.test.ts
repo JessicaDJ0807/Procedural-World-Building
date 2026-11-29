@@ -1,0 +1,149 @@
+// Creature looks (src/inhabitants/look.ts): the game's four coats drawn as they always were,
+// any look drawn by the same model, and a look read back from storage or a file made safe.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as THREE from 'three'
+import { inhabitantModel, measureBody } from '../src/inhabitants/inhabitantMesh'
+import { COATS } from '../src/inhabitants/agent'
+import { COAT_LOOKS, CROWN_TYPES, RANGES, repairLook } from '../src/inhabitants/look'
+import { DEFAULT_BODY } from '../src/inhabitants/space'
+
+const near = (a: number, b: number, e = 1e-3) => Math.abs(a - b) < e
+
+test('the four coats are the game’s: colours, feet at 60% of the coat, eyes and cheeks where they were', () => {
+  for (const [k, c] of COATS.entries()) {
+    const look = COAT_LOOKS[k]
+    assert.equal(look.body, c.body)
+    assert.equal(look.belly, c.belly)
+    const foot = new THREE.Color(c.body).multiplyScalar(0.6)
+    assert.equal(look.feet, `#${foot.getHexString()}`, `${c.name} feet`)
+  }
+  // Before looks, the eyes were placed at (±0.075, 0.34, 0.165) and the cheeks at (±0.12, 0.285, 0.165).
+  const m = inhabitantModel(0)
+  const torso = m.torso
+  const holders = torso.children.filter((o) => o instanceof THREE.Group && o.children.some((c) => c instanceof THREE.Mesh && c.children.length === 1))
+  const cheeks = torso.children.filter((o) => o instanceof THREE.Mesh && (o.geometry as THREE.BufferGeometry).type === 'CircleGeometry')
+  assert.equal(holders.length, 2)
+  assert.equal(cheeks.length, 2)
+  for (const h of holders) assert.ok(near(Math.abs(h.position.x), 0.075) && near(h.position.y, 0.34) && near(h.position.z, 0.165, 3e-3), `eye at ${h.position.toArray()}`)
+  for (const c of cheeks) assert.ok(near(Math.abs(c.position.x), 0.12) && near(c.position.y, 0.285) && near(c.position.z, 0.165, 3e-3), `cheek at ${c.position.toArray()}`)
+})
+
+test('the default look measures the body the game gives room for', () => {
+  const b = measureBody()
+  assert.ok(near(b.radius, DEFAULT_BODY.radius, 0.02) && near(b.height, DEFAULT_BODY.height, 0.02), `${b.radius.toFixed(3)} × ${b.height.toFixed(3)}`)
+})
+
+test('every crown builds and animates, and a model can be re-dressed in any look', () => {
+  const m = inhabitantModel(COAT_LOOKS[1])
+  for (const crown of CROWN_TYPES) {
+    m.setLook({ ...COAT_LOOKS[2], crown, crownSize: RANGES.crownSize.max, eyeSize: RANGES.eyeSize.max })
+    for (const pose of ['idle', 'walk', 'puzzled', 'sleep'] as const) m.animate(pose, 1.3)
+    const box = new THREE.Box3().setFromObject(m.group)
+    assert.ok(Number.isFinite(box.max.y) && box.max.y > 0.9, `${crown}: ${box.max.y}`)
+  }
+})
+
+test('a look read back is made safe: bad colours, numbers out of range and unknown crowns fall back', () => {
+  const base = COAT_LOOKS[0]
+  const r = repairLook({ name: '  Fern  ', body: 'red', belly: '#ABCDEF', eyeSize: 99, eyeSpacing: -1, crown: 'antlers', crownSize: NaN }, base)
+  assert.equal(r.name, 'Fern')
+  assert.equal(r.body, base.body)
+  assert.equal(r.belly, '#abcdef')
+  assert.equal(r.eyeSize, RANGES.eyeSize.max)
+  assert.equal(r.eyeSpacing, RANGES.eyeSpacing.min)
+  assert.equal(r.crown, base.crown)
+  assert.equal(r.crownSize, base.crownSize)
+  assert.deepEqual(repairLook(null, base), base)
+})
+
+// --- designs in the game ---
+
+import { BuildGame } from '../src/build/game'
+import { deserializeWorld, serializeWorld } from '../src/build/worldState'
+import { dress } from '../src/inhabitants/homes'
+import { Population } from '../src/inhabitants/population'
+import { settle } from '../src/inhabitants/space'
+import { bodyFor } from '../src/inhabitants/inhabitantMesh'
+
+const designs = ['Fern', 'Poppy', 'Tuft', 'Cap', 'Burr', 'Sage'].map((name, k) => ({ ...COAT_LOOKS[k % 4], name, crown: CROWN_TYPES[k] }))
+
+test('no cast: residents wear their coats, as Play always has — no look on them, none saved', () => {
+  const g = new BuildGame()
+  g.newWorld(7)
+  assert.ok(g.residents.length === 4 && g.residents.every((r) => r.look === undefined))
+  assert.ok(!serializeWorld(g).body.includes('"look"'))
+})
+
+test('a cast dresses a new world’s residents: the same world the same way, a small cast all there, a big one varied by world', () => {
+  const g = new BuildGame()
+  g.cast = () => designs.slice(0, 2)
+  g.newWorld(7)
+  assert.deepEqual(new Set(g.residents.map((r) => r.look!.name)), new Set(['Fern', 'Poppy']))
+  const again = new BuildGame()
+  again.cast = () => designs.slice(0, 2)
+  again.newWorld(7)
+  assert.deepEqual(again.residents.map((r) => r.look!.name), g.residents.map((r) => r.look!.name))
+  // Six designs, four residents: which four depends on the world.
+  const seen = new Set<string>()
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) dress(g.residents, designs, seed).forEach((r) => seen.add(r.look!.name))
+  assert.equal(seen.size, 6)
+  // A look is the resident's own copy: changing the design afterwards changes no world.
+  designs[0].body = '#000000'
+  assert.notEqual(g.residents.find((r) => r.look!.name === 'Fern')!.look!.body, '#000000')
+  designs[0].body = COAT_LOOKS[0].body
+})
+
+test('a world keeps its residents’ looks through a save and a load; one saved before looks keeps none', () => {
+  const g = new BuildGame()
+  g.cast = () => designs.slice(2, 5)
+  g.newWorld(11)
+  const { head, body } = serializeWorld(g)
+  const back = new BuildGame()
+  back.load(deserializeWorld(head, body))
+  assert.deepEqual(back.residents.map((r) => r.look), g.residents.map((r) => r.look))
+  // A damaged look is repaired, never a broken model.
+  const hurt = JSON.parse(body)
+  hurt.residents[0].look.crown = 'antlers'
+  hurt.residents[0].look.body = 'green'
+  const fixed = new BuildGame()
+  fixed.load(deserializeWorld(head, JSON.stringify(hurt)))
+  assert.equal(fixed.residents[0].look!.crown, COAT_LOOKS[0].crown)
+  assert.match(fixed.residents[0].look!.body, /^#[0-9a-f]{6}$/)
+  // Saved before looks: the same body, its residents' looks taken away.
+  for (const r of hurt.residents) delete r.look
+  const old = new BuildGame()
+  old.load(deserializeWorld(head, JSON.stringify(hurt)))
+  assert.ok(old.residents.every((r) => r.look === undefined))
+})
+
+test('each creature is given room for its own body: tall crowns get a taller body, and big ones stand further apart', () => {
+  const tall = { ...COAT_LOOKS[0], crown: 'ivy' as const, crownSize: 1.8 }
+  assert.ok(bodyFor(tall).height > DEFAULT_BODY.height + 0.4, `${bodyFor(tall).height}`)
+  const g = new BuildGame()
+  g.cast = () => [tall]
+  g.newWorld(7)
+  const pop = new Population()
+  pop.update(g, 0)
+  assert.ok(pop.agents.every((a) => a.look && a.body && near(a.body.height, bodyFor(tall).height)))
+  // Two on one spot, in the default body and then in the wide one: they part by their own radii.
+  const wide = bodyFor(tall)
+  for (const r of g.residents) r.awakenedAt = 0
+  ;[...g.building.ground].filter((_, i) => i % 3 === 0).forEach((c, k) => g.plant(k % 2, c))
+  g.advance(600)
+  const p2 = new Population()
+  p2.update(g, 0)
+  for (let k = 0; k < 30; k++) p2.update(g, 0.25)
+  const nav = p2.nav!
+  const cell = [...Array(nav.building.count).keys()].find((c) => nav.walkable[c] && nav.building.ny[c] > 0.9 && nav.placeOf(c).structure < 0)!
+  const apart = (body?: typeof wide) => {
+    const [p, q] = p2.agents
+    for (const a of [p, q]) Object.assign(a, { cell, next: -1, pos: nav.pos(cell), up: [0, 1, 0], offset: [0, 0, 0], exit: [0, 0, 0], body, fallen: false })
+    p.heading = [1, 0, 0]
+    for (let k = 0; k < 60; k++) settle([p, q], nav, 0.1)
+    return Math.hypot(...[0, 1, 2].map((i) => p.pos[i] + p.offset[i] - q.pos[i] - q.offset[i]))
+  }
+  const plain = apart(undefined)
+  const big = apart(wide)
+  assert.ok(big > plain + 0.2, `default ${plain.toFixed(2)} apart, the wide crown ${big.toFixed(2)}`)
+})

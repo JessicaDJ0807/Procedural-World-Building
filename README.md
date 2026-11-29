@@ -184,6 +184,12 @@ The project is the app's **Project** section, nine pages:
   the lawn — by the game's own rules, and not always far enough — to make it a
   way home.
   [`inhabitants.md`](docs/project/inhabitants.md)
+- **Creature Design** — change how the inhabitants look: coat, belly, feet,
+  eye and cheek colours; eye size, spacing and height; and eight crowns (ivy
+  leaf, seedling, flower, clover, mushroom, berries, grass tuft, none), on the
+  game's own model, close up or in a lineup, in any pose. The designs marked
+  *In the game* are who lives in a new world, each given room for its own
+  body, and saved with it. [`creature-design.md`](docs/project/creature-design.md)
 - **Site** — Wildform's environment logic at campus scale: Cornell Tech on
   Roosevelt Island from NYC Open Data, lit by the real sun through a simulated
   year. [`roosevelt-island.md`](docs/project/roosevelt-island.md)
@@ -239,7 +245,7 @@ with a description of what each document covers — is in
 | --- | --- |
 | [`docs/topics/`](docs/topics/) | One chapter per topic: what it does, how it works, and the decisions behind it |
 | [`docs/analysis/`](docs/analysis/) | Measurement and comparison reports that outgrew their chapter |
-| [`docs/project/`](docs/project/) | The project — Wildform: Play and its journal, the Lab, Architecture, Inhabitants, the Roosevelt Island site, the archived midterm, the growth model underneath and the ideas notebook — plus infrastructure: the showcase worlds, the visual system, how the app is divided into Playground and Project, Firebase setup and auth, and the survey that preceded it |
+| [`docs/project/`](docs/project/) | The project — Wildform: Play and its journal, the Lab, Architecture, Inhabitants, Creature Design, the Roosevelt Island site, the archived midterm, the growth model underneath and the ideas notebook — plus infrastructure: the showcase worlds, the visual system, how the app is divided into Playground and Project, Firebase setup and auth, and the survey that preceded it |
 | [`docs/images/`](docs/images/) | Screenshots, all captured from the running app |
 
 ## Keyboard
@@ -497,7 +503,11 @@ src/
 │   ├── nav.ts                Where they can walk: the walkable rule, regions, routes
 │   ├── mind.ts               Needs, nature and the goals scored: what it wants, and where
 │   ├── agent.ts              One inhabitant and its state machine — the transition table every change is checked against
-│   ├── inhabitantMesh.ts     The model and its animations
+│   ├── inhabitantMesh.ts     The model and its animations, built from a look
+│   ├── look.ts               A look: colours, eyes, crown; the four coats as looks; reading one back safely
+│   ├── lookStore.ts          Designs kept in the browser
+│   ├── LookViewport.tsx      Creature Design's view: close up or a lineup, in any pose
+│   ├── CreatureDesignPage.tsx  Project Creature Design: colours, eyes, crowns
 │   ├── population.ts         Play's and the Lab's inhabitants: the residents, and who wakes when
 │   ├── homes.ts              Homes, nests and waking: home buildings, nest placement, the habitat check
 │   ├── nestMesh.ts           The nests, drawn; their leaves green up with the habitat
@@ -511,7 +521,8 @@ src/
 │   ├── StateGraph.tsx        The state machine, drawn from that table
 │   ├── MindPanel.tsx         Goals scored with their reasons; experiments; history
 │   ├── InhabitantsPage.tsx   The studio: portrait, scenes, inspector, notes
-│   └── inhabitants.css       The studio's look
+│   ├── inhabitants.css       The studio's look
+│   └── looks.css             Creature Design's look
 ├── journal/                  Play's postcards and World Journal
 │   ├── model.ts              Events, postcards, worlds: the records, versioned
 │   ├── chronicle.ts          What happened, read off the world: events keyed to be recorded once

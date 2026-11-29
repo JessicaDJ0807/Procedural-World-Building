@@ -1,0 +1,292 @@
+/* The Creatures page: the view on the left (kept in sight while the controls scroll), the controls on the right. */
+.looks {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.looks-stage {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.looks-viewport {
+  height: min(62vh, 560px);
+  min-height: 320px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.looks-viewport canvas {
+  display: block;
+}
+
+.looks-stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.looks-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.looks-seg button,
+.looks-crowns button {
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.looks-seg button:hover,
+.looks-crowns button:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.looks-seg button.is-active,
+.looks-crowns button.is-active {
+  background: var(--accent-subtle);
+  color: var(--accent-strong);
+}
+
+.looks-measure {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.looks-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.looks-roster,
+.looks-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.looks-start > span {
+  color: var(--text-muted);
+  font-size: 13px;
+  margin-right: 2px;
+}
+
+.looks-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.looks-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.looks-chip.is-active {
+  border-color: #6f9e4a;
+  background: var(--surface-1);
+  color: var(--text-primary);
+}
+
+.looks-chip.is-add {
+  border-style: dashed;
+}
+
+.looks-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+}
+
+.looks-name {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.looks-name input {
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 15px;
+}
+
+.looks-group {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.looks-group header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.looks-group h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.looks-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.looks-swatch {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.looks-swatch input {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.looks-swatch input::-webkit-color-swatch-wrapper {
+  padding: 3px;
+}
+
+.looks-swatch input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.looks-swatch input::-moz-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.looks-slider {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.looks-slider-head {
+  display: flex;
+  justify-content: space-between;
+}
+
+.looks-slider output {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.looks-slider input {
+  width: 100%;
+  accent-color: #6f9e4a;
+}
+
+.looks-crowns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.looks-crowns button {
+  border: 1px solid var(--border);
+}
+
+.looks-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.looks-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 860px) {
+  .looks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .looks-stage {
+    position: static;
+  }
+
+  .looks-viewport {
+    height: 48vh;
+  }
+}
+
+.looks-ingame {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.looks-ingame input {
+  margin-top: 2px;
+  accent-color: #6f9e4a;
+}
+
+.looks-ingame strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.looks-cast {
+  margin: -8px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.looks-off {
+  color: var(--text-muted);
+  font-size: 11px;
+}

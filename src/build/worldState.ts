@@ -1,3 +1,4 @@
+import { repairLook } from '../inhabitants/look'
 import type { ResidentRecord } from '../inhabitants/homes'
 import type { GrowthState } from '../wildform/growth'
 import type { Draper } from './draper'
@@ -177,7 +178,7 @@ export function serializeWorld(game: BuildGame): { head: WorldHead; body: string
     ...(game.rescues.length ? { rescues: game.rescues.map((r) => ({ ...r })) } : {}),
     // Still to be inferred (an older world, saved again before anyone looked at its nests): saved
     // without, so the next load infers them — rather than saving everyone asleep.
-    ...(game.residentsInferred ? {} : { residents: game.residents.map((r) => ({ ...r, nest: { ...r.nest } })) }),
+    ...(game.residentsInferred ? {} : { residents: game.residents.map((r) => ({ ...r, nest: { ...r.nest }, ...(r.look ? { look: { ...r.look } } : {}) })) }),
   }
   const head: WorldHead = { version: WORLD_VERSION, scenario: 'lawn', seed: game.seed, step: game.sim.step, env: { ...game.env }, summary: summarize(game) }
   return { head, body: JSON.stringify(body) }
@@ -356,7 +357,14 @@ function residentsOf(v: unknown): ResidentRecord[] | undefined {
     if (!Number.isInteger(id) || id < 1 || ids.has(id) || !Number.isInteger(home) || home < 0 || !pos || !normal) continue
     const at = r.awakenedAt === null || r.awakenedAt === undefined ? null : Number(r.awakenedAt)
     ids.add(id)
-    out.push({ id, home, nest: { id: String(r.nest.id ?? `nest-${home}-${id}`), home, pos, normal }, awakenedAt: at !== null && Number.isFinite(at) ? at : null })
+    out.push({
+      id,
+      home,
+      nest: { id: String(r.nest.id ?? `nest-${home}-${id}`), home, pos, normal },
+      awakenedAt: at !== null && Number.isFinite(at) ? at : null,
+      // Its designed look, checked field by field; a world saved before designs has none, and wears its coat.
+      ...(isObject(r.look) ? { look: repairLook(r.look) } : {}),
+    })
   }
   return out.length || !v.length ? out : undefined
 }

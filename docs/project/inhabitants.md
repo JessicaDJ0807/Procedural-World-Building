@@ -376,9 +376,11 @@ drooping leaf with no route, or stranded.
 - **They follow the world:** the graph is rebuilt every 10 growth steps (at
   most twice a second) and whenever the building is.
 - **Who they are is saved; what they are doing isn't.** A world keeps each
-  one's number, home, nest and the step it woke (`game.residents`); its name,
-  coat and nature come from the world's seed and its number, as they always
-  did. Its needs and where it stood aren't saved: a loaded world's awake ones
+  one's number, home, nest and the step it woke (`game.residents`), and the
+  designed look it wears when the world was made with designs marked *In the
+  game* ([Creature Design](creature-design.md)); its name, its coat (without a
+  look) and its nature come from the world's seed and its number, as they
+  always did. A creature in a look is given room for that look's own body. Its needs and where it stood aren't saved: a loaded world's awake ones
   start again on the green by their nests, rested (`game.epoch`).
 - **They are remembered.** Each has a name in the World Journal — from a list
   of 24 shuffled by the world's seed, so the same in a reloaded world — and a

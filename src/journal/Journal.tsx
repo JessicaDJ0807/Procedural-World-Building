@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ENTRIES } from '../architecture/entries'
 import { KIND_TITLES, type Kind } from '../build/living'
 import { COATS, BEHAVIOR_NAMES, type Inhabitant } from '../inhabitants/agent'
+import type { Look } from '../inhabitants/look'
 import type { JournalWorld, Postcard, WorldEvent } from './model'
 import { SEASON_NAMES } from './model'
 import { TEMPER_TEXT, nameFor, temperOf, type Temper } from './names'
@@ -416,18 +417,19 @@ function Linked({ ids, cards, onOpen }: { ids: string[]; cards: Postcard[]; onOp
 
 // --- inhabitants ---
 
-/** A portrait in its coat's colours: the model's own body, belly and leaf, drawn flat. */
-function Portrait({ id }: { id: number }) {
+/** A portrait in its colours — its designed look's, or its coat's: the model's own body, belly, eyes, cheeks and crown, drawn flat. */
+function Portrait({ id, look }: { id: number; look?: Look }) {
   const coat = COATS[id % COATS.length]
+  const c = { body: look?.body ?? coat.body, belly: look?.belly ?? coat.belly, eyes: look?.eyes ?? '#1f1f1f', cheeks: look?.cheeks ?? '#f2a7a7', blush: look ? look.cheekOpacity : 0.7, crown: look?.crownColor ?? '#6f9a4a' }
   return (
     <svg className="journal-portrait" viewBox="0 0 60 64" aria-hidden="true">
-      <path d="M30 14 C34 4 44 4 46 10 C40 10 35 12 31 16 Z" fill="#6f9a4a" />
-      <ellipse cx="30" cy="38" rx="20" ry="23" fill={coat.body} />
-      <ellipse cx="30" cy="45" rx="13" ry="13" fill={coat.belly} />
-      <circle cx="23" cy="33" r="3.2" fill="#1f1f1f" />
-      <circle cx="37" cy="33" r="3.2" fill="#1f1f1f" />
-      <circle cx="18" cy="39" r="3" fill="#f2a7a7" opacity="0.7" />
-      <circle cx="42" cy="39" r="3" fill="#f2a7a7" opacity="0.7" />
+      {look?.crown !== 'none' && <path d="M30 14 C34 4 44 4 46 10 C40 10 35 12 31 16 Z" fill={c.crown} />}
+      <ellipse cx="30" cy="38" rx="20" ry="23" fill={c.body} />
+      <ellipse cx="30" cy="45" rx="13" ry="13" fill={c.belly} />
+      <circle cx="23" cy="33" r="3.2" fill={c.eyes} />
+      <circle cx="37" cy="33" r="3.2" fill={c.eyes} />
+      <circle cx="18" cy="39" r="3" fill={c.cheeks} opacity={c.blush} />
+      <circle cx="42" cy="39" r="3" fill={c.cheeks} opacity={c.blush} />
     </svg>
   )
 }
@@ -449,7 +451,7 @@ function Inhabitants({ events, cards, agents, seed, onOpen }: { events: WorldEve
         {ids.map((i) => (
           <li key={i}>
             <button type="button" role="option" aria-selected={i === id} className={i === id ? 'is-active' : ''} onClick={() => setPicked(i)}>
-              <Portrait id={i} />
+              <Portrait id={i} look={agents.find((a) => a.id === i)?.look} />
               <span>{seed !== null ? nameFor(seed, i) : (events.find((e) => e.inhabitant === i && e.name)?.name ?? `#${i}`)}</span>
             </button>
           </li>
@@ -457,7 +459,7 @@ function Inhabitants({ events, cards, agents, seed, onOpen }: { events: WorldEve
       </ul>
       <article className="journal-memory">
         <header>
-          <Portrait id={id} />
+          <Portrait id={id} look={agents.find((a) => a.id === id)?.look} />
           <div>
             <h3>{name}’s adventures</h3>
             <p>{a ? TEMPER_TEXT[temper] : 'Not here now — remembered from earlier.'}</p>

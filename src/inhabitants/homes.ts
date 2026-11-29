@@ -4,7 +4,8 @@ import { SURFACE } from '../build/surfaces'
 import { D, H, LOCK, Town, W } from '../build/town'
 import { TOWN_SCALE } from '../build/townBuilding'
 import { GLASS, LEDGE } from '../green/building'
-import { spawn, type Inhabitant } from './agent'
+import { seeded, spawn, type Inhabitant } from './agent'
+import type { Look } from './look'
 import type { NavGraph } from './nav'
 import { currentBody, fits } from './space'
 
@@ -28,9 +29,10 @@ import { currentBody, fits } from './space'
  * never puts it back to sleep.
  *
  * What a world keeps of them (game.ts' `residents`, saved with it): each one's
- * number, home and nest, and the step it woke. Everything else about one — its
- * name (journal/names.ts), its coat, its nature (mind.ts) — comes from the
- * world's seed and its number, as it always has, so it is the same every load.
+ * number, home and nest, the step it woke, and the designed look it wears if the
+ * world was made with any (`dress`). Everything else about one — its name
+ * (journal/names.ts), its coat when it has no look, its nature (mind.ts) — comes
+ * from the world's seed and its number, as it always has, so it is the same every load.
  */
 
 /** Inhabitants per home building. Two homes in the lawn scenario: four in all. */
@@ -63,7 +65,14 @@ export const LIFE_NAMES: Record<Life, string> = { dormant: 'Asleep in its nest',
 /** A nest: where it is, on which building, and which way the wall it hangs on faces. */
 export type NestRecord = { id: string; home: number; pos: V3; normal: V3 }
 /** An inhabitant as a world keeps it. `awakenedAt`: the step it finished waking, or null while asleep. */
-export type ResidentRecord = { id: number; home: number; nest: NestRecord; awakenedAt: number | null }
+export type ResidentRecord = {
+  id: number
+  home: number
+  nest: NestRecord
+  awakenedAt: number | null
+  /** The designed look it wears (Creature Design), saved with the world; none in older worlds: its coat. */
+  look?: Look
+}
 
 /** A home building: the scenario's locked blocks joined face to face, by town index. */
 export type Home = { id: number; name: string; blocks: Set<number>; centre: V3 }
@@ -261,7 +270,24 @@ export function residentsFor(game: BuildGame, perHome = PER_HOME): ResidentRecor
       .filter((n) => n.home === home.id)
       .forEach((nest, k) => out.push({ id: home.id * perHome + k + 1, home: home.id, nest, awakenedAt: null }))
   }
-  return out
+  return dress(out, game.cast(), game.seed)
+}
+
+/**
+ * The world's residents in the player's designs (Creature Design's "In the game"): the cast
+ * shuffled by the world's seed, so one world's residents are the same every time it is made
+ * and a cast bigger than the residents shows different ones in different worlds; dealt in
+ * turn, so a small cast is all there. No cast: no look, and each wears its coat as always.
+ */
+export function dress(residents: ResidentRecord[], cast: Look[], worldSeed: number): ResidentRecord[] {
+  if (!cast.length) return residents
+  const rng = seeded(worldSeed * 131 + 17)
+  const order = cast.map((_, k) => k)
+  for (let k = order.length - 1; k > 0; k--) {
+    const j = Math.floor(rng() * (k + 1))
+    ;[order[k], order[j]] = [order[j], order[k]]
+  }
+  return residents.map((r, k) => ({ ...r, look: { ...cast[order[k % order.length]] } }))
 }
 
 /**
@@ -402,6 +428,7 @@ export function dormantAgent(r: ResidentRecord, worldSeed: number, epoch: number
   a.life = 'dormant'
   a.home = r.home
   a.nest = r.nest
+  a.look = r.look
   a.visits.clear()
   return a
 }

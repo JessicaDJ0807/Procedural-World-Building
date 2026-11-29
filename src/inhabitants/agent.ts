@@ -1,7 +1,8 @@
 import type { V3 } from '../build/living'
 import type { NavGraph } from './nav'
 import { DEFAULT_CONDITIONS, GOAL_NAMES, coldLevel, comfortAt, decide, exposedComfort, smooth, traitsFor, type Conditions, type Decision, type Goal, type Needs, type Traits } from './mind'
-import { currentBody } from './space'
+import { currentBody, type Body } from './space'
+import type { Look } from './look'
 import type { Life, NestRecord } from './homes'
 
 /**
@@ -140,6 +141,10 @@ export type LogEntry = { at: number; kind: 'state' | 'goal'; text: string }
 export type Inhabitant = {
   id: number
   coat: number
+  /** A designed look (Creature Design), worn instead of the coat; none in older worlds and the studio's scenes. */
+  look?: Look
+  /** The room its look measures (space.ts); none: the default body. */
+  body?: Body
   /** The cell it last reached, or −1 if it isn't on the graph (stranded on a cell that was rebuilt away). */
   cell: number
   /** The cell it is stepping toward, −1 when still; and how far along, 0–1. */

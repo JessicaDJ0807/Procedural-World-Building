@@ -11,6 +11,7 @@ import { findDraperLiving } from './draperLiving'
 import type { Density, LandscapeSettings, PathSettings, StreamSettings } from './landscape'
 import { GUIDE, groundKey, groundPatch, progress, type RescueRecord } from './rescue'
 import { carryResidents, homesOf, residentsFor, type ResidentRecord } from '../inhabitants/homes'
+import type { Look } from '../inhabitants/look'
 
 /**
  * The Build page's game: the town the player builds, the plants growing on
@@ -180,6 +181,12 @@ export class BuildGame {
    * Nothing in the growth reads them.
    */
   residents: ResidentRecord[] = []
+  /**
+   * The designs new residents wear (Creature Design's "In the game"), read when they are made:
+   * Play and the Lab set it from the browser's designs; none here, so every other game — the
+   * tests, the studio, Architecture's specimens — has the four coats.
+   */
+  cast: () => Look[] = () => []
   /**
    * True for a world saved before homes existed, until its inhabitants have been placed: those
    * whose nest already has a habitat round it are awake at once (its inhabitants were already out
@@ -396,7 +403,7 @@ export class BuildGame {
     this.seedsComplete = !!w.counters.seeds && !w.counters.seedsPartial
     // Its inhabitants as saved; or, saved before homes, made now — asleep, until the population
     // has looked at their nests (residentsInferred). Before the rebuild, which carries them over.
-    this.residents = w.residents ? w.residents.map((r) => ({ ...r, nest: { ...r.nest, pos: [...r.nest.pos], normal: [...r.nest.normal] } })) : []
+    this.residents = w.residents ? w.residents.map((r) => ({ ...r, nest: { ...r.nest, pos: [...r.nest.pos], normal: [...r.nest.normal] }, ...(r.look ? { look: { ...r.look } } : {}) })) : []
     this.residentsInferred = !w.residents
     this.rebuild(false)
     if (!w.residents) this.residents = residentsFor(this)

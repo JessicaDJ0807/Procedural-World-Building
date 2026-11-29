@@ -14,6 +14,7 @@ import { PostcardEditor, type CardChoice, type Draft } from '../journal/Postcard
 import { Journal } from '../journal/Journal'
 import '../journal/journal.css'
 import { DRAPER_SWATCH } from '../build/draperMesh'
+import { castForGame } from '../inhabitants/lookStore'
 import { BuildGame, MINIMAL } from '../build/game'
 import { newLayoutSeed, planGuidedStart, type Plan } from '../build/guidedStart'
 import { WorldMenu, type WorldSession } from '../build/WorldMenu'
@@ -87,7 +88,12 @@ function storage() {
  * presentation is the game's.
  */
 export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
-  const game = useMemo(() => new BuildGame(), [])
+  const game = useMemo(() => {
+    const g = new BuildGame()
+    // New worlds' residents wear the player's designs (Creature Design), read as each world is made.
+    g.cast = castForGame
+    return g
+  }, [])
   // Plant (a Climber) to begin with: planting is the game's first verb, and the lawn clicked while
   // looking around no longer lays a block nobody meant to.
   const [tool, setTool] = useState<Tool>('plant')

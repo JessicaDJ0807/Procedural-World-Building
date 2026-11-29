@@ -63,6 +63,7 @@ which is what it was before. Switching section never shows both sets at once.
 | `/project/how` | Project How it works |
 | `/project/architecture` | Project Architecture |
 | `/project/inhabitants` | Project Inhabitants |
+| `/project/creatures` | Project Creature Design |
 | `/project/site` | Project Site |
 | `/project/explore` | Project Explore — archived, out of the tabs |
 | `/project/progress` | Project Progress |
@@ -116,7 +117,7 @@ to reconsider — and swapping a library in would touch one file.
 
 ## What the Project pages are
 
-Nine tabs, in the order a reviewer should read them:
+Ten tabs, in the order a reviewer should read them:
 
 | Page | Question it answers |
 | --- | --- |
@@ -126,6 +127,7 @@ Nine tabs, in the order a reviewer should read them:
 | How it works | How does it work? — every mechanism, stage by stage, with its technique, numbers and code |
 | Architecture | What does the system grow? — an atlas of the eight structures |
 | Inhabitants | Who lives in it? — the creatures on the green, and a studio to test them |
+| Creature Design | What could they look like? — their colours, eyes and crowns, on the game's own model |
 | Site | How does the same idea scale to a real place? |
 | Progress | How did the project evolve? |
 | Decisions | Why were these design choices made? |
@@ -190,6 +192,13 @@ a portrait of the creature and four test scenes in a studio viewport, a live
 inspector beside it, optional overlays, and notes on its appearance,
 behavior, navigation and place in Wildform. Every scene is a real game, its
 own and never saved. See [Inhabitants](inhabitants.md).
+
+### Creature Design
+
+`ProjectLayout`'s wide variant: the game's inhabitant model in a view on the
+left (one close up, or every design in a lineup, in any of its poses), and the
+controls on the right — colours, eyes, crown — with the designs kept in the
+browser. See [Creature Design](creature-design.md).
 
 ### Site
 

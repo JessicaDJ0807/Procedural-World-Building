@@ -3,6 +3,7 @@ import { navFromGame, type NavGraph } from './nav'
 import { rehome, step, type Inhabitant } from './agent'
 import { WAKE_GAP, advanceWaking, beginWaking, dormantAgent, finishWaking, habitat, placeAwake, type Habitat } from './homes'
 import { settle } from './space'
+import { bodyFor } from './inhabitantMesh'
 import type { Conditions } from './mind'
 import { seasonAt, seasonWeights } from '../game/seasons'
 
@@ -78,6 +79,7 @@ export class Population {
       // Everyone the world has, asleep in their nests; the awake ones are put on the green once there is a graph.
       this.agents = game.residents.map((r) => {
         const a = dormantAgent(r, game.seed, game.epoch)
+        if (a.look) a.body = bodyFor(a.look)
         if (r.awakenedAt !== null) a.life = 'awake'
         return a
       })

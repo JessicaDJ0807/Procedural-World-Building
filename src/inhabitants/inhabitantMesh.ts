@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { setBody, type Body } from './space'
 import { ivyLeaf } from '../green/vegetation'
-import { COATS, type Behavior, type Inhabitant } from './agent'
+import type { Behavior, Inhabitant } from './agent'
+import { COAT_LOOKS, type CrownType, type Look } from './look'
 
 /**
  * An inhabitant, drawn — the one model and set of animations every page
@@ -83,8 +84,8 @@ function helpMaterial(): THREE.SpriteMaterial {
  * brings its own. The brief poses (puzzled, planting) reach further and are left out: a body
  * the size of a bow would keep them a body-width too far apart all the time.
  */
-export function measureBody(): Body {
-  const m = inhabitantModel(0)
+export function measureBody(look: Look = COAT_LOOKS[0]): Body {
+  const m = inhabitantModel(look)
   const box = new THREE.Box3()
   for (const pose of ['idle', 'walk', 'discover'] as Pose[])
     for (let t = 0; t < 4; t += 0.05) {
@@ -94,6 +95,18 @@ export function measureBody(): Body {
     }
   const s = box.getSize(new THREE.Vector3())
   return { radius: Math.max(s.x, s.z) / 2, height: box.max.y - Math.min(0, box.min.y), lift: LIFT }
+}
+
+/** A look's body, measured once per look (1.2 ms each): the room a creature in it is given. */
+const bodies = new Map<string, Body>()
+export function bodyFor(look: Look): Body {
+  const key = JSON.stringify({ ...look, name: '' })
+  let b = bodies.get(key)
+  if (!b) {
+    b = measureBody(look)
+    bodies.set(key, b)
+  }
+  return b
 }
 
 const add3 = (p: number[], q: number[]) => [p[0] + q[0], p[1] + q[1], p[2] + q[2]]
@@ -110,35 +123,44 @@ const LIFT = 0.07
 /** A hair between feet and what they stand on, so soles don't flicker into leaves. */
 const FOOT = 0.01
 
-/** Geometry shared by every inhabitant; materials are per coat. */
+/** Geometry shared by every inhabitant; materials are per look. */
 const shared = (() => {
   const leaf = ivyLeaf()
   leaf.scale(0.26, 0.26, 0.26)
   return {
-    body: new THREE.SphereGeometry(0.2, 22, 16),
     eye: new THREE.SphereGeometry(0.045, 12, 8),
     glint: new THREE.SphereGeometry(0.014, 8, 6),
     cheek: new THREE.CircleGeometry(0.03, 12),
     foot: new THREE.SphereGeometry(0.055, 12, 8),
     stem: new THREE.CylinderGeometry(0.012, 0.016, 0.1, 6),
     leaf,
+    ball: new THREE.SphereGeometry(1, 14, 10),
+    cap: new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+    blade: new THREE.ConeGeometry(0.014, 0.16, 5),
   }
 })()
 
-const dark = new THREE.MeshStandardMaterial({ color: '#2b2a26', roughness: 0.4 })
 const white = new THREE.MeshBasicMaterial({ color: '#ffffff' })
-const cheekMat = new THREE.MeshBasicMaterial({ color: '#f0a3a0', transparent: true, opacity: 0.75 })
-const leafMat = new THREE.MeshStandardMaterial({ color: '#6f9e4a', roughness: 0.7, side: THREE.DoubleSide })
-const stemMat = new THREE.MeshStandardMaterial({ color: '#5d7a3a', roughness: 0.8 })
+
+/** The body as drawn: a sphere of radius 0.2, scaled (1, 1.18, 0.95), its centre 0.27 up. */
+const BODY_R = 0.2
+const BODY_Y = 0.27
+const BODY_SCALE = [1, 1.18, 0.95] as const
+/** How far forward the body's surface is at (x, y): where a face part sits. */
+function frontAt(x: number, y: number): number {
+  const u = 1 - (x / BODY_R) ** 2 - ((y - BODY_Y) / (BODY_R * BODY_SCALE[1])) ** 2
+  return BODY_R * BODY_SCALE[2] * Math.sqrt(Math.max(0, u))
+}
+
 /**
  * The body in one coat: its paler belly painted on, a soft patch low on its front, not a second
  * sphere. The belly was one, tucked into the body so the seam wouldn't show — so far in that only
  * its lower edge broke the surface, a jagged grey line under the face that read as teeth.
  */
-function coatBody(c: (typeof COATS)[number]) {
+function coatBody(body: string, belly: string) {
   const g = new THREE.SphereGeometry(0.2, 32, 24)
-  const coat = new THREE.Color(c.body)
-  const pale = new THREE.Color(c.belly)
+  const coat = new THREE.Color(body)
+  const pale = new THREE.Color(belly)
   const p = g.attributes.position
   const colours = new Float32Array(p.count * 3)
   const k = new THREE.Color()
@@ -156,11 +178,137 @@ function coatBody(c: (typeof COATS)[number]) {
   return g
 }
 
-const coatMats = COATS.map((c) => ({
-  bodyGeometry: coatBody(c),
-  body: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.78 }),
-  foot: new THREE.MeshStandardMaterial({ color: new THREE.Color(c.body).multiplyScalar(0.6), roughness: 0.8 }),
-}))
+/** Shared by every model wearing the same look: a crowd of one look costs one set. */
+type LookParts = {
+  bodyGeometry: THREE.BufferGeometry
+  body: THREE.Material
+  foot: THREE.Material
+  eye: THREE.Material
+  cheek: THREE.MeshBasicMaterial
+  crown: THREE.Material
+  stem: THREE.Material
+  accent: THREE.Material
+}
+const partsCache = new Map<string, LookParts>()
+function partsOf(look: Look): LookParts {
+  const key = [look.body, look.belly, look.feet, look.eyes, look.cheeks, look.cheekOpacity, look.crownColor, look.stemColor, look.crownAccent].join('|')
+  let p = partsCache.get(key)
+  if (p) return p
+  // A designer dragging a colour makes a new set per step: kept to the last few dozen.
+  if (partsCache.size > 48) {
+    const [old, o] = partsCache.entries().next().value!
+    partsCache.delete(old)
+    o.bodyGeometry.dispose()
+    for (const m of [o.body, o.foot, o.eye, o.cheek, o.crown, o.stem, o.accent]) m.dispose()
+  }
+  p = {
+    bodyGeometry: coatBody(look.body, look.belly),
+    body: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.78 }),
+    foot: new THREE.MeshStandardMaterial({ color: look.feet, roughness: 0.8 }),
+    eye: new THREE.MeshStandardMaterial({ color: look.eyes, roughness: 0.4 }),
+    cheek: new THREE.MeshBasicMaterial({ color: look.cheeks, transparent: true, opacity: look.cheekOpacity }),
+    crown: new THREE.MeshStandardMaterial({ color: look.crownColor, roughness: 0.7, side: THREE.DoubleSide }),
+    stem: new THREE.MeshStandardMaterial({ color: look.stemColor, roughness: 0.8 }),
+    accent: new THREE.MeshStandardMaterial({ color: look.crownAccent, roughness: 0.55 }),
+  }
+  partsCache.set(key, p)
+  return p
+}
+
+/** A sphere squashed to (x, y, z) radii at a point: the petals, caps and berries are all these. */
+function blob(mat: THREE.Material, r: [number, number, number], at: [number, number, number], rot: [number, number, number] = [0, 0, 0]) {
+  const m = new THREE.Mesh(shared.ball, mat)
+  m.scale.set(...r)
+  m.position.set(...at)
+  m.rotation.set(...rot)
+  return m
+}
+
+/**
+ * A crown, its base at the top of the head (the sprout group's origin), sized like the game's
+ * ivy leaf so each swings, perks and droops with the same animation.
+ */
+function crownOf(type: CrownType, p: LookParts): THREE.Object3D[] {
+  const stem = (h = 1) => {
+    const m = new THREE.Mesh(shared.stem, p.stem)
+    m.scale.y = h
+    m.position.y = 0.04 * h
+    return m
+  }
+  switch (type) {
+    case 'ivy': {
+      const leaf = new THREE.Mesh(shared.leaf, p.crown)
+      leaf.position.y = 0.08
+      leaf.rotation.set(-0.5, 0, 0.25)
+      return [stem(), leaf]
+    }
+    case 'seedling':
+      // Two round seed leaves, the first a seedling puts out, opening either side.
+      return [stem(), ...[-1, 1].map((s) => blob(p.crown, [0.07, 0.018, 0.048], [s * 0.062, 0.115, 0.01], [-0.25, 0, s * 0.5]))]
+    case 'flower': {
+      // Its face turned forward and up, toward whoever is looking, not flat to the sky.
+      const head = new THREE.Group()
+      head.position.y = 0.12
+      head.rotation.x = 0.75
+      for (let i = 0; i < 5; i++) {
+        const g = new THREE.Group()
+        g.rotation.set(0, (i / 5) * Math.PI * 2, 0.22, 'YZX')
+        g.add(blob(p.crown, [0.034, 0.012, 0.058], [0, 0, 0.05], [0.15, 0, 0]))
+        head.add(g)
+      }
+      head.add(blob(p.accent, [0.032, 0.022, 0.032], [0, 0.012, 0]))
+      return [stem(1.3), head]
+    }
+    case 'clover':
+      // Three leaflets, each a heart of two lobes.
+      return [
+        stem(),
+        ...[0, 1, 2].flatMap((i) => {
+          const g = new THREE.Group()
+          g.position.y = 0.11
+          g.rotation.set(0, (i / 3) * Math.PI * 2 + 0.5, 1.05, 'YZX')
+          for (const s of [-1, 1]) g.add(blob(p.crown, [0.032, 0.011, 0.042], [s * 0.028, 0.06, 0], [0, 0, s * 0.4]))
+          return [g]
+        }),
+      ]
+    case 'mushroom': {
+      const cap = new THREE.Mesh(shared.cap, p.crown)
+      cap.scale.set(0.11, 0.08, 0.11)
+      cap.position.y = 0.06
+      // On the cap's surface: unit directions over its dome, scaled out to it.
+      const spots = [[0.45, 0.6, 0.65], [-0.6, 0.55, 0.55], [0.1, 0.95, -0.3], [-0.3, 0.5, -0.8], [0.75, 0.45, -0.45], [-0.05, 0.75, 0.65]].map((d) => {
+        const l = Math.hypot(d[0], d[1], d[2])
+        return blob(p.accent, [0.014, 0.008, 0.014], [(d[0] / l) * 0.11, 0.06 + (d[1] / l) * 0.08, (d[2] / l) * 0.11], [Math.atan2(d[2], d[1]), 0, -Math.atan2(d[0], d[1])])
+      })
+      const s = stem(0.7)
+      s.scale.set(1.8, 0.7, 1.8)
+      return [s, cap, ...spots]
+    }
+    case 'berries': {
+      const leaf = new THREE.Mesh(shared.leaf, p.crown)
+      leaf.scale.setScalar(0.6)
+      leaf.position.set(0, 0.07, 0)
+      leaf.rotation.set(-0.3, 0.8, 0.6)
+      const berries = [[0.03, 0.11, 0.015], [-0.027, 0.105, 0.022], [0, 0.135, -0.012]].map((q) => blob(p.accent, [0.028, 0.028, 0.028], q as [number, number, number]))
+      return [stem(1.1), leaf, ...berries]
+    }
+    case 'tuft':
+      // Grass blades fanned from one point, their tips in the accent.
+      return [-2, -1, 0, 1, 2].flatMap((i) => {
+        const g = new THREE.Group()
+        g.rotation.set(0.15 * (i % 2), 0, i * 0.28)
+        const h = 0.2 - Math.abs(i) * 0.025
+        const blade = new THREE.Mesh(shared.blade, p.crown)
+        blade.scale.y = h / 0.16
+        blade.position.y = h / 2
+        const tip = blob(p.accent, [0.009, 0.018, 0.009], [0, h * 0.92, 0])
+        g.add(blade, tip)
+        return [g]
+      })
+    case 'none':
+      return []
+  }
+}
 
 export type InhabitantModel = {
   group: THREE.Group
@@ -169,60 +317,96 @@ export type InhabitantModel = {
   /** Advances its animation: a pose, real seconds, and how fast it walks (for the step rate). */
   animate: (pose: Pose, time: number) => void
   setCoat: (coat: number) => void
+  /** Wears a look: its colours, eyes and crown. The same model, re-dressed. */
+  setLook: (look: Look) => void
 }
 
-export function inhabitantModel(coat: number): InhabitantModel {
+/** One of the game's four coats by number, or any look. */
+export function inhabitantModel(coat: number | Look): InhabitantModel {
   const group = new THREE.Group()
   const figure = new THREE.Group()
   figure.scale.setScalar(SIZE)
   group.add(figure)
   const torso = new THREE.Group()
   figure.add(torso)
-  const mats = coatMats[coat % coatMats.length]
 
-  const body = new THREE.Mesh(mats.bodyGeometry, mats.body)
-  body.scale.set(1, 1.18, 0.95)
-  body.position.y = 0.27
+  const body = new THREE.Mesh()
+  body.scale.set(...BODY_SCALE)
+  body.position.y = BODY_Y
   torso.add(body)
 
+  // Each eye in a holder: the holder takes the look's size and place, the eye its blink.
   const eyes: THREE.Mesh[] = []
+  const holders: THREE.Group[] = []
+  const cheeks: THREE.Mesh[] = []
   for (const s of [-1, 1]) {
-    const eye = new THREE.Mesh(shared.eye, dark)
-    eye.position.set(s * 0.075, 0.34, 0.165)
+    const holder = new THREE.Group()
+    const eye = new THREE.Mesh(shared.eye)
     eye.scale.set(1, 1.15, 0.7)
     const glint = new THREE.Mesh(shared.glint, white)
     glint.position.set(0.015, 0.018, 0.03)
     eye.add(glint)
-    const cheek = new THREE.Mesh(shared.cheek, cheekMat)
-    cheek.position.set(s * 0.12, 0.285, 0.165)
+    holder.add(eye)
+    const cheek = new THREE.Mesh(shared.cheek)
     cheek.rotation.y = s * 0.55
-    torso.add(eye, cheek)
+    torso.add(holder, cheek)
     eyes.push(eye)
+    holders.push(holder)
+    cheeks.push(cheek)
   }
 
-  // The sprout: a short stem and the game's ivy leaf, from the top of the head.
+  // The crown: from the top of the head, swinging with the step.
   const sprout = new THREE.Group()
   sprout.position.set(0, 0.5, 0)
-  const stem = new THREE.Mesh(shared.stem, stemMat)
-  stem.position.y = 0.04
-  const leaf = new THREE.Mesh(shared.leaf, leafMat)
-  leaf.position.y = 0.08
-  leaf.rotation.set(-0.5, 0, 0.25)
-  sprout.add(stem, leaf)
   torso.add(sprout)
 
   const feet: THREE.Mesh[] = []
   for (const s of [-1, 1]) {
-    const foot = new THREE.Mesh(shared.foot, mats.foot)
+    const foot = new THREE.Mesh(shared.foot)
     foot.scale.set(1, 0.6, 1.3)
     foot.position.set(s * 0.085, 0.03, 0.02)
     figure.add(foot)
     feet.push(foot)
   }
-  for (const o of [...torso.children, ...feet]) {
-    o.castShadow = true
-    o.traverse((x) => (x.castShadow = true))
+
+  let crownKey = ''
+  const setLook = (look: Look) => {
+    const p = partsOf(look)
+    body.geometry = p.bodyGeometry
+    body.material = p.body
+    for (const f of feet) f.material = p.foot
+    for (const e of eyes) e.material = p.eye
+    holders.forEach((h, k) => {
+      const s = k === 0 ? -1 : 1
+      const x = s * look.eyeSpacing
+      // On the body's front, a hair under its surface — at the game's own place, 0.165.
+      h.position.set(x, look.eyeHeight, frontAt(x, look.eyeHeight) - 0.002)
+      h.scale.setScalar(look.eyeSize)
+    })
+    cheeks.forEach((c, k) => {
+      const s = k === 0 ? -1 : 1
+      const x = s * (look.eyeSpacing + 0.045)
+      const y = look.eyeHeight - 0.055
+      c.material = p.cheek
+      c.visible = look.cheekOpacity > 0
+      // Just proud of the surface, so it never sinks in where the body curves away.
+      c.position.set(x, y, frontAt(x, y) + 0.014)
+    })
+    sprout.scale.setScalar(look.crownSize)
+    const key = `${look.crown}|${look.crownColor}|${look.stemColor}|${look.crownAccent}`
+    if (key !== crownKey) {
+      crownKey = key
+      sprout.clear()
+      const parts = crownOf(look.crown, p)
+      if (parts.length) sprout.add(...parts)
+      sprout.traverse((x) => (x.castShadow = true))
+    }
+    for (const o of [...torso.children, ...feet]) {
+      o.castShadow = true
+      o.traverse((x) => (x.castShadow = true))
+    }
   }
+  setLook(typeof coat === 'number' ? COAT_LOOKS[coat % COAT_LOOKS.length] : coat)
 
   /**
    * Asleep, curled down into itself: sunk a little, head bowed, eyes shut, its crown drooped and
@@ -327,12 +511,8 @@ export function inhabitantModel(coat: number): InhabitantModel {
     group,
     torso,
     animate,
-    setCoat: (c: number) => {
-      const m = coatMats[c % coatMats.length]
-      body.geometry = m.bodyGeometry
-      body.material = m.body
-      for (const f of feet) f.material = m.foot
-    },
+    setCoat: (c: number) => setLook(COAT_LOOKS[c % COAT_LOOKS.length]),
+    setLook,
   }
 }
 
@@ -349,6 +529,8 @@ const vRight = new THREE.Vector3()
 export class InhabitantsView {
   readonly group = new THREE.Group()
   private models = new Map<number, InhabitantModel>()
+  /** What each model is wearing: the look object (or coat) it was last dressed in. */
+  private dressed = new Map<number, Look | number>()
 
   constructor() {
     // The room a body takes is the model's own, measured once — so a new model needs nothing else.
@@ -372,9 +554,16 @@ export class InhabitantsView {
       seen.add(a.id)
       let m = this.models.get(a.id)
       if (!m) {
-        m = inhabitantModel(a.coat)
+        m = inhabitantModel(a.look ?? a.coat)
         this.models.set(a.id, m)
         this.group.add(m.group)
+        this.dressed.set(a.id, a.look ?? a.coat)
+      } else if (this.dressed.get(a.id) !== (a.look ?? a.coat)) {
+        // Another world, the same number: its own look (or coat) this time.
+        const look = a.look ?? a.coat
+        if (typeof look === 'number') m.setCoat(look)
+        else m.setLook(look)
+        this.dressed.set(a.id, look)
       }
       // Fallen ones are off the graph on purpose — on the lawn, getting up, planting, waiting.
       // Asleep or waking, it is in its nest, off the graph: drawn there.
@@ -413,6 +602,7 @@ export class InhabitantsView {
       if (seen.has(id)) continue
       this.group.remove(m.group)
       this.models.delete(id)
+      this.dressed.delete(id)
       this.helps.delete(id)
     }
   }
