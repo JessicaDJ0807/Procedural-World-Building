@@ -17,9 +17,12 @@ import { DRAPER_SWATCH } from '../build/draperMesh'
 import { castForGame } from '../inhabitants/lookStore'
 import { BuildGame, MINIMAL } from '../build/game'
 import { newLayoutSeed, planGuidedStart, type Plan } from '../build/guidedStart'
+import type { LayoutParams } from '../build/layout'
 import { WorldMenu, type WorldSession } from '../build/WorldMenu'
-import { DebugPanel } from './DebugPanel'
+import { DebugPanel, type DebugActions } from './DebugPanel'
 import { DEBUG_OFF, type DebugOptions } from '../build/debugLayer'
+import { PRESETS, buildPreset, presetOverlays, type PresetId } from './demoPresets'
+import type { RecordingView, CameraPose } from '../build/BuildViewport'
 import { UnsavedDialog } from './UnsavedDialog'
 import { useShowInhabitants } from '../inhabitants/visibility'
 import { newLandscape, nextDensity, useShowDecorations } from '../build/landscapePrefs'
@@ -45,6 +48,8 @@ const PLANTS = [
 ]
 
 const SPEEDS = [1, 4, 16]
+/** The Debug panel's saved cameras, per browser. */
+const POSES_KEY = 'wildform.debug.poses'
 
 type Toast = { id: number; text: string }
 
@@ -102,6 +107,20 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const [speed, setSpeed] = useState(4)
   // The Debug layer: display and timing only, kept for this visit — never saved with a world.
   const [debug, setDebug] = useState<DebugOptions>(DEBUG_OFF)
+  /** Recording (the Debug panel's Presentation): the game's own UI hidden, and the panel too (` brings it back). */
+  const [recording, setRecording] = useState({ hideUI: false, hidePanel: false })
+  /** A demonstration or seeded world just loaded: the next replaced world isn't a new world's setup. */
+  const demoWorld = useRef(false)
+  /** Saved cameras for recording, kept in this browser. */
+  const [poses, setPoses] = useState<(CameraPose | null)[]>(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(POSES_KEY) ?? '[]')
+      return Array.isArray(v) ? [0, 1, 2].map((k) => v[k] ?? null) : [null, null, null]
+    } catch {
+      return [null, null, null]
+    }
+  })
+  const [, setLandTick] = useState(0)
   const [revision, setRevision] = useState(0)
   const [report, setReport] = useState<GameReport | null>(null)
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -820,6 +839,15 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     // The setup's own change of buildings: the same new world, still being set up.
     if (setupRef.current) return
     setHints([])
+    // A demonstration world (the Debug panel): set up already — no setup card, no tutorial over it.
+    if (demoWorld.current) {
+      demoWorld.current = false
+      setStory(null)
+      setTutorial(null)
+      searching.current++
+      setSpot(null)
+      return
+    }
     if (session.current?.id) {
       setStartPlan(null)
       setStory(null)
@@ -898,6 +926,139 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     [game, say],
   )
 
+  // `: the Debug panel back, when recording hid it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '`' || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return
+      e.preventDefault()
+      setRecording((r) => ({ ...r, hidePanel: !r.hidePanel }))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // --- the Debug panel's worlds and views: presets, seeds, the recording cameras ---
+  /**
+   * Replaces the world with one `apply` makes, detached from any saved record (WorldMenu's adopt),
+   * then sets what the preset or seeds ask for. The setup card, if open, closes: this world is set up.
+   */
+  const loadWorld = useCallback(
+    async (name: string, apply: () => Plan | null, after?: (plan: Plan | null) => void) => {
+      const s = session.current
+      if (!s) return
+      let plan: Plan | null = null
+      const ok = await s.adopt(name, () => {
+        setupRef.current = null
+        setSetup(null)
+        demoWorld.current = true
+        plan = apply()
+      })
+      if (!ok) return
+      guidedPlan.current = plan
+      lastLayout.current = (plan as Plan | null)?.chosen?.cells ?? null
+      setStartPlan(plan)
+      after?.(plan)
+    },
+    [],
+  )
+  const recordingView = useCallback(
+    (k: RecordingView | 'close'): boolean => {
+      const v = viewport.current
+      if (!v) return false
+      if (k !== 'close') {
+        v.closeUps(false)
+        v.view(k)
+        return true
+      }
+      const sel = debug.select
+      if (sel?.kind === 'structure') return v.focus({ kind: 'structure', id: sel.id }, 1.2)
+      if (sel?.kind === 'inhabitant') return v.focus({ kind: 'inhabitant', id: sel.id }, 1.2)
+      const cell = v.debugReadout(debug)?.tip?.decision.cell
+      if (cell === undefined) return false
+      // A tip's eight neighbours are a quarter of a growth unit apart: framed from about two units
+      // off the wall (scene units are growth units ÷ 3), a little above, with the near limit lifted.
+      const b = game.building
+      const t: [number, number, number] = [b.px[cell] / 3, b.py[cell] / 3, b.pz[cell] / 3]
+      const n = [b.nx[cell], b.ny[cell], b.nz[cell]]
+      v.closeUps(true)
+      v.setPose({ target: t, position: [t[0] + n[0] * 1.6 + 0.35, t[1] + n[1] * 1.6 + 0.55, t[2] + n[2] * 1.6 + 0.35] }, 1.2)
+      return true
+    },
+    [debug, game],
+  )
+  const recordingViewRef = useRef(recordingView)
+  useEffect(() => {
+    recordingViewRef.current = recordingView
+  })
+  const regenerate = useCallback(
+    (o: { world: number; land: number; layout: number | null; params: Partial<LayoutParams> }, keepCamera = false) =>
+      loadWorld(
+        `Seed ${o.world}${o.layout !== null ? ` · layout ${o.layout}` : ''}`,
+        () => {
+          const landscape = { ...game.landscape, seed: o.land }
+          const plan = o.layout !== null ? planGuidedStart({ worldSeed: o.world, layoutSeed: o.layout, landscape, params: o.params }) : null
+          game.newWorld(o.world, plan ? plan.start : MINIMAL)
+          if (o.land !== o.world) game.setLandscape({ seed: o.land })
+          return plan
+        },
+        () => {
+          if (!keepCamera) viewport.current?.view('iso', 0.8)
+        },
+      ),
+    [game, loadWorld],
+  )
+  const debugActions: DebugActions = {
+    readout: () => viewport.current?.debugReadout(debug) ?? null,
+    preset: (id: PresetId) => {
+      const p = PRESETS.find((x) => x.id === id)!
+      void loadWorld(`Demo: ${p.title.replace(/^\S+ · /, '')}`, () => buildPreset(game, id).plan, () => {
+        setDebug((d) => presetOverlays(p, d))
+        setSpeed(p.run.speed)
+        setRunning(p.run.running)
+        // A tick or two once the trace is on (the Debug layer turns it on in its first frame), so a
+        // paused preset has a decision to show; then the view, after the new world's first frames.
+        if (p.ticks) window.setTimeout(() => setDebug((d) => ({ ...d, stepToken: d.stepToken + p.ticks! })), 250)
+        // A close-up waits for what it frames (the first decision, a slow first frame): tried a few times.
+        let tries = 0
+        const frame = () => {
+          if (!recordingViewRef.current(p.view) && ++tries < 12) window.setTimeout(frame, 300)
+        }
+        window.setTimeout(frame, p.ticks ? 500 : 120)
+      })
+    },
+    nextLayout: (d) => {
+      const r = game.start
+      if (r.kind !== 'guided') return
+      void regenerate({ world: game.seed, land: game.landscape.seed, layout: Math.max(0, r.layoutSeed + d), params: {} }, true)
+    },
+    regenerate: (o) => void regenerate(o),
+    landSeed: game.landscape.seed,
+    density: game.landscape.density,
+    setLand: (o) => {
+      game.setLandscape(o)
+      setLandTick((t) => t + 1)
+    },
+    view: recordingView,
+    savePose: (k) => {
+      const v = viewport.current
+      if (!v) return
+      const next = poses.map((p, i) => (i === k ? v.pose() : p))
+      setPoses(next)
+      try {
+        window.localStorage.setItem(POSES_KEY, JSON.stringify(next))
+      } catch {
+        // A private window: the poses last this visit.
+      }
+    },
+    restorePose: (k) => {
+      const p = poses[k]
+      if (p) viewport.current?.setPose(p)
+    },
+    poses: poses.map((p) => !!p),
+    recording,
+    setRecording,
+  }
+
   // F: the browser's full screen, in and out — Esc leaves it too, the browser's own way. Not while
   // typing (a postcard's caption, a world's name), where F is a letter.
   useEffect(() => {
@@ -975,7 +1136,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const joining = () => game.living.find((l) => l.matured && l.ends.to)?.id ?? game.living.find((l) => l.ends.to)?.id
 
   return (
-    <div className={`game${photo || draft ? ' is-photo' : ''}${story || setup ? ' is-story' : ''}${setup ? ' is-setup' : ''}`}>
+    <div className={`game${photo || draft ? ' is-photo' : ''}${story || setup ? ' is-story' : ''}${setup ? ' is-setup' : ''}${recording.hideUI ? ' is-recording' : ''}${recording.hidePanel ? ' is-recording-bare' : ''}`}>
       <BuildViewport game={game} tool={tool} species={species} running={running} speed={speed} stepToken={0} revision={revision} surfaceView="off" onPlanted={onPlanted} onSay={say} onAdvance={applyWeather} look={look} inhabitants={showInhabitants} decorations={showDecorations} onReport={onReport} debug={debug} photo={photo || !!draft || !!setup} onApi={onApi} observe={observe} />
 
       <div className="game-top-left">
@@ -996,7 +1157,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
             {now.next.emoji} {now.next.name} in {now.left.toLocaleString()} steps
           </p>
         </div>
-        <DebugPanel value={debug} onChange={setDebug} suitabilityFor={species === 1 ? 'Spreader' : species === 0 ? 'Climber' : 'Climber (the Draper hangs from edges and has no wall suitability of its own)'} step={report?.step ?? game.sim.step} start={{ record: game.start, worldSeed: game.seed, plan: startPlan }} placed={report?.placed ?? 0} />
+        <DebugPanel value={debug} onChange={setDebug} suitabilityFor={species === 1 ? 'Spreader' : species === 0 ? 'Climber' : 'Climber (the Draper hangs from edges and has no wall suitability of its own)'} step={report?.step ?? game.sim.step} start={{ record: game.start, worldSeed: game.seed, plan: startPlan }} placed={report?.placed ?? 0} actions={debugActions} />
         {/* The one card that isn't a celebration, in the same column: the Debug panel opened above it pushes it down instead of being covered. */}
         <div className="game-slot" {...holdClock}>
           {card === 'coach' && guiding && (

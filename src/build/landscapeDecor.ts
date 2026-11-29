@@ -455,6 +455,9 @@ const MOSSY_TONES = ['#8a957a', '#7e8c6e', '#94a080']
 const BLOSSOM_TONES = ['#f0d6dc', '#f4ece6', '#e8c4cf']
 const CLOVER_TONES = ['#6e9150', '#78994f', '#668a4b', '#82a058']
 
+/** The generation layers the decorations are tagged with (`mesh.userData.layer`), for the Debug layer's layer view. */
+export type DecorLayer = 'water' | 'paths' | 'trees' | 'ground' | 'shadows'
+
 export class LandscapeDecor {
   readonly group = new THREE.Group()
   private geometries: Record<Kind | 'head' | 'lowShrub' | 'tallShrub', THREE.BufferGeometry>
@@ -474,6 +477,7 @@ export class LandscapeDecor {
 
   constructor() {
     this.group.name = 'landscape decorations'
+    this.floating.mesh.userData.layer = 'water'
     this.group.add(this.floating.mesh)
     this.geometries = { grass: tuftGeometry(), shrub: shrubGeometry(), lowShrub: lowShrubGeometry(), tallShrub: tallShrubGeometry(), rock: rockGeometry(), stone: stoneGeometry(), reed: reedGeometry(), litter: litterGeometry(), clover: cloverGeometry(), flower: stemGeometry(), head: headGeometry(), fern: fernGeometry(), sapling: saplingGeometry() }
     this.crowns = Array.from({ length: TREE_VARIANTS }, (_, v) => crownGeometry(v))
@@ -555,6 +559,7 @@ export class LandscapeDecor {
     mesh.renderOrder = 1
     mesh.computeBoundingSphere()
     this.townShadow = mesh
+    mesh.userData.layer = 'shadows'
     this.group.add(mesh)
   }
 
@@ -569,6 +574,9 @@ export class LandscapeDecor {
   build(L: Landscape, density: Density) {
     const t0 = performance.now()
     this.clear()
+    // Each mesh is tagged with the generation layer it belongs to (DecorLayer), so the Debug
+    // layer can show the land one layer at a time. A tag only: nothing here reads it.
+    let layer: DecorLayer = 'ground'
     const m4 = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const up = new THREE.Vector3(0, 1, 0)
@@ -587,6 +595,7 @@ export class LandscapeDecor {
       mesh.castShadow = shadow
       mesh.receiveShadow = true
       mesh.computeBoundingSphere()
+      mesh.userData.layer = layer
       this.meshes.push(mesh)
       this.group.add(mesh)
     }
@@ -612,6 +621,7 @@ export class LandscapeDecor {
     make(this.geometries.stone, this.materials.flat, places.stone, (p) => pick(wet(p) ? RIVER_STONE_TONES : STONE_TONES, p.tone), (p) => (wet(p) ? [p.scale * p.stretch * 1.5, p.scale * 0.8, p.scale * 1.5] : [p.scale * p.stretch, p.scale * 0.6, p.scale]), false, () => -0.02)
     // Reeds: their own material, so autumn turns them a muted gold (the shrubs' strength made them
     // orange) and winter stands them lower (`applySeason`).
+    layer = 'water'
     make(this.geometries.reed, this.reeds.material, places.reed, (p) => pick(REED_TONES, p.tone), (p) => [p.scale, p.scale * p.stretch, p.scale], false)
     // Stones in the stream, which the water breaks round.
     this.floating.follow(L.stream, L.seed)
@@ -626,11 +636,13 @@ export class LandscapeDecor {
       else v.set(0, 0, -1)
     })
     // The stream: its bed and banks as a fine mesh over the lawn, then the water in them.
-    this.addLine(bankStrip(L), this.bankMaterial).renderOrder = 1
-    this.addLine(waterRibbon(L), this.water.material).renderOrder = 2
+    this.addLine(bankStrip(L), this.bankMaterial, 'water').renderOrder = 1
+    this.addLine(waterRibbon(L), this.water.material, 'water').renderOrder = 2
     // The footpaths, as ribbons laid on the lawn's own surface.
-    for (const line of L.paths) this.addLine(pathRibbon(line, (x, z) => surfaceHeight(x, z, (a, b) => L.height(a, b)), L.seed), this.pathMaterial)
+    layer = 'paths'
+    for (const line of L.paths) this.addLine(pathRibbon(line, (x, z) => surfaceHeight(x, z, (a, b) => L.height(a, b)), L.seed), this.pathMaterial, 'paths')
     // Stem and head scaled apart: scaled together, a readable head meant a stem as tall as a person.
+    layer = 'ground'
     const stem = (p: Placement) => 0.2 * 0.75 * p.scale
     make(this.geometries.flower, this.materials.soft, places.flower, () => c.set('#6f8a4f'), (p) => [p.scale, 0.75 * p.scale, p.scale], false)
     // Heads open and close with the year (`bloom`); the stems stay.
@@ -647,6 +659,7 @@ export class LandscapeDecor {
     // The landmarks: boulder groups where the path meets the clearing and where the stream turns away.
     make(this.geometries.rock, this.materials.flat, landmarks(L), (p) => pick(ROCK_TONES, p.tone), (p) => [p.scale * p.stretch, p.scale * 0.75, p.scale], true, () => -0.05)
     // The forest: one trunk mesh, one crown mesh per shape, every tree sharing its matrix between them.
+    layer = 'trees'
     const trees = scatterTrees(L, density)
     this.trees = trees.length
     const treeMatrix = (t: Tree, trunk: boolean) => {
@@ -672,6 +685,7 @@ export class LandscapeDecor {
       // Trees cast real shadows where the sun's shadow map reaches (the meadow and its edge).
       mesh.castShadow = shadow
       mesh.computeBoundingSphere()
+      mesh.userData.layer = layer
       this.meshes.push(mesh)
       this.group.add(mesh)
     }
@@ -698,6 +712,7 @@ export class LandscapeDecor {
     shadows.raycast = noRaycast
     shadows.renderOrder = 1
     shadows.computeBoundingSphere()
+    shadows.userData.layer = 'shadows'
     this.meshes.push(shadows)
     this.group.add(shadows)
     this.ms = performance.now() - t0
@@ -812,11 +827,12 @@ export class LandscapeDecor {
 
   /** The ribbons laid on the ground: the footpaths (and the stream). */
   private lines: THREE.Mesh[] = []
-  private addLine(geo: THREE.BufferGeometry, mat: THREE.Material) {
+  private addLine(geo: THREE.BufferGeometry, mat: THREE.Material, layer: DecorLayer) {
     const mesh = new THREE.Mesh(geo, mat)
     mesh.raycast = noRaycast
     mesh.receiveShadow = true
     mesh.renderOrder = 1
+    mesh.userData.layer = layer
     this.lines.push(mesh)
     this.group.add(mesh)
     return mesh

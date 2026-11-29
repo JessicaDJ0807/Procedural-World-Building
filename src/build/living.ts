@@ -261,6 +261,20 @@ export function nodeCandidates(g: WildGrowth, b: Building, living: Living[], ski
   return out
 }
 
+/**
+ * The evidence for a node that has just formed at `cell`: the same gathering `findNode` passed it
+ * on (count within NODE_RADIUS, average age), its height and its distance to the nearest
+ * structure. For the Debug layer's mutation history — read once, when the node forms, since the
+ * growth moves on and the numbers it formed on are gone a step later.
+ */
+export function nodeEvidence(g: WildGrowth, b: Building, living: Living[], cell: number, combo: Combo, skip: Set<number>, surface?: NodeSurfaces) {
+  const cells = nodeCells(g, b, skip, surface)[combo] ?? []
+  const { n, age } = gather(g, b, cells, cell)
+  const p = cellPos(b, cell)
+  const nearest = living.length ? Math.min(...living.map((l) => len(add(l.node, scale(p, -1))))) : Infinity
+  return { count: n, need: NEED[combo] ?? 0, age, minAge: MIN_AGE, height: b.py[cell], minHeight: MIN_HEIGHT, nearest, spacing: SPACING }
+}
+
 /** The average direction each species was growing in, near a point: horizontal unit vectors, or zero. Exported for the Architecture page's Growth view. */
 export function growthDirections(g: WildGrowth, b: Building, p: V3): V3[] {
   const sum: V3[] = [

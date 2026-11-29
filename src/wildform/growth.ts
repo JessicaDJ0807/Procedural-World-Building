@@ -71,6 +71,8 @@ export const SUBSTRATE = [
 ]
 const WALL = 0
 export const ENTER_CUTOFF = 0.1
+const NO_TERMS = { suit: 0, rise: 0, lateral: 0, straight: 0, ledge: 0, crowding: 0, diagonal: 0, jitter: 0 }
+const refused = (cell: number, why: CandidateRefusal): TracedCandidate => ({ cell, refused: why, suit: 0, terms: NO_TERMS, score: -Infinity })
 /** A fall in env below this is shrugged off. */
 const STRESS_TOLERANCE = 0.12
 /** Chance per step, per unit of stress beyond the tolerance. */
@@ -88,6 +90,48 @@ const GROUND_SHOOT_CAP = 2
 const GROUND_SHOOT_FLOOR = 0.5
 
 export type Seed = { species: number; cell: number }
+
+/** Why a neighbour was never scored: the gates `advance` checks before the score. */
+export type CandidateRefusal = 'no neighbour' | 'ungrowable' | 'stack full' | 'own species on top' | 'ground boundary' | 'unsuitable'
+
+/** One neighbour a tip looked at: refused before scoring, or scored with each term of its score. */
+export type TracedCandidate = {
+  cell: number
+  refused: CandidateRefusal | null
+  /** suitability × substrate, and the score's terms in the order `advance` adds them. */
+  suit: number
+  terms: { suit: number; rise: number; lateral: number; straight: number; ledge: number; crowding: number; diagonal: number; jitter: number }
+  score: number
+}
+
+/** What happened to one tip in one step. */
+export type TipOutcome =
+  | 'died' // the harsh-env roll: 0.005 + 0.12·(1 − env)²
+  | 'idled' // the warmth roll: cold, kept in place
+  | 'entered' // moved into the best neighbour
+  | 'branched' // entered the best and the second-best
+  | 'waited' // the entry roll failed; kept
+  | 'dropped' // the entry roll failed; lost (1 in 10)
+  | 'blocked' // no neighbour could be scored
+
+export type TipDecision = {
+  /** Step this decision was made in (the step `advance` moved to). */
+  step: number
+  tip: number
+  species: number
+  cell: number
+  /** The tip's heading, which `straight` is scored along. */
+  dir: [number, number, number]
+  /** The species' env where the tip grows from: what the death roll reads. */
+  env: number
+  candidates: TracedCandidate[]
+  best: number
+  second: number
+  /** The best's suit′, and the chance it was entered with (0 at or below the 0.1 cut-off). */
+  bestSuit: number
+  chance: number
+  outcome: TipOutcome
+}
 
 /**
  * Growth as plain data: what `exportState` gives and `restoreState` takes.
@@ -159,6 +203,14 @@ export class WildGrowth {
   /** Entries whose env fell after they grew: candidates for withering, in the order they were found. */
   private stressed = new Set<number>()
   private cellsOf: number[][] = WILD_SPECIES.map(() => [])
+  /**
+   * The Debug layer's record of the last step's decisions, or null — the default, when nothing
+   * is recorded and `advance` does exactly what it always did. Set to an array, each `advance`
+   * replaces its contents with one TipDecision per tip. Recording draws no random numbers and
+   * changes no state the growth reads: tested to grow the same cells with and without it
+   * (tests/debug.test.ts). Bounded by the tip caps, so at most a few dozen entries.
+   */
+  trace: TipDecision[] | null = null
 
   /** Tips each species may have at once: its own cap, times `tipScale`. */
   readonly caps: number[]
@@ -565,6 +617,8 @@ export class WildGrowth {
       push(to, dx / len, dy / len, dz / len, sp)
     }
 
+    const trace = this.trace
+    if (trace) trace.length = 0
     for (let t = 0; t < this.tipCount; t++) {
       const cell = this.tips[t]
       const tx = this.tipDir[t * 3]
@@ -577,8 +631,15 @@ export class WildGrowth {
       const s = WILD_SPECIES[sp]
       const suitability = world.suitability[sp]
       const harsh = 1 - this.envOf(from, world)
-      if (r() < 0.005 + 0.12 * harsh * harsh) continue
+      // Only when tracing: the decision being recorded (no random numbers drawn for it).
+      const rec: TipDecision | null = trace ? { step: this.step, tip: t, species: sp, cell, dir: [tx, ty, tz], env: 1 - harsh, candidates: [], best: -1, second: -1, bestSuit: 0, chance: 0, outcome: 'blocked' } : null
+      if (rec) trace!.push(rec)
+      if (r() < 0.005 + 0.12 * harsh * harsh) {
+        if (rec) rec.outcome = 'died'
+        continue
+      }
       if (this.warmth < 1 && r() > this.warmth) {
+        if (rec) rec.outcome = 'idled'
         push(cell, tx, ty, tz, sp)
         continue
       }
@@ -590,25 +651,37 @@ export class WildGrowth {
       let secondScore = -Infinity
       for (let k = 0; k < 8; k++) {
         const n = neighbours[cell * 8 + k]
-        if (n < 0 || flags[n] & UNGROWABLE || !this.canEnter(sp, n)) continue
-        if (ground && ground[n] !== ground[cell]) continue
+        if (n < 0 || flags[n] & UNGROWABLE || !this.canEnter(sp, n)) {
+          if (rec) rec.candidates.push(refused(n, n < 0 ? 'no neighbour' : flags[n] & UNGROWABLE ? 'ungrowable' : this.depth[n] >= MAX_LAYERS ? 'stack full' : 'own species on top'))
+          continue
+        }
+        if (ground && ground[n] !== ground[cell]) {
+          if (rec) rec.candidates.push(refused(n, 'ground boundary'))
+          continue
+        }
         const suit = suitability[n] * this.substrate(sp, n)
-        if (suit <= 0) continue
+        if (suit <= 0) {
+          if (rec) rec.candidates.push(refused(n, 'unsuitable'))
+          continue
+        }
         const sx = px[n] - px[cell]
         const sy = py[n] - py[cell]
         const sz = pz[n] - pz[cell]
         const len = Math.hypot(sx, sy, sz)
         const along = (sx * tx + sy * ty + sz * tz) / len
         const rise = Math.max(-1, Math.min(1, sy / cellSize))
-        const score =
-          1.4 * suit +
-          s.vertical * rise +
-          s.lateral * (1 - Math.abs(rise)) +
-          s.straightness * along +
-          (flags[n] & LEDGE ? s.ledge : 0) -
-          s.crowding * this.crowding(n, cell, bit) -
-          (len > DIAGONAL ? 0.05 : 0) +
-          1.6 * randomness * (r() - 0.5)
+        // The same sum, in the same order, as it always was: the jitter's one random number is
+        // drawn at the same point, so naming the terms changes no score by a bit.
+        const tSuit = 1.4 * suit
+        const tRise = s.vertical * rise
+        const tLateral = s.lateral * (1 - Math.abs(rise))
+        const tStraight = s.straightness * along
+        const tLedge = flags[n] & LEDGE ? s.ledge : 0
+        const tCrowd = s.crowding * this.crowding(n, cell, bit)
+        const tDiag = len > DIAGONAL ? 0.05 : 0
+        const tJitter = 1.6 * randomness * (r() - 0.5)
+        const score = tSuit + tRise + tLateral + tStraight + tLedge - tCrowd - tDiag + tJitter
+        if (rec) rec.candidates.push({ cell: n, refused: null, suit, terms: { suit: tSuit, rise: tRise, lateral: tLateral, straight: tStraight, ledge: tLedge, crowding: tCrowd, diagonal: tDiag, jitter: tJitter }, score })
         if (score > bestScore) {
           second = best
           secondScore = bestScore
@@ -620,17 +693,26 @@ export class WildGrowth {
           secondScore = score
         }
       }
+      if (rec) {
+        rec.best = best
+        rec.second = second
+        rec.bestSuit = bestSuit
+        rec.chance = bestSuit > ENTER_CUTOFF ? 0.05 + 0.95 * bestSuit * bestSuit : 0
+      }
       if (best < 0) continue
       if (bestSuit > ENTER_CUTOFF && r() < 0.05 + 0.95 * bestSuit * bestSuit) {
         this.occupy(best, from, sp, world)
         toward(cell, best, sp)
+        if (rec) rec.outcome = 'entered'
         if (second >= 0 && this.canEnter(sp, second) && r() < s.branch + s.branchPerEnv * world.env[sp][best]) {
           this.occupy(second, from, sp, world)
           toward(cell, second, sp)
+          if (rec) rec.outcome = 'branched'
         }
       } else if (r() > 0.1) {
+        if (rec) rec.outcome = 'waited'
         push(cell, tx, ty, tz, sp)
-      }
+      } else if (rec) rec.outcome = 'dropped'
     }
 
     // Side shoots, each species from its own cells. A floor of a quarter of a

@@ -136,7 +136,14 @@ To watch the mechanisms at work in a real game, open **Debug** in Play: it
 draws the simulation's own data over the scene — growth nodes and tip
 directions, surface suitability, the node rules' radii and the next structure
 to form, each inhabitant's state, goal and route — with Pause, Step and a
-time scale. It only reads; nothing it shows changes what grows.
+time scale. It only reads; nothing it shows changes what grows. For the final
+review it covers every procedural system — the site's generation layers and
+placement candidates, Guided Start's candidates in place, roofs chosen by
+neighbours, each growth tip's eight scored neighbours, a structure's planned
+skeleton, the navigation graph's regions — with inspectors, a history, seeded
+temporary worlds, demonstration presets and a recording mode
+([audit](docs/analysis/final-review-procedural-systems.md) ·
+[recording guide](docs/project/final-review-recording-guide.md)).
 
 ![Play with the Debug panel open and paused at step 380: growth nodes and mutation points drawn on the stepping-stone tower and the east building, labelled with what met and how close each is to forming, a walkway 40% to mature, and two inhabitants tagged with their states](docs/images/play-debug.png)
 
@@ -484,6 +491,9 @@ src/
 │   ├── seasonFx.ts           The seasons made visible: leaf tint, lawn, sky, light, weather particles
 │   ├── rescue.ts             A rescue's ground: the record, the lawn route, the patch, the pull
 │   ├── debugLayer.ts         Play's Debug overlays: the simulation's own data, drawn over the scene
+│   ├── reviewOverlays.ts     The final review's overlays: candidates, skeletons, nav graph, grid, roofs, fields
+│   ├── siteDebug.ts          The site's overlays and layer view: elevation, lines, bounds, placement verdicts
+│   ├── debugReadout.ts       The Debug panel's inspectors and history, read from the simulation
 │   ├── game.ts               One game, carried through every edit; the goal; seeds planted; its start
 │   ├── worldState.ts         A world as data: what is saved, read back and checked
 │   ├── WorldMenu.tsx         Save, Save as, New world, My worlds, unsaved changes
@@ -500,7 +510,8 @@ src/
 │   ├── seasons.ts            The four seasons, eased; the badge's words; moods
 │   ├── seasonLook.ts         What each season looks like
 │   ├── UnsavedDialog.tsx     The warning before unsaved work is lost
-│   ├── DebugPanel.tsx        The Debug panel: overlays, Pause, Step, Speed
+│   ├── DebugPanel.tsx        The Debug panel: nine folding sections, inspectors, seeds, recording
+│   ├── demoPresets.ts        The final review's demonstration presets: temporary worlds from fixed seeds
 │   └── game.css              The game's look
 ├── inhabitants/              Project Inhabitants: creatures that live on the green, and their studio
 │   ├── nav.ts                Where they can walk: the walkable rule, regions, routes
@@ -656,6 +667,7 @@ tests/
 ├── rescue.test.ts            Rescue: A–E, bare lawn never walkable, touching isn't joining, save and load, untouched without one
 ├── homes.test.ts             Homes: four per world, nests on their buildings, no waking without local green, waking once, winter, save and older worlds
 ├── debug.test.ts             The Debug layer reads the game's own answers and changes nothing
+├── review.test.ts            The final review's recorders change nothing; formations meet their rule; presets repeat
 ├── onboarding.test.ts        The opening: tutorial steps on the game's reports, the build step, skipping, a stuck seed, the stored record, a first spot that grows and wakes
 ├── guidedStart.test.ts       Guided Start over 33 plans: seeded, varied, compact, separate with a plant-only path, nobody's home between, places to plant, nests, no budget, no block shortcut, setup, save and load, older worlds, the fallbacks
 ├── journal.test.ts           The journal's events: quiet on opening, dated by formation, once each, renamed on first save, inhabitants' firsts, names

@@ -6,8 +6,8 @@ import { Drapers, type Draper, type DraperEvent, type Edge } from './draper'
 import type { GrowthState } from '../wildform/growth'
 import { SURFACE, appendSurfaces, livingPatches, roofPatches, surfaceOverlay, type SurfaceInfo } from './surfaces'
 import { townToBuilding } from './townBuilding'
-import { COMBOS, COMBO_NAMES, KIND_TITLES, MATURE_AT, connects, findNode, livingSupport, livingVolumes, nodeCandidates, planLiving, type Combo, type Living, type NodeCandidate, type NodeSurfaces } from './living'
-import { findDraperLiving } from './draperLiving'
+import { COMBOS, COMBO_NAMES, KIND_TITLES, MATURE_AT, connects, findNode, livingSupport, livingVolumes, nodeCandidates, nodeEvidence, planLiving, type Combo, type Kind, type Living, type NodeCandidate, type NodeSurfaces } from './living'
+import { findDraperLiving, type CurtainReading } from './draperLiving'
 import type { Density, LandscapeSettings, PathSettings, StreamSettings } from './landscape'
 import { GUIDE, groundKey, groundPatch, progress, type RescueRecord } from './rescue'
 import { carryResidents, homesOf, residentsFor, type ResidentRecord } from '../inhabitants/homes'
@@ -46,6 +46,31 @@ const EVENT_LOG = 40
 const MAX_BALCONIES = 3
 
 export type GameEvent = { step: number; text: string }
+
+/**
+ * Why a structure formed (or, for a balcony past the cap, didn't): the rule that fired and the
+ * numbers it fired on, read at the moment the node formed. Kept for the Debug layer's mutation
+ * history only — never saved, never read by the simulation — and bounded (FORMATIONS).
+ */
+export type Formation = {
+  step: number
+  /** The structure's id, or null for a node declined (a balcony past MAX_BALCONIES). */
+  id: number | null
+  combo: Combo
+  kind: Kind
+  /** A wall node's cell, or the Draper whose curtain made it. */
+  cell?: number
+  draper?: number
+  wall?: ReturnType<typeof nodeEvidence>
+  curtain?: Omit<CurtainReading, 'landed' | 'cells'> & { landed: number; strands: number; edge: string; height: number }
+  /** Whether it reached another building (a bridge, an arm across, a walkway's far end). */
+  reaches: boolean
+  /** Surface cells it added to the building when it matured: set at maturity. */
+  surfaceCells?: number
+  maturedAt?: number
+}
+/** Formations kept for the history: the last few are what a recording needs. */
+const FORMATIONS = 16
 
 /** The game's own bookkeeping a saved world carries. */
 export type Counters = {
@@ -205,6 +230,12 @@ export class BuildGame {
   private lastNodeCheck = 0
   /** Cells whose node was declined (another balcony past the cap), not asked again. */
   private declined = new Set<number>()
+  /** Why each recent structure formed (Formation): bookkeeping for the Debug layer, not saved. */
+  formations: Formation[] = []
+  private noteFormation(f: Formation) {
+    this.formations.push(f)
+    if (this.formations.length > FORMATIONS) this.formations.shift()
+  }
 
   /** The lawn scenario's world, or one made from a start (Guided Start's blocks), seed 1 unless `seed`. */
   constructor(start: Start = MINIMAL, seed = 1) {
@@ -262,6 +293,7 @@ export class BuildGame {
     this.wasJoined = false
     this.lastNodeCheck = 0
     this.declined = new Set()
+    this.formations = []
     this.seeds = [0, 0, 0]
     this.seedsComplete = true
     this.rescues = []
@@ -397,6 +429,7 @@ export class BuildGame {
     this.wasJoined = w.counters.wasJoined
     this.lastNodeCheck = w.counters.lastNodeCheck
     this.declined = new Set(w.counters.declined)
+    this.formations = []
     this.seeds = w.counters.seeds ? [...w.counters.seeds] : [0, 0, 0]
     // Before the rebuild: the rescues' ground has to be there for the growth on it to be put back.
     this.rescues = w.rescues ? w.rescues.map((r) => ({ ...r })) : []
@@ -578,7 +611,12 @@ export class BuildGame {
       const hung = findDraperLiving(this.drapers.list, this.sim.growth, this.building, this.town, this.living, step)
       const node = hung ? null : findNode(this.sim.growth, this.building, this.living, this.declined, this.nodeSurfaces)
       const l = node ? planLiving(this.sim.growth, this.building, this.town, node, this.living.length + 1, this.nodeSurfaces) : null
+      // The evidence, read before the structure joins the list (its own node isn't "the nearest structure").
+      const evidence = node && l ? nodeEvidence(this.sim.growth, this.building, this.living, node.cell, node.combo, this.declined, this.nodeSurfaces) : undefined
       if (hung) {
+        const r = hung.reading
+        const d = hung.draper
+        this.noteFormation({ step, id: hung.living.id, combo: hung.living.combo, kind: hung.living.kind, draper: d.id, curtain: { climber: r.climber, spreader: r.spreader, layered: r.layered, spreaderAbove: r.spreaderAbove, landed: r.landed.length, strands: d.strands.length, edge: d.edge.kind, height: d.anchor[1] }, reaches: !!hung.living.ends.to })
         hung.draper.formed = hung.living.id
         this.living.push(hung.living)
         added.push(hung.living)
@@ -586,8 +624,10 @@ export class BuildGame {
         this.log(`Mutation node: ${COMBO_NAMES[l.combo]}, floor ${Math.floor(l.node[1] / 3) + 1}`)
         this.log(l.ends.to && l.kind !== 'column' ? `${TITLE[l.kind]} growing toward another building` : `${TITLE[l.kind]} begins to grow`)
       } else if (node && l && l.kind === 'balcony' && this.living.filter((o) => o.kind === 'balcony').length >= MAX_BALCONIES) {
+        this.noteFormation({ step, id: null, combo: node.combo, kind: l.kind, cell: node.cell, wall: evidence, reaches: false })
         this.declined.add(node.cell)
       } else if (node && l) {
+        this.noteFormation({ step, id: l.id, combo: node.combo, kind: l.kind, cell: node.cell, wall: evidence, reaches: !!l.ends.to })
         this.living.push(l)
         added.push(l)
         const floor = Math.floor(l.node[1] / 3) + 1
@@ -604,6 +644,11 @@ export class BuildGame {
       // so the plants carry on onto it rather than stopping at its roots.
       const before = this.building.count
       this.rebuild()
+      const f = this.formations.find((x) => x.id === l.id)
+      if (f) {
+        f.surfaceCells = this.building.count - before
+        f.maturedAt = step
+      }
       this.log(`${TITLE[l.kind]} matured · shades ${shaded} cells · ${this.building.count - before} new surface cells`)
     }
     return added

@@ -14,6 +14,11 @@ import { cellX, cellZ } from './townMesh'
 import { BEHAVIOR_NAMES, type Inhabitant } from '../inhabitants/agent'
 import { GOAL_NAMES } from '../inhabitants/mind'
 import type { Population } from '../inhabitants/population'
+import type { TipDecision } from '../wildform/growth'
+import { ALL_LAYERS, SiteDebug, type SiteField, type SiteLayers, type SitePlacement } from './siteDebug'
+import { DebugHistory, inhabitantReadout, navSummary, structureReadout, tipReadout, type DebugEvent, type InhabitantReadout, type NavSummary, type StructureReadout, type TipReadout } from './debugReadout'
+import { buildBodies, buildCandidates, buildField, buildGhost, buildGrid, buildHeadroom, buildLivingSurfaces, buildNavGraph, buildNormals, buildRoofRules, buildSeparations, buildSkeleton, buildSurfaceKinds, massBounds, regionPalette, roofCells, separations, type Mat } from './reviewOverlays'
+import type { PlacementSummary } from './siteDebug'
 
 /**
  * The Debug layer: what the simulation is doing, drawn over the scene. Every
@@ -30,6 +35,9 @@ import type { Population } from '../inhabitants/population'
  * them. Off, the group is empty and hidden: the scene is as it was.
  */
 
+/** What the inspectors follow: a growing tip (by its place in the last step's decisions), a structure, an inhabitant. */
+export type DebugSelection = { kind: 'tip'; n: number } | { kind: 'structure'; id: number } | { kind: 'inhabitant'; id: number }
+
 export type DebugOptions = {
   nodes: boolean
   directions: boolean
@@ -44,6 +52,41 @@ export type DebugOptions = {
   paused: boolean
   timeScale: number
   stepToken: number
+  // --- final review: site (siteDebug.ts, scene units) ---
+  terrainWire: boolean
+  elevation: boolean
+  siteLines: boolean
+  siteField: SiteField
+  siteBounds: boolean
+  placement: SitePlacement
+  /** The land's generation layers shown — all, by default: a layer view, not an overlay. */
+  layers: SiteLayers
+  // --- buildings ---
+  grid: boolean
+  roofRules: boolean
+  surfaceKinds: boolean
+  normals: boolean
+  separation: boolean
+  /** A Guided Start candidate drawn in place (its blocks as boxes), without becoming the world. */
+  ghost: { cells: Uint8Array; colour: string; label: string } | null
+  // --- vegetation ---
+  /** Every tip's last decision: its eight neighbours, scored or refused (WildGrowth.trace). */
+  candidates: boolean
+  // --- living architecture ---
+  skeleton: boolean
+  livingSurfaces: boolean
+  // --- inhabitants ---
+  navGraph: boolean
+  headroom: boolean
+  bodies: boolean
+  // --- environment: the fields the growth reads ---
+  light: boolean
+  moisture: boolean
+  /** Record the history (DebugHistory): off by default, like every overlay. */
+  events: boolean
+  select: DebugSelection | null
+  /** Recording: every overlay hidden at once, their settings kept. */
+  hidden: boolean
 }
 
 export const DEBUG_OFF: DebugOptions = {
@@ -58,6 +101,48 @@ export const DEBUG_OFF: DebugOptions = {
   paused: false,
   timeScale: 1,
   stepToken: 0,
+  terrainWire: false,
+  elevation: false,
+  siteLines: false,
+  siteField: 'off',
+  siteBounds: false,
+  placement: 'off',
+  layers: ALL_LAYERS,
+  grid: false,
+  roofRules: false,
+  surfaceKinds: false,
+  normals: false,
+  separation: false,
+  ghost: null,
+  candidates: false,
+  skeleton: false,
+  livingSurfaces: false,
+  navGraph: false,
+  headroom: false,
+  bodies: false,
+  light: false,
+  moisture: false,
+  events: false,
+  select: null,
+  hidden: false,
+}
+
+/** The overlays drawn in growth units (this layer's group), by name: for `active` and the badge. */
+export const OVERLAY_KEYS = ['nodes', 'directions', 'suitability', 'radius', 'mutations', 'inhabitants', 'paths', 'layout', 'grid', 'roofRules', 'surfaceKinds', 'normals', 'separation', 'candidates', 'skeleton', 'livingSurfaces', 'navGraph', 'headroom', 'bodies', 'light', 'moisture'] as const satisfies readonly (keyof DebugOptions)[]
+
+/** Everything the panel's inspectors and history show, read a few times a second. */
+export type DebugReadout = {
+  step: number
+  tips: number
+  tip: (TipReadout & { ended: boolean }) | null
+  structure: StructureReadout | null
+  inhabitant: InhabitantReadout | null
+  nav: NavSummary | null
+  events: DebugEvent[]
+  placement: PlacementSummary | null
+  env: { rain: number; sunAzimuth: number; warmth: number; sunElevation: number }
+  living: { id: number; title: string }[]
+  agents: { id: number; state: string }[]
 }
 
 /** Muted colours: one per plant, one per kind of debug information. */
@@ -167,7 +252,13 @@ export class DebugLayer {
    * the Climber's). `dt` is real seconds, for the throttle and the inhabitants' trails.
    */
   update(game: BuildGame, population: Population | null, o: DebugOptions, species: number, camera: THREE.Camera, width: number, height: number, dt: number) {
-    const any = o.nodes || o.directions || o.suitability || o.radius || o.mutations || o.inhabitants || o.paths || o.layout
+    // The growth's decisions are recorded only while something shows them: the candidates, a
+    // selected tip, or the history. Otherwise the trace is off and `advance` records nothing.
+    this.prepare(game, o)
+    if (o.events) this.history.observe(game, population, o.paused)
+    this.population = population
+    this.game = game
+    const any = !o.hidden && (OVERLAY_KEYS.some((k) => o[k]) || !!o.ghost || o.select !== null || this.site.labels.length > 0)
     this.group.visible = any
     this.labelLayer.hidden = !any
     if (!any) {
@@ -207,7 +298,33 @@ export class DebugLayer {
     if (report) this.lastReport = { revision: game.revision, epoch: game.epoch, r: report }
     want('layout', o.layout, `${game.epoch}:${game.revision}`, () => this.buildLayout(game, report!))
     want('mutations', o.mutations, stamp, () => this.buildMutations(game, candidates ?? []))
+    // --- the final review's overlays (reviewOverlays.ts) ---
+    const mat = this.cached
+    const nav = population?.nav ?? null
+    const navKey = nav ? `${this.navId(nav)}` : 'none'
+    const selTip = this.selectedTip(game, o)
+    const sel = o.select
+    want('candidates', o.candidates || sel?.kind === 'tip', `${this.traceStep}:${selTip?.cell ?? -1}:${o.candidates}`, () => buildCandidates(game, o.candidates ? this.trace : selTip ? [selTip] : [], selTip, mat))
+    want('skeleton', o.skeleton || sel?.kind === 'structure', `${stamp}:${game.living.length}:${sel?.kind === 'structure' ? sel.id : -1}`, () => buildSkeleton(o.skeleton ? game.living : game.living.filter((l) => sel?.kind === 'structure' && l.id === sel.id), sel?.kind === 'structure' ? sel.id : null, mat))
+    want('livingSurfaces', o.livingSurfaces, `${game.revision}:${navKey}`, () => buildLivingSurfaces(game, nav, mat))
+    want('navGraph', o.navGraph && !!nav, navKey, () => buildNavGraph(nav!, mat))
+    want('headroom', o.headroom && !!nav, navKey, () => buildHeadroom(nav!, mat))
+    want('grid', o.grid, `${game.epoch}:${game.revision}`, () => buildGrid(game, mat))
+    want('separation', o.separation, `${game.epoch}:${game.revision}`, () => buildSeparations(game, mat))
+    want('roofRules', o.roofRules, `${game.epoch}:${game.revision}`, () => buildRoofRules(game, mat))
+    want('surfaceKinds', o.surfaceKinds, `${game.revision}:${game.building.count}`, () => buildSurfaceKinds(game, mat))
+    want('normals', o.normals, `${game.revision}:${game.building.count}`, () => buildNormals(game, mat))
+    want('light', o.light, `${game.revision}:${sim.revision}:${game.env.rain}:${game.env.sunAzimuth}`, () => buildField(game, game.sim.world.sun, '#2b3a55', '#ffd75e', 'f-sun', mat))
+    want('moisture', o.moisture, `${game.revision}:${sim.revision}:${game.env.rain}:${game.env.sunAzimuth}`, () => buildField(game, game.sim.world.moisture, '#d8c9a3', '#2f7fd0', 'f-moist', mat))
+    want('ghost', !!o.ghost, o.ghost ? `${o.ghost.label}:${o.ghost.colour}` : '', () => buildGhost(o.ghost!.cells, o.ghost!.colour, mat))
     if (rebuilt) this.sinceRebuild = 0
+    // The bodies move: redrawn with the inhabitants, ten times a second.
+    if (!(o.bodies || sel?.kind === 'inhabitant') || !(population?.agents.length)) this.drop('bodies')
+    else if (this.sinceBodies >= 0.1 || !this.overlays.has('bodies')) {
+      this.place('bodies', '', buildBodies(population.agents, sel?.kind === 'inhabitant' ? sel.id : null, mat))
+      this.sinceBodies = 0
+    }
+    this.sinceBodies += dt
 
     // The inhabitants: ten times a second — they move.
     const agents = population?.agents ?? []
@@ -221,9 +338,11 @@ export class DebugLayer {
     // Labels, projected.
     const shown = new Set<string>()
     const placed: [number, number, number][] = []
-    const label = (id: string, p: THREE.Vector3, text: string, cls: string) => {
+    const label = (id: string, p: THREE.Vector3, text: string, cls: string, world = false, colour = '') => {
       // Growth units → the scene, through the `grown` group this layer sits in, → the screen.
-      this.v.copy(p).applyMatrix4(this.group.matrixWorld).project(camera)
+      this.v.copy(p)
+      if (!world) this.v.applyMatrix4(this.group.matrixWorld)
+      this.v.project(camera)
       if (this.v.z > 1 || Math.abs(this.v.x) > 1.1 || Math.abs(this.v.y) > 1.1) return
       // Never on top of another: the first placed (the more important) wins.
       const sx = ((this.v.x + 1) / 2) * width
@@ -239,11 +358,14 @@ export class DebugLayer {
         this.labels.set(id, el)
       }
       el.className = `debug-label ${cls}`
+      // A label in its overlay's own colour (a navigation region's), on its left border.
+      el.style.borderLeftColor = colour
       if (el.textContent !== text) el.textContent = text
       el.hidden = false
       el.style.transform = `translate(${((this.v.x + 1) / 2) * width}px, ${((1 - this.v.y) / 2) * height}px) translate(-50%, -100%)`
       shown.add(id)
     }
+    const labelWorld = (id: string, p: THREE.Vector3, text: string, cls: string) => label(id, p, text, cls, true)
     if (o.mutations) {
       for (const l of game.living) {
         const grownFor = sim.step - l.born
@@ -257,6 +379,53 @@ export class DebugLayer {
         label(`cand-${c.cell}`, new THREE.Vector3(b.px[c.cell], b.py[c.cell] + 0.9, b.pz[c.cell]), `${shortCombo(c.combo)} ${c.count}/${c.need} · ${Math.round(c.age)}/${c.minAge} steps${c.crowded ? ' · too near a structure' : c.ready ? ` · forms at step ${game.nextNodeCheck}` : c.meets ? ' · qualifies' : ''}`, c.ready ? 'is-ready' : c.meets ? 'is-meets' : c.crowded ? 'is-crowded' : 'is-gathering')
       }
     }
+    // The site's labels, in the scene's own units (siteDebug.ts): placed first, they're the backdrop's.
+    for (const l of this.site.labels) labelWorld(l.id, l.at, l.text, `is-site ${l.cls}`)
+    if (selTip && (o.candidates || sel?.kind === 'tip')) {
+      const b = game.building
+      const d = selTip
+      label(`tip-${d.cell}`, new THREE.Vector3(b.px[d.cell], b.py[d.cell] + 0.9, b.pz[d.cell]), `${d.species === SPREADER ? 'Spreader' : 'Climber'} tip · ${d.outcome}${d.chance ? ` · p ${d.chance.toFixed(2)}` : ''}`, 'is-tip')
+      for (const k of d.candidates) {
+        if (k.cell < 0) continue
+        const best = k.cell === d.best
+        label(`cand-${d.cell}-${k.cell}`, new THREE.Vector3(b.px[k.cell] + b.nx[k.cell] * 0.5, b.py[k.cell] + b.ny[k.cell] * 0.5 + 0.25, b.pz[k.cell] + b.nz[k.cell] * 0.5), k.refused ? k.refused : `${best ? '★ ' : ''}${k.score.toFixed(2)}`, k.refused ? 'is-refused' : best ? 'is-best' : k.cell === d.second ? 'is-second' : 'is-scored')
+      }
+    }
+    if (o.navGraph && nav) {
+      const colourOf = regionPalette(nav)
+      const firstCell = new Map<number, number>()
+      for (let i = 0; i < nav.building.count; i++) if (nav.walkable[i] && !firstCell.has(nav.region[i])) firstCell.set(nav.region[i], i)
+      const big = nav.regionSize.map((size, r) => [size, r]).filter(([size]) => size >= 20).sort((p, q) => q[0] - p[0]).slice(0, 8)
+      for (const [size, r] of big) {
+        // Labelled at its highest cell, where it's least likely to be behind a wall.
+        let top = firstCell.get(r)!
+        for (const c of nav.cellsIn(r)) if (nav.building.py[c] > nav.building.py[top]) top = c
+        const p = nav.pos(top)
+        label(`reg-${r}`, new THREE.Vector3(p[0], p[1] + 1, p[2]), `region · ${size} cells · ${nav.regionMasses[r].size} building${nav.regionMasses[r].size === 1 ? '' : 's'}${nav.regionStructures[r].size ? ` · via #${[...nav.regionStructures[r]].join(', #')}` : ''}`, 'is-region', false, colourOf(r))
+      }
+    }
+    if (o.skeleton || sel?.kind === 'structure') {
+      for (const l of game.living) {
+        if (!o.skeleton && !(sel?.kind === 'structure' && sel.id === l.id)) continue
+        const f = game.formations.find((x) => x.id === l.id)
+        label(`sk-${l.id}`, new THREE.Vector3(...l.node).add(new THREE.Vector3(0, 2, 0)), `#${l.id} ${KIND_TITLES[l.kind]} · ${l.decks.length} deck${l.decks.length === 1 ? '' : 's'} · ${l.frame.length} frame curves${l.ends.to ? ' · anchored both ends' : ''}${f?.surfaceCells !== undefined ? ` · +${f.surfaceCells} cells` : ''}`, 'is-formed')
+        if (sel?.kind === 'structure' && sel.id === l.id) {
+          const S = TOWN_SCALE
+          label(`sk-from-${l.id}`, new THREE.Vector3(cellX(l.ends.from[0]) * S, (l.ends.from[1] + 1) * S + 0.3, cellZ(l.ends.from[2]) * S), 'anchor (grew from)', 'is-anchor')
+          if (l.ends.to) label(`sk-to-${l.id}`, new THREE.Vector3(cellX(l.ends.to[0]) * S, (l.ends.to[1] + 1) * S + 0.3, cellZ(l.ends.to[2]) * S), 'anchor (reached)', 'is-anchor')
+        }
+      }
+    }
+    if (o.grid) {
+      const S = TOWN_SCALE
+      for (const m of massBounds(game)) label(`mass-${m.id}`, new THREE.Vector3(cellX((m.x0 + m.x1) / 2) * S, (m.y1 + 1) * S + 2.2, cellZ((m.z0 + m.z1) / 2) * S), `building · ${m.blocks} blocks · ${m.y1 + 1} storeys · ${m.x1 - m.x0 + 1}×${m.z1 - m.z0 + 1}${m.home ? ' · home' : ''}`, 'is-mass')
+    }
+    if (o.separation) for (const sp of separations(game)) label(`sep-${sp.a}-${sp.b}`, new THREE.Vector3((sp.from[0] + sp.to[0]) / 2, (sp.from[1] + sp.to[1]) / 2 + 0.6, (sp.from[2] + sp.to[2]) / 2), `gap ${sp.gap} blocks${sp.gap <= 5 ? ' · a bridge can span it' : ' · beyond a bridge’s 5'}`, sp.gap <= 5 ? 'is-hop-strong' : 'is-hop-closed')
+    if (o.roofRules) {
+      const S = TOWN_SCALE
+      for (const r of roofCells(game)) label(`roof-${r.x}-${r.y}-${r.z}`, new THREE.Vector3(cellX(r.x) * S, (r.y + 1) * S + 1.9, cellZ(r.z) * S), r.kind, `is-roof is-roof-${r.kind}`)
+    }
+    if (o.ghost) label('ghost', new THREE.Vector3(0, 8 * TOWN_SCALE, 0), o.ghost.label, 'is-ghost')
     if (o.layout && report) {
       const S = TOWN_SCALE
       // G1, G2… west to east: a home (west or east) or an intermediate volume.
@@ -288,6 +457,102 @@ export class DebugLayer {
       }
     }
     this.hideLabels(shown)
+  }
+
+  /** The site's overlays (scene units): its group sits in the scene, not under `grown` (BuildViewport adds it). */
+  readonly site = new SiteDebug()
+  readonly history = new DebugHistory()
+  private cache = new Map<string, THREE.Material>()
+  private cached: Mat = (key, make) => {
+    let m = this.cache.get(key)
+    if (!m) this.cache.set(key, (m = make()))
+    return m as ReturnType<typeof make>
+  }
+  private sinceBodies = 0
+  private game: BuildGame | null = null
+  private population: Population | null = null
+  /** The last step's decisions, copied (the growth reuses its array), and the step they were made in. */
+  private trace: TipDecision[] = []
+  private traceStep = -1
+  /** The cell of the tip the inspector follows from step to step, and the selection it came from. */
+  private tipCell = -1
+  private tipEnded = false
+  private tipFrom = ''
+  private navIds = new WeakMap<object, number>()
+  private nextNavId = 0
+  private navId(nav: object) {
+    let id = this.navIds.get(nav)
+    if (id === undefined) this.navIds.set(nav, (id = this.nextNavId++))
+    return id
+  }
+
+  /**
+   * Before the frame's growth: the decision trace on if anything shows it. Called by the viewport
+   * ahead of `advance` as well as from `update` — turned on only in `update`, a Step pressed in the
+   * same frame as the candidates were switched on ran untraced, and showed nothing.
+   */
+  prepare(game: BuildGame, o: DebugOptions) {
+    this.traceDecisions(game, o.candidates || o.select?.kind === 'tip' || o.events)
+  }
+
+  /** Turns the growth's decision trace on or off, and copies a new step's decisions when there is one. */
+  private traceDecisions(game: BuildGame, on: boolean) {
+    const g = game.sim.growth
+    if (!on) {
+      g.trace = null
+      return
+    }
+    if (!g.trace) g.trace = []
+    const t = g.trace
+    if (!t.length || t[0].step === this.traceStep) return
+    // The selected tip moved on: follow it into the cell it entered, or stay where it waited.
+    const prev = this.trace.find((d) => d.cell === this.tipCell)
+    if (prev) {
+      if (prev.outcome === 'entered' || prev.outcome === 'branched') this.tipCell = prev.best
+      this.tipEnded = prev.outcome === 'died' || prev.outcome === 'dropped' || prev.outcome === 'blocked'
+    }
+    this.trace = [...t]
+    this.traceStep = t[0].step
+  }
+
+  /** The decision the inspector shows: the selected tip's, followed from step to step. */
+  private selectedTip(_game: BuildGame, o: DebugOptions): TipDecision | null {
+    const sel = o.select
+    if (sel?.kind !== 'tip') {
+      this.tipFrom = ''
+      return null
+    }
+    const key = `${sel.n}:${this.traceStep >= 0 ? 'on' : ''}`
+    if (key !== this.tipFrom) {
+      this.tipFrom = key
+      const d = this.trace[Math.max(0, Math.min(this.trace.length - 1, sel.n))]
+      this.tipCell = d?.cell ?? -1
+      this.tipEnded = false
+    }
+    return this.trace.find((d) => d.cell === this.tipCell) ?? null
+  }
+
+  /** What the panel shows: built when asked (a few times a second while it's open), from what's here now. */
+  readout(o: DebugOptions): DebugReadout | null {
+    const game = this.game
+    if (!game) return null
+    const population = this.population
+    const sel = o.select
+    const tip = sel?.kind === 'tip' ? this.trace.findIndex((d) => d.cell === this.tipCell) : -1
+    const t = tip >= 0 ? tipReadout(game, this.trace, tip) : null
+    return {
+      step: game.sim.step,
+      tips: this.trace.length,
+      tip: t ? { ...t, ended: this.tipEnded } : null,
+      structure: sel?.kind === 'structure' ? structureReadout(game, population?.nav ?? null, sel.id) : null,
+      inhabitant: sel?.kind === 'inhabitant' ? inhabitantReadout(population, sel.id) : null,
+      nav: population?.nav ? navSummary(population.nav) : null,
+      events: this.history.events,
+      placement: this.site.summary,
+      env: { rain: game.env.rain, sunAzimuth: game.env.sunAzimuth, warmth: game.warmth, sunElevation: 38 },
+      living: game.living.map((l) => ({ id: l.id, title: KIND_TITLES[l.kind] })),
+      agents: (population?.agents ?? []).map((a) => ({ id: a.id, state: a.life === 'awake' ? BEHAVIOR_NAMES[a.behavior] : LIFE_NAMES[a.life] })),
+    }
   }
 
   private lastCandidates: NodeCandidate[] | null = null
@@ -358,7 +623,7 @@ export class DebugLayer {
 
   /** Whether any overlay is on: the render loop stays awake (slowly) while one is, so it follows the world. */
   static active(o: DebugOptions | undefined): boolean {
-    return !!o && (o.nodes || o.directions || o.suitability || o.radius || o.mutations || o.inhabitants || o.paths || o.layout)
+    return !!o && !o.hidden && (OVERLAY_KEYS.some((k) => o[k]) || !!o.ghost || o.events || o.select !== null || SiteDebug.active(o))
   }
 
   private hideLabels(keep: Set<string>) {
@@ -640,6 +905,8 @@ export class DebugLayer {
   dispose() {
     for (const name of [...this.overlays.keys()]) this.drop(name)
     for (const m of this.materials) m.dispose()
+    for (const m of this.cache.values()) m.dispose()
+    this.site.dispose()
     this.labelLayer.remove()
     this.labels.clear()
   }

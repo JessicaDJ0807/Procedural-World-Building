@@ -41,6 +41,13 @@ export type WorldSession = {
   save: (newName?: string) => Promise<boolean>
   /** New world, as the menu's own item: asks first if there are unsaved changes, unless the caller already has. */
   startNew: (confirmed?: boolean) => Promise<void>
+  /**
+   * Replaces the world with one `apply` makes — a demonstration world, or one from chosen seeds
+   * (the Debug panel) — detached from any saved record: it is untitled-new, so a later Save makes a
+   * new world and never writes over the one that was open. Asks first if there are unsaved
+   * changes. False if the player declined.
+   */
+  adopt: (name: string, apply: () => void) => Promise<boolean>
 }
 
 const UNTITLED = 'Untitled world'
@@ -244,6 +251,19 @@ export function WorldMenu({ game, changes, step, onReplaced, onSession, display,
     setStatus({ text: 'A new world, on a fresh lawn' })
   }
 
+  const adopt = async (worldName: string, apply: () => void) => {
+    setMenu(false)
+    if (!(await confirmDiscard('Load a demonstration world'))) return false
+    apply()
+    setId(null)
+    setName(worldName)
+    setSavedAt(game.changes)
+    setSavedStep(game.sim.step)
+    onReplaced()
+    setStatus({ text: `${worldName} — a temporary world; Save makes it a new one` })
+    return true
+  }
+
   useEffect(() => {
     onSession({
       id,
@@ -256,6 +276,7 @@ export function WorldMenu({ game, changes, step, onReplaced, onSession, display,
       confirmDiscard,
       save: (newName) => (id ? doSave(name, false) : doSave(newName ?? name, true)),
       startNew: newWorld,
+      adopt,
     })
   })
 

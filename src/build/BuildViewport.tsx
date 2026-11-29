@@ -29,7 +29,7 @@ import { nameFor } from '../journal/names'
 import { KINDS, KIND_NAMES, type Combo, type Kind, type V3 } from './living'
 import { livingObject, type LivingObject } from './livingMesh'
 import { D, W } from './town'
-import { DebugLayer, type DebugOptions } from './debugLayer'
+import { DEBUG_OFF, DebugLayer, type DebugOptions, type DebugReadout } from './debugLayer'
 import { TOWN_SCALE } from './townBuilding'
 import { buildTown, cellX, cellZ, worldToCell } from './townMesh'
 import { OPENING_VIEW, openingPosition } from './layout'
@@ -171,12 +171,26 @@ export type ViewportApi = {
   mark: (cell: number | null) => void
   /** A suggested place for a block (grid cell): a glowing block with the pin over it, or none. */
   markBlock: (block: [number, number, number] | null) => void
+  /** Where the camera is and what it looks at (scene units): for the Debug panel's saved views. */
+  pose: () => CameraPose
+  /** Moves the camera to a pose, eased over `seconds` (0: at once). */
+  setPose: (pose: CameraPose, seconds?: number) => void
+  /** A recording view of the town, from the same target and distance each time: straight down, isometric, or the opening's. */
+  view: (kind: RecordingView, seconds?: number) => void
+  /** What the Debug panel's inspectors and history read (debugReadout.ts), now. */
+  debugReadout: (o: DebugOptions) => DebugReadout | null
 }
+
+/** The Debug panel's recording views: the town straight down or isometric, the opening's, and the whole site from high up. */
+export type RecordingView = 'top' | 'iso' | 'opening' | 'site'
+
+/** A camera position and the point it looks at, scene units. */
+export type CameraPose = { position: [number, number, number]; target: [number, number, number] }
 
 /** A press that moves less than this many pixels is a click, not an orbit. */
 const CLICK_SLOP = 5
 const STEPS_PER_SECOND = 8
-const DEBUG_NONE: DebugOptions = { nodes: false, directions: false, suitability: false, radius: false, mutations: false, inhabitants: false, paths: false, layout: false, paused: false, timeScale: 1, stepToken: 0 }
+const DEBUG_NONE: DebugOptions = DEBUG_OFF
 const MAX_STEPS_PER_FRAME = 24
 const NOTE_MS = 3600
 /** A rebuild this slow (ms) is said, once: with no budget, the town may grow until every block takes a moment. */
@@ -359,6 +373,13 @@ export function BuildViewport(props: Props) {
     // The Debug layer: drawn in growth units with the plants, its labels over the canvas.
     const debugLayer = new DebugLayer(container)
     grown.add(debugLayer.group)
+    // The site's overlays are in the scene's own units, over the lawn: not under `grown`.
+    scene.add(debugLayer.site.group)
+    /** The site's overlays and layer view, before a frame is drawn: a hidden layer is never drawn for a frame. */
+    const syncSite = (o: DebugOptions) => {
+      const off = o.hidden
+      debugLayer.site.update(landscape, lawn, decor.group, game.landscape.density, landKey, off ? { ...o, terrainWire: false, elevation: false, siteLines: false, siteField: 'off', siteBounds: false, placement: 'off' } : o)
+    }
     let debugStep = latest.current.debug?.stepToken ?? 0
     // Dev only: real and simulated seconds summed over frames, so a check can read the time scale's effect independent of frame rate.
     const timing = { frames: 0, seconds: 0, simSeconds: 0 }
@@ -974,6 +995,8 @@ export function BuildViewport(props: Props) {
       const dbg = latest.current.debug
       // Photo Mode freezes time too, for a still to compose — the game's own running untouched.
       const frozen = !!dbg?.paused || !!latest.current.photo
+      // The growth's decision trace on before any step this frame, if the overlays want it.
+      debugLayer.prepare(game, dbg ?? DEBUG_NONE)
       const simDelta = frozen ? 0 : delta * (dbg?.timeScale ?? 1)
       // Inhabitants keep the loop awake: at 30 fps shown, and slowly while hidden, since they carry on.
       // Sleepers only breathe, slowly: 10 fps while shown, and nothing hidden — a world where
@@ -1044,6 +1067,7 @@ export function BuildViewport(props: Props) {
       controls.update()
       keepCameraInWorld()
       decor.setCamera(camera.position)
+      syncSite(dbg ?? DEBUG_NONE)
       renderer.render(scene, camera)
       debugLayer.update(game, population, dbg ?? DEBUG_NONE, latest.current.species, camera, container.clientWidth, container.clientHeight, delta)
       const noting = placeNote(now)
@@ -1133,6 +1157,7 @@ export function BuildViewport(props: Props) {
         }
         renderer.shadowMap.needsUpdate = true
         controls.update()
+        syncSite(latest.current.debug ?? DEBUG_NONE)
         renderer.render(scene, camera)
         debugLayer.update(game, population, latest.current.debug ?? DEBUG_NONE, latest.current.species, camera, container.clientWidth, container.clientHeight, seconds)
         return game.sim.step
@@ -1166,7 +1191,7 @@ export function BuildViewport(props: Props) {
       const maxBuffer = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number, 8192)
       const ratio = Math.max(0.5, Math.min(longSide / Math.max(w, h), maxBuffer / Math.max(w, h)))
       // Nothing that is the interface: the ghost block, the cursor's marker, the debug overlays.
-      const hide: [THREE.Object3D, boolean][] = [ghost, marker, spotRing, suggestBlock, debugLayer.group].map((o) => [o, o.visible])
+      const hide: [THREE.Object3D, boolean][] = [ghost, marker, spotRing, suggestBlock, debugLayer.group, debugLayer.site.group].map((o) => [o, o.visible])
       for (const [o] of hide) o.visible = false
       // Drawn once at the photo's size and copied in the same task — before the browser can clear
       // a WebGL canvas (no preserveDrawingBuffer, so nothing is kept every frame for this).
@@ -1516,9 +1541,40 @@ export function BuildViewport(props: Props) {
       }
       loop.wake()
     }
+    const recordingView = (kind: RecordingView, seconds = 1.2) => {
+      // The site's view is the one beyond the town's orbit: its distance limit is lifted for it,
+      // and put back by every other view.
+      controls.maxDistance = kind === 'site' ? 150 : 45
+      if (kind === 'opening') return glideTo(OPENING_TARGET.clone(), OPENING_POSITION.clone(), seconds)
+      if (kind === 'site') return glideTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 95, 55), seconds)
+      // Framed on the town's blocks — their middle, from a distance set by their extent — so a small
+      // recipe town fills the frame as a Guided Start does. Variants of one world share a grid and
+      // land, and a fixed framing for them is the saved camera's job (Save / ↺).
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = 1
+      for (let y = 0; y < 8; y++)
+        for (let z = 0; z < 14; z++)
+          for (let x = 0; x < 14; x++) {
+            if (!game.town.filled(x, y, z)) continue
+            x0 = Math.min(x0, cellX(x)); x1 = Math.max(x1, cellX(x)); z0 = Math.min(z0, cellZ(z)); z1 = Math.max(z1, cellZ(z)); top = Math.max(top, y + 1)
+          }
+      if (!Number.isFinite(x0)) {
+        x0 = z0 = -3
+        x1 = z1 = 3
+      }
+      const extent = Math.max(x1 - x0 + 1, z1 - z0 + 1, top)
+      const target = new THREE.Vector3((x0 + x1) / 2, top * 0.4, (z0 + z1) / 2)
+      const d = Math.min(42, Math.max(11, extent * 2.1))
+      // Straight down is at the orbit's pole, which the controls allow (the polar limit is from the top).
+      const position = kind === 'top' ? target.clone().add(new THREE.Vector3(0, d * 1.15, 0.03)) : target.clone().add(new THREE.Vector3(d * 0.62, d * 0.55, d * 0.62))
+      glideTo(target, position, seconds)
+    }
     const photoApi: ViewportApi = {
       capture,
       preset,
+      pose: () => ({ position: camera.position.toArray() as [number, number, number], target: controls.target.toArray() as [number, number, number] }),
+      setPose: (p, seconds = 1.2) => glideTo(new THREE.Vector3(...p.target), new THREE.Vector3(...p.position), seconds),
+      view: recordingView,
+      debugReadout: (o) => debugLayer.readout(o),
       fov: (degrees) => {
         if (degrees !== undefined) {
           camera.fov = Math.max(18, Math.min(60, degrees))

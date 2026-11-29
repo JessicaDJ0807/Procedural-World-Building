@@ -450,6 +450,36 @@ ten times a second.
   suitability, so with the Draper selected the view shows the Climber's (it
   says so).
 
+### Final review: the extended panel
+
+For the final review the panel grew into nine folding sections: Site generation, Buildings,
+Vegetation, Living architecture, Inhabitants, Environment, Generation & variation, Simulation and
+Presentation. Every view above is still there and still off by default. Each new view reads a system
+named in [the audit](../analysis/final-review-procedural-systems.md). Two systems needed a recorder
+to be seen at all, because the data they decide on was thrown away:
+
+- **`WildGrowth.trace`** holds the last step's decision for every tip: the eight neighbours, each
+  score's terms, and the outcome.
+- **`scatter` / `scatterTrees`** take an optional recorder for each refused candidate and why.
+
+Neither recorder draws a random number. `tests/review.test.ts` checks that a world grows
+cell-for-cell the same with the trace on, and that the land's placements are identical with a
+recorder.
+
+The panel adds inspectors for a tip, a structure and an inhabitant, a bounded history, a
+temporary-world generator (seeds, Guided Start parameters), seven demonstration presets, saved
+cameras and a recording mode.
+
+The rule the new pieces had to keep: nothing here may change what happens. The exceptions are the
+controls that make a new world on purpose. **A new world is temporary.** `WorldMenu.adopt` detaches
+it from any saved record, so Save makes a new world rather than writing over the one that was open.
+
+How to record each technique: [final-review-recording-guide.md](final-review-recording-guide.md).
+
+![Preset 4 paused at step 41: one Climber tip on the tower's wall with its eight neighbours as spokes — the best cyan (★ 2.38), the runner-up green (2.25), the rest yellow, one refused red ("own species on top") — and the plant inspector's table of every term of every score](../images/review-growth-candidates.jpg)
+
+![Preset 1, the whole site from above with only the terrain layer shown: elevation in colour with a contour every half unit, the stream and paths as planned with their samples, the 14 × 14 grid, the terrain flattened to 3 and fully shaped from 14, and the ground protected round the two buildings](../images/review-site-elevation.jpg)
+
 ## Type
 
 Everything the game says — title, objective, coach, voice, the win — is in

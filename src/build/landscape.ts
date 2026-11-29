@@ -988,7 +988,15 @@ export function capOf(kind: Kind, density: Density): number {
  * seeded order, so the cap doesn't crowd one side of the map. Deterministic:
  * the same seed and density give the same placements.
  */
-export function scatter(L: Landscape, kind: Kind, density: Density): Placement[] {
+/**
+ * Why a candidate wasn't placed, for the Debug layer's placement view. A recorder is told at the
+ * same `continue` each rejection always took, and of each kept candidate: it draws no random
+ * numbers, so the placements are the same with or without one (tests/landscape.test.ts).
+ */
+export type PlacementVerdict = 'kept' | 'band' | 'protected' | 'probability' | 'spacing' | 'cap' | 'reach' | 'forest' | 'path or water' | 'accent'
+export type PlacementRecorder = (x: number, z: number, verdict: PlacementVerdict) => void
+
+export function scatter(L: Landscape, kind: Kind, density: Density, record?: PlacementRecorder): Placement[] {
   const rule = RULES[kind]
   const k = DENSITY_SCALE[density]
   const cap = capOf(kind, density)
@@ -1005,8 +1013,15 @@ export function scatter(L: Landscape, kind: Kind, density: Density): Placement[]
     for (const [x, z] of rule.candidates(L, rand)) {
       if (out.length >= cap) break
       const o = outside(x, z)
-      if (o < rule.from || o > rule.to) continue
-      if (rand() > rule.suit(L, x, z, o) * k * (1 - L.onPath(x, z))) continue
+      if (o < rule.from || o > rule.to) {
+        record?.(x, z, 'band')
+        continue
+      }
+      if (rand() > rule.suit(L, x, z, o) * k * (1 - L.onPath(x, z))) {
+        record?.(x, z, 'probability')
+        continue
+      }
+      record?.(x, z, 'kept')
       out.push({ x, y: L.height(x, z), z, rot: rand() * Math.PI * 2, scale: rule.size(o, rand(), L, x, z), stretch: 0.8 + 0.4 * rand(), tone: rand() })
     }
     return out
@@ -1021,13 +1036,22 @@ export function scatter(L: Landscape, kind: Kind, density: Density): Placement[]
     const x = -extent + (i + rand()) * rule.step
     const z = -extent + (j + rand()) * rule.step
     const o = outside(x, z)
-    if (o < rule.from || o > rule.to) continue
+    if (o < rule.from || o > rule.to) {
+      record?.(x, z, 'band')
+      continue
+    }
     // Nothing stands in the gap between the buildings or close round them.
-    if (o < 3 && inProtected(x, z)) continue
+    if (o < 3 && inProtected(x, z)) {
+      record?.(x, z, 'protected')
+      continue
+    }
     // Nothing grows on a footpath, or in the water (but reeds, which stand at its edge).
     const wet = kind === 'reed' ? 1 : smooth(0.1, 0.5, L.streamEdge(x, z))
     const p = rule.suit(L, x, z, o) * k * (1 - L.onPath(x, z)) * wet
-    if (rand() > p) continue
+    if (rand() > p) {
+      record?.(x, z, 'probability')
+      continue
+    }
     if (rule.spacing > 0) {
       const gx = Math.floor(x / cell)
       const gz = Math.floor(z / cell)
@@ -1035,8 +1059,12 @@ export function scatter(L: Landscape, kind: Kind, density: Density): Placement[]
       for (let dx = -1; dx <= 1 && !clash; dx++)
         for (let dz = -1; dz <= 1 && !clash; dz++)
           for (const q of grid.get(`${gx + dx},${gz + dz}`) ?? []) if ((q.x - x) ** 2 + (q.z - z) ** 2 < rule.spacing ** 2) clash = true
-      if (clash) continue
+      if (clash) {
+        record?.(x, z, 'spacing')
+        continue
+      }
     }
+    record?.(x, z, 'kept')
     const r = rand()
     const place: Placement = { x, y: L.height(x, z), z, rot: rand() * Math.PI * 2, scale: rule.size(o, r, L, x, z), stretch: 0.8 + 0.4 * rand(), tone: rand() }
     out.push(place)
@@ -1119,7 +1147,7 @@ const FOREST_REACH = 140
  * broadleaf — stand out in the meadow's margin. Seeded: the same land grows
  * the same forest.
  */
-export function scatterTrees(L: Landscape, density: Density): Tree[] {
+export function scatterTrees(L: Landscape, density: Density, record?: PlacementRecorder): Tree[] {
   const rand = mulberry32(L.seed * 15485863 + 77)
   const accents = clearingAccents(L)
   const cap = TREE_CAP[density]
@@ -1154,21 +1182,26 @@ export function scatterTrees(L: Landscape, density: Density): Tree[] {
   let share = 0.7
   let forced = -1
   let accent = false
+  const no = (x: number, z: number, why: PlacementVerdict) => {
+    record?.(x, z, why)
+    return null
+  }
   const tryTree = (x: number, z: number, young = 0) => {
-    if (trees.length >= cap) return null
-    if (outside(x, z) < 6 || Math.hypot(x, z) > FOREST_REACH) return null
+    if (trees.length >= cap) return no(x, z, 'cap')
+    if (outside(x, z) < 6 || Math.hypot(x, z) > FOREST_REACH) return no(x, z, 'reach')
     const f = L.forest(x, z)
-    if (f < 0.05 && !accent && !young) return null
+    if (f < 0.05 && !accent && !young) return no(x, z, 'forest')
     // Trunks keep a unit off a footpath's edge, so it runs through the woods in a gap, and
     // a little more off the water's.
-    if (L.pathEdge(x, z) < 1 || L.streamEdge(x, z) < 1.3) return null
+    if (L.pathEdge(x, z) < 1 || L.streamEdge(x, z) < 1.3) return no(x, z, 'path or water')
     // And room round the clearing's accents, so each stands on its own.
-    if (accents.some((a) => Math.hypot(a.x - x, a.z - z) < 2.2)) return null
+    if (accents.some((a) => Math.hypot(a.x - x, a.z - z) < 2.2)) return no(x, z, 'accent')
     const gx = Math.floor(x / SPACING)
     const gz = Math.floor(z / SPACING)
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++)
-        for (const t of grid.get(`${gx + dx},${gz + dz}`) ?? []) if ((t.x - x) ** 2 + (t.z - z) ** 2 < SPACING * SPACING) return null
+        for (const t of grid.get(`${gx + dx},${gz + dz}`) ?? []) if ((t.x - x) ** 2 + (t.z - z) ** 2 < SPACING * SPACING) return no(x, z, 'spacing')
+    record?.(x, z, 'kept')
     const past = L.pastEdge(x, z)
     // Mature over 20 units past the edge (was 15), so the forest rises gradually from the meadow.
     const maturity = young ? 0 : smooth(-2, 18, past)

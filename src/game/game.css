@@ -1978,3 +1978,323 @@
   outline: 2px solid #5f8a3a;
   outline-offset: 2px;
 }
+
+/* --- Debug, final review: folding sections, inspectors, the history, recording --- */
+
+.debug-panel.is-open {
+  width: 316px;
+}
+
+.debug-section {
+  border-top: 1px solid #e3e0d6;
+}
+
+.debug-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 0 4px;
+  border: none;
+  background: none;
+  color: #8a8f80;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.debug-section.is-open > .debug-section-head {
+  color: #5c6a50;
+}
+
+.debug-section-badge {
+  margin-left: auto;
+  color: #8a6d2f;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.debug-section-body {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 8px;
+}
+
+.debug-subhead {
+  margin: 6px 0 2px;
+  color: #6b7262;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.debug-select {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.debug-select select,
+.debug-seeds input {
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid #d8d4c8;
+  border-radius: 6px;
+  background: #fff;
+  color: #3d4636;
+  font: inherit;
+  font-size: 11.5px;
+}
+
+.debug-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0;
+}
+
+.debug-chips button,
+.debug-stepper button,
+.debug-presets button,
+.debug-link {
+  padding: 2px 7px;
+  border: 1px solid #d8d4c8;
+  border-radius: 999px;
+  background: #fff;
+  color: #3d4636;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.debug-chips button[aria-pressed='true'] {
+  border-color: #5c9a4e;
+  background: rgba(92, 154, 78, 0.14);
+}
+
+.debug-chips button[aria-pressed='false'] {
+  color: #9a9f90;
+  text-decoration: line-through;
+}
+
+.debug-link {
+  justify-self: start;
+  margin-top: 4px;
+}
+
+.debug-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  margin: 2px 0 4px;
+  color: #6b7262;
+  font-size: 10.5px;
+}
+
+.debug-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.debug-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15) inset;
+}
+
+.debug-stepper {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 6px;
+  color: #6b7262;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  text-align: center;
+}
+
+.debug-stepper button:disabled,
+.debug-sim .debug-pose button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.debug-kv {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0;
+}
+
+.debug-kv > div {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  gap: 6px;
+}
+
+.debug-kv dt {
+  color: #8a8f80;
+  font-size: 11px;
+}
+
+.debug-kv dd {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.debug-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.debug-table th {
+  color: #8a8f80;
+  font-weight: 500;
+  text-align: right;
+}
+
+.debug-table td {
+  padding: 1px 2px;
+  text-align: right;
+}
+
+.debug-table td[colspan] {
+  color: #b5533f;
+  text-align: left;
+}
+
+.debug-table tr.is-best td {
+  background: rgba(94, 230, 240, 0.22);
+  font-weight: 600;
+}
+
+.debug-table tr.is-second td {
+  background: rgba(95, 191, 90, 0.16);
+}
+
+.debug-log,
+.debug-events,
+.debug-presets {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.debug-log li {
+  color: #5b6352;
+  font-size: 11px;
+}
+
+.debug-log span,
+.debug-events span {
+  color: #9a9f90;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.debug-events {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.debug-events button {
+  width: 100%;
+  padding: 2px 4px 2px 6px;
+  border: none;
+  border-left: 3px solid #d8d4c8;
+  background: none;
+  color: #3d4636;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.debug-events button:disabled {
+  cursor: default;
+}
+
+.debug-events .is-generation button { border-left-color: #9ab4d9; }
+.debug-events .is-growth button { border-left-color: #7fbf6a; }
+.debug-events .is-interaction button { border-left-color: #e0c548; }
+.debug-events .is-mutation button { border-left-color: #f08a3c; }
+.debug-events .is-architecture button { border-left-color: #ff6fae; }
+.debug-events .is-navigation button { border-left-color: #6fb7ff; }
+.debug-events .is-fsm button { border-left-color: #c9a3ff; }
+
+.debug-presets li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.debug-presets li > button {
+  flex: 1;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.debug-pose {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.debug-seeds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.debug-seeds label {
+  display: grid;
+  gap: 2px;
+  color: #8a8f80;
+  font-size: 10.5px;
+}
+
+/* Labels for the final review's overlays: the same chips, the overlay's colour on the left. */
+.debug-label.is-tip { border-left: 3px solid #5ee6f0; }
+.debug-label.is-best { border-left: 3px solid #5ee6f0; font-weight: 600; }
+.debug-label.is-second { border-left: 3px solid #5fbf5a; }
+.debug-label.is-scored { border-left: 3px solid #e0c548; opacity: 0.85; }
+.debug-label.is-refused { border-left: 3px solid #d9644e; opacity: 0.85; }
+.debug-label.is-anchor { border-left: 3px solid #ffffff; }
+.debug-label.is-region { border-left: 3px solid #6fb7ff; }
+.debug-label.is-mass { border-left: 3px solid #ffffff; }
+.debug-label.is-roof { padding: 0 4px; font-size: 9.5px; }
+.debug-label.is-roof-terrace { border-left: 3px solid #7fbf6a; }
+.debug-label.is-roof-gable-x { border-left: 3px solid #f08a3c; }
+.debug-label.is-roof-gable-z { border-left: 3px solid #e0c548; }
+.debug-label.is-roof-hip { border-left: 3px solid #c9a3ff; }
+.debug-label.is-ghost { border-left: 3px solid #5ee6f0; font-size: 11.5px; }
+.debug-label.is-site-water { border-left: 3px solid #5ee6f0; }
+.debug-label.is-site-path { border-left: 3px solid #f0b03c; }
+.debug-label.is-site-bound { border-left: 3px solid #ffffff; }
+.debug-label.is-site-mask { border-left: 3px solid #e0c548; }
+.debug-label.is-site-reach { border-left: 3px solid #5fbf5a; }
+
+/* Recording: the game's own interface away, the scene and the overlays kept; the panel too, when asked. */
+.game.is-recording > :not(.build-viewport):not(.game-top-left) {
+  visibility: hidden;
+}
+
+.game.is-recording .game-top-left > :not(.debug-panel) {
+  visibility: hidden;
+}
+
+.game.is-recording-bare .debug-panel {
+  display: none;
+}
+
+/* At presentation scale (1080p video) the labels read a size up. */
+.game.is-recording .debug-label {
+  font-size: 12.5px;
+}
