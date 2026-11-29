@@ -3,15 +3,12 @@ import type { Route } from '../routes'
 import { ProjectLayout } from '../project/ProjectLayout'
 import { DEFAULT_BODY } from './space'
 import { measureBody, POSE_NAMES, type Pose } from './inhabitantMesh'
-import { COAT_LOOKS, CROWN_ACCENT, CROWN_NAMES, CROWN_TYPES, RANGES, repairLook, type Look } from './look'
-import { freshLook, loadLooks, newId, saveLooks, type SavedLook } from './lookStore'
+import { CROWN_ACCENT, CROWN_NAMES, CROWN_TYPES, DEFAULT_LOOKS, pickName, RANGES, repairLook, type Look } from './look'
+import { defaultRoster, freshLook, loadLooks, newId, saveLooks, type SavedLook } from './lookStore'
 import { LookViewport, type LookView } from './LookViewport'
 import './looks.css'
 
 const PAGE_POSES: Pose[] = ['idle', 'walk', 'discover', 'puzzled', 'plant', 'sleep']
-
-/** The four coats the game draws, as editable copies: where a first visit starts. */
-const starting = (): SavedLook[] => COAT_LOOKS.map((look) => ({ id: newId(), look: { ...look }, inGame: true }))
 
 /** A random but agreeable look: a coat hue, a paler belly of the same hue, a crown that isn't the coat's colour. */
 function surprise(base: Look): Look {
@@ -83,7 +80,7 @@ function Group({ title, children, action }: { title: string; children: ReactNode
 export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => void }) {
   const [items, setItems] = useState<SavedLook[]>(() => {
     const saved = loadLooks()
-    return saved.length ? saved : starting()
+    return saved.length ? saved : defaultRoster()
   })
   const [selected, setSelected] = useState(0)
   const [view, setView] = useState<LookView>('close')
@@ -115,6 +112,15 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
   const add = (from: Look) => {
     setItems((xs) => [...xs, { id: newId(), look: from, inGame: true }])
     setSelected(items.length)
+  }
+  const names = items.map((x) => x.look.name)
+  const resetAll = () => {
+    const custom = items.length - DEFAULT_LOOKS.length
+    const ask = `Reset to the four default creatures? ${custom > 0 ? `This removes ${custom} other design${custom === 1 ? '' : 's'} and undoes` : 'This undoes'} every change made here. Export any you want to keep first.`
+    if (!window.confirm(ask)) return
+    setItems(defaultRoster())
+    setSelected(0)
+    say('Back to the four defaults.')
   }
   const remove = () => {
     if (items.length <= 1) return
@@ -148,7 +154,7 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
   // Two homes, two residents each (homes.ts' PER_HOME).
   const castLine = cast.length
     ? `New worlds: ${cast.length === 1 ? `all four inhabitants as ${cast[0].look.name}` : cast.length <= 4 ? `${cast.length} designs among the four inhabitants` : `four of these ${cast.length} designs, chosen by the world`}.`
-    : 'None in the game: new worlds use the four coats.'
+    : 'None in the game: new worlds use the game’s original four coats.'
 
   return (
     <ProjectLayout
@@ -159,7 +165,7 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
           <p className="project-tagline">Design the little ones</p>
           <p>
             Change how Wildform’s inhabitants look — their coat, their eyes, what grows from their heads — on the very model
-            the game draws. Start from one of the four coats or make a new creature. The ones marked <em>In the game</em> are who
+            the game draws. Start from one of the four defaults or make a new creature. The ones marked <em>In the game</em> are who
             lives in your next new world.
           </p>
         </>
@@ -186,7 +192,7 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
           </div>
           <p className="looks-measure">
             {size.height.toFixed(2)} tall · {(size.radius * 2).toFixed(2)} wide, crown included: the room the game keeps around it
-            {Math.abs(taller) > 0.02 && <> ({taller > 0 ? `${taller.toFixed(2)} taller` : `${(-taller).toFixed(2)} shorter`} than the four coats’ {DEFAULT_BODY.height.toFixed(2)})</>}
+            {Math.abs(taller) > 0.02 && <> ({taller > 0 ? `${taller.toFixed(2)} taller` : `${(-taller).toFixed(2)} shorter`} than the original coats’ {DEFAULT_BODY.height.toFixed(2)})</>}
           </p>
         </div>
 
@@ -199,10 +205,10 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
                 {!it.inGame && <span className="looks-off" title="Not in the game">·off</span>}
               </button>
             ))}
-            <button type="button" className="looks-chip is-add" onClick={() => add({ ...look, name: `${look.name} copy` })} title="A copy of this creature to change">
+            <button type="button" className="looks-chip is-add" onClick={() => add({ ...look, name: pickName(names) })} title="A copy of this creature to change, under a new name">
               + Copy
             </button>
-            <button type="button" className="looks-chip is-add" onClick={() => add(freshLook(items.length))}>
+            <button type="button" className="looks-chip is-add" onClick={() => add(freshLook(items.length, names))}>
               + New
             </button>
           </div>
@@ -259,8 +265,8 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
 
           <div className="looks-start">
             <span>Start over as</span>
-            {COAT_LOOKS.map((c) => (
-              <button key={c.name} type="button" className="looks-chip" onClick={() => update({ ...c, name: look.name })} title={`The game’s ${c.name}, keeping this name`}>
+            {DEFAULT_LOOKS.map((c) => (
+              <button key={c.name} type="button" className="looks-chip" onClick={() => update({ ...c, name: look.name })} title={`The default ${c.name}, keeping this name`}>
                 <span className="looks-dot" style={{ background: c.body }} />
                 {c.name}
               </button>
@@ -279,6 +285,9 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
             </button>
             <button type="button" className="project-button" onClick={remove} disabled={items.length <= 1}>
               Delete
+            </button>
+            <button type="button" className="project-button" onClick={resetAll} title="The four default creatures, as a first visit starts">
+              Reset to defaults
             </button>
             <input
               ref={fileRef}

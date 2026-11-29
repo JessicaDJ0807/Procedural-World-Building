@@ -5,11 +5,11 @@ import { COATS } from './agent'
  * How an inhabitant looks: its colours, its eyes and its crown. The model in
  * inhabitantMesh.ts is built from one of these, and the four coats the game
  * has always had are four of them (`COAT_LOOKS`) — so a look made on the
- * Creatures page is drawn by exactly the code that draws Play.
+ * Creature Design page is drawn by exactly the code that draws Play.
  *
  * Only appearance. The body's shape, its animations and what it does are the
- * same for every look; the room a body takes (space.ts) is measured from the
- * default look, so a tall crown is drawn but not yet given room for.
+ * same for every look; the room a body takes (space.ts) is measured from each
+ * look (inhabitantMesh.ts' `bodyFor`), crown included.
  */
 
 export type CrownType = 'ivy' | 'seedling' | 'flower' | 'clover' | 'mushroom' | 'berries' | 'tuft' | 'none'
@@ -118,4 +118,46 @@ export function repairLook(raw: unknown, base: Look = COAT_LOOKS[0]): Look {
   }
   if (typeof o.crown === 'string' && (CROWN_TYPES as string[]).includes(o.crown)) out.crown = o.crown as CrownType
   return out
+}
+
+/**
+ * The four creatures a first visit to Creature Design starts from, and what new worlds wear until
+ * the page has saved a roster: the four coats, each colour kept exactly, made four characters by
+ * everything else — eyes, crown, blush. `COAT_LOOKS` stays the game's original drawing: worlds saved
+ * before looks (no look on their residents) and "Start over as" in its first form are still those.
+ */
+const CHARACTER: Record<string, Partial<Look>> = {
+  // Low, wide-set, a little sleepy; a grass tuft with sun-bleached tips, light blush.
+  Moss: { eyeSize: 0.9, eyeSpacing: 0.085, eyeHeight: 0.325, cheekOpacity: 0.45, crown: 'tuft', crownSize: 1.15, crownColor: '#4f8a3c', crownAccent: '#e6d98a' },
+  // Big eyes close together; a rust mushroom cap with cream spots; peach cheeks.
+  Lichen: { eyeSize: 1.3, eyeSpacing: 0.062, eyeHeight: 0.355, cheeks: '#f2a07a', cheekOpacity: 0.8, crown: 'mushroom', crownSize: 1.05, crownColor: '#c4553a', stemColor: '#efe3c4', crownAccent: '#f8f0dc' },
+  // High, bright eyes; a cream flower with a gold centre; the strongest blush.
+  Blossom: { eyeSize: 1.15, eyeSpacing: 0.07, eyeHeight: 0.375, cheeks: '#e8707f', cheekOpacity: 0.95, crown: 'flower', crownSize: 1.1, crownColor: '#fbf1e6', crownAccent: '#f3c74b' },
+  // Small eyes sitting low; red berries on a sprig; barely a blush.
+  Bark: { eyeSize: 0.8, eyeSpacing: 0.08, eyeHeight: 0.31, cheeks: '#d98a7a', cheekOpacity: 0.3, crown: 'berries', crownSize: 1.0, crownColor: '#5f8f45', crownAccent: '#c8423a' },
+}
+
+export const DEFAULT_LOOKS: Look[] = COAT_LOOKS.map((c) => ({ ...c, ...CHARACTER[c.name] }))
+
+/**
+ * Names a new creature is given, in the coats' vein: things that grow, or that growing things grow on.
+ * Renamed freely on the page; this is only where one starts.
+ */
+export const CREATURE_NAMES = [
+  'Fern', 'Clover', 'Sorrel', 'Thistle', 'Bramble', 'Pebble', 'Acorn', 'Willow', 'Hazel', 'Juniper',
+  'Poppy', 'Sage', 'Tansy', 'Yarrow', 'Nettle', 'Bracken', 'Heather', 'Rowan', 'Sedge', 'Mallow',
+  'Briar', 'Thyme', 'Marigold', 'Daisy', 'Primrose', 'Bluebell', 'Cedar', 'Birch', 'Alder', 'Aspen',
+  'Hawthorn', 'Truffle', 'Morel', 'Pinecone', 'Twig', 'Petal', 'Sprout', 'Loam', 'Dewdrop', 'Pollen',
+]
+
+/**
+ * A name from `CREATURE_NAMES` that no creature in `taken` has, chosen at random. All forty taken:
+ * one of them again with a number, so a name is still never repeated.
+ */
+export function pickName(taken: readonly string[], random: () => number = Math.random): string {
+  const used = new Set(taken.map((n) => n.trim().toLowerCase()))
+  const free = CREATURE_NAMES.filter((n) => !used.has(n.toLowerCase()))
+  if (free.length) return free[Math.floor(random() * free.length)]
+  const base = CREATURE_NAMES[Math.floor(random() * CREATURE_NAMES.length)]
+  for (let k = 2; ; k++) if (!used.has(`${base} ${k}`.toLowerCase())) return `${base} ${k}`
 }

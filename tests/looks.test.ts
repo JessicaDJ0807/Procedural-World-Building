@@ -1,11 +1,12 @@
-// Creature looks (src/inhabitants/look.ts): the game's four coats drawn as they always were,
+// Creature looks (src/inhabitants/look.ts): the game's four coats drawn as they always were, the four defaults,
 // any look drawn by the same model, and a look read back from storage or a file made safe.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { inhabitantModel, measureBody } from '../src/inhabitants/inhabitantMesh'
 import { COATS } from '../src/inhabitants/agent'
-import { COAT_LOOKS, CROWN_TYPES, RANGES, repairLook } from '../src/inhabitants/look'
+import { COAT_LOOKS, CREATURE_NAMES, CROWN_TYPES, DEFAULT_LOOKS, pickName, RANGES, repairLook } from '../src/inhabitants/look'
+import { castForGame } from '../src/inhabitants/lookStore'
 import { DEFAULT_BODY } from '../src/inhabitants/space'
 
 const near = (a: number, b: number, e = 1e-3) => Math.abs(a - b) < e
@@ -146,4 +147,36 @@ test('each creature is given room for its own body: tall crowns get a taller bod
   const plain = apart(undefined)
   const big = apart(wide)
   assert.ok(big > plain + 0.2, `default ${plain.toFixed(2)} apart, the wide crown ${big.toFixed(2)}`)
+})
+
+test('the four defaults keep the coats’ colours and differ in eyes, crown and blush', () => {
+  assert.equal(DEFAULT_LOOKS.length, COAT_LOOKS.length)
+  for (const [k, d] of DEFAULT_LOOKS.entries()) {
+    const c = COAT_LOOKS[k]
+    assert.equal(d.name, c.name)
+    for (const f of ['body', 'belly', 'feet'] as const) assert.equal(d[f], c[f], `${d.name} ${f}`)
+    assert.deepEqual(repairLook(d), d, `${d.name} is in every range`)
+  }
+  const sig = (l: (typeof DEFAULT_LOOKS)[number]) => ({ eyes: `${l.eyeSize}/${l.eyeSpacing}/${l.eyeHeight}`, crown: l.crown, blush: `${l.cheeks}/${l.cheekOpacity}` })
+  for (const key of ['eyes', 'crown', 'blush'] as const) {
+    const seen = new Set([...DEFAULT_LOOKS, COAT_LOOKS[0]].map((l) => sig(l)[key]))
+    assert.equal(seen.size, DEFAULT_LOOKS.length + 1, `${key}: each default its own, none the original`)
+  }
+  // No browser storage here, as in a browser that never opened the page: new worlds wear the defaults.
+  assert.deepEqual(castForGame(), DEFAULT_LOOKS)
+})
+
+test('a new creature’s name comes from the list and is never one already taken', () => {
+  assert.equal(new Set(CREATURE_NAMES).size, CREATURE_NAMES.length)
+  for (const coat of COAT_LOOKS) assert.ok(!CREATURE_NAMES.includes(coat.name), `${coat.name} is a default, not a new name`)
+  const taken: string[] = COAT_LOOKS.map((l) => l.name)
+  for (let k = 0; k < CREATURE_NAMES.length; k++) {
+    const n = pickName(taken)
+    assert.ok(CREATURE_NAMES.includes(n) && !taken.includes(n), n)
+    taken.push(n)
+  }
+  const extra = pickName(taken)
+  assert.match(extra, / \d+$/)
+  assert.ok(!taken.includes(extra))
+  assert.ok(CREATURE_NAMES.includes(pickName(['fern', ' CLOVER '])), 'case and spaces ignored')
 })

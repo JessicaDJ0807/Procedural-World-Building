@@ -187,7 +187,10 @@ The project is the app's **Project** section, nine pages:
 - **Creature Design** — change how the inhabitants look: coat, belly, feet,
   eye and cheek colours; eye size, spacing and height; and eight crowns (ivy
   leaf, seedling, flower, clover, mushroom, berries, grass tuft, none), on the
-  game's own model, close up or in a lineup, in any pose. The designs marked
+  game's own model, close up or in a lineup, in any pose. It starts with four
+  defaults, the coats' colours with their own eyes, crowns and blush, and
+  **Reset to defaults** brings them back. A new creature gets a random name
+  from a list of forty, which you can change. The designs marked
   *In the game* are who lives in a new world, each given room for its own
   body, and saved with it. [`creature-design.md`](docs/project/creature-design.md)
 - **Site** — Wildform's environment logic at campus scale: Cornell Tech on
@@ -504,7 +507,7 @@ src/
 │   ├── mind.ts               Needs, nature and the goals scored: what it wants, and where
 │   ├── agent.ts              One inhabitant and its state machine — the transition table every change is checked against
 │   ├── inhabitantMesh.ts     The model and its animations, built from a look
-│   ├── look.ts               A look: colours, eyes, crown; the four coats as looks; reading one back safely
+│   ├── look.ts               A look: colours, eyes, crown; the four coats and the four defaults; new names; reading one back safely
 │   ├── lookStore.ts          Designs kept in the browser
 │   ├── LookViewport.tsx      Creature Design's view: close up or a lineup, in any pose
 │   ├── CreatureDesignPage.tsx  Project Creature Design: colours, eyes, crowns

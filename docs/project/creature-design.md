@@ -8,10 +8,11 @@ Play. The designs marked **In the game** are who lives in your next new
 world.
 
 
-<p><img src="../images/creature-design-page.png" width="100%" alt="The Creature Design page: on the left a pink creature with a cream flower on its head, standing on a patch of lawn, with Close up / Lineup and pose buttons under it and the line '1.51 tall · 0.98 wide, crown included: the room the game keeps around it (0.27 shorter than the four coats' 1.78)'; on the right the roster (Moss, Lichen, Blossom, Bark, + Copy, + New), the In the game box ticked and 'New worlds: 4 designs among the four inhabitants', the name, colour swatches for coat, belly, feet, eyes and cheeks with a blush slider, eye size, spacing and height sliders, the eight crown types with Flower chosen, its size and its petal, stem and centre colours, Start over as one of the four coats, and Surprise me, Export, Import and Delete"></p>
+<p><img src="../images/creature-design-page.png" width="100%" alt="The Creature Design page: on the left a pink creature with a cream flower on its head, standing on a patch of lawn, with Close up / Lineup and pose buttons under it and the line '1.55 tall · 0.98 wide, crown included: the room the game keeps around it (0.23 shorter than the original coats' 1.78)'; on the right the roster (Moss, Lichen, Blossom, Bark, + Copy, + New), the In the game box ticked and 'New worlds: 4 designs among the four inhabitants', the name, colour swatches for coat, belly, feet, eyes and cheeks with a blush slider, eye size, spacing and height sliders, the eight crown types with Flower chosen, its size and its petal, stem and centre colours, Start over as one of the four defaults, and Surprise me, Export, Import, Delete and Reset to defaults"></p>
 
 ## Contents
 
+- [The four defaults](#the-four-defaults)
 - [What you can change](#what-you-can-change)
 - [The crowns](#the-crowns)
 - [In the game](#in-the-game)
@@ -19,6 +20,32 @@ world.
 - [How it is built](#how-it-is-built)
 - [Notes](#notes)
 - [Limitations](#limitations)
+
+## The four defaults
+
+The page starts with four creatures, one for each of the game's coats. Each keeps its coat's
+colours exactly (coat, belly and feet) and is made its own character by everything else:
+
+| | Crown | Eyes: size · spacing · height | Blush | Height, crown included |
+| --- | --- | --- | --- | --- |
+| **Moss** | Grass tuft, pale gold tips, 1.15× | 0.90× · 0.085 · 0.325 — small, wide-set, low | Pink, 45% | 1.59 |
+| **Lichen** | Mushroom, rust cap with cream spots, 1.05× | 1.30× · 0.062 · 0.355 — big, close together | Peach, 80% | 1.52 |
+| **Blossom** | Flower, cream petals and a gold centre, 1.10× | 1.15× · 0.070 · 0.375 — high and bright | Rose, 95% | 1.55 |
+| **Bark** | Berries, red, on a leafy sprig, 1.00× | 0.80× · 0.080 · 0.310 — small, sitting low | Dusty, 30% | 1.60 |
+
+The original coats all wear the ivy leaf with the same eyes and blush (1.78
+tall). The heights are `measureBody` of each default, the room the game gives
+a creature wearing it.
+
+**Reset to defaults** puts the roster back to these four, as a first visit
+starts. It removes every other design and undoes every change, so it asks
+first.
+
+**New names.** **+ New** and **+ Copy** give the creature a name picked at random from
+forty in the coats' vein (`CREATURE_NAMES`: Fern, Clover, Thistle, Rowan,
+Truffle, Dewdrop and so on), skipping any name already in the roster. The name
+is only a start, and can be changed in the Name box. Once all forty are taken,
+a name comes back with a number (Fern 2).
 
 ## What you can change
 
@@ -33,7 +60,7 @@ Click a creature in the lineup to edit it. The pose buttons play the game's own
 animations (idle, walk, discover, puzzled, plant, asleep), so a crown can be
 seen swinging with a step and drooping when puzzled.
 
-**Start over as** puts a design back to one of the game's four coats and keeps
+**Start over as** puts a design back to one of the four defaults and keeps
 its name. **Surprise me** picks a coat hue with a paler belly of the same hue,
 a crown of another colour, and eyes and crown size from the middle of their
 ranges.
@@ -42,7 +69,7 @@ The line under the view gives the design's size as the game measures a body,
 crown included: the room a creature wearing it is given in the world.
 See [In the game](#in-the-game).
 
-![A lineup of six creatures on a lawn: the game's green Moss with its ivy leaf, a yellow one with a mushroom cap, a pink one with a cream flower, a brown one with berries, a blue one with a seedling's two leaves, and a lilac one with a grass tuft, its ring showing it is selected](../images/creature-design-lineup.jpg)
+![The four defaults in a lineup on a lawn: green Moss with a grass tuft with gold tips, yellow Lichen with big close-set eyes under a red spotted mushroom cap, pink Blossom with a cream flower and the strongest blush, ringed as selected, and brown Bark with small low eyes and red berries](../images/creature-design-lineup.jpg)
 
 ## The crowns
 
@@ -92,8 +119,9 @@ four residents, two per home:
 - **More than four:** four of them, chosen by the world.
 
 The designs are shuffled by the world's seed, so the same world is dressed the
-same way every time it is made. With nothing ticked, or the page never opened,
-new worlds use the four coats exactly as before. Play and the Lab both read
+same way every time it is made. If the page has never been opened in this
+browser, new worlds wear the four defaults, the same four the page would show.
+With nothing ticked, new worlds use the game's original four coats. Play and the Lab both read
 the designs as each new world is made (`BuildGame.cast`). Every other game (the
 tests, the Inhabitants studio, Architecture's specimens) has no cast.
 
@@ -121,7 +149,7 @@ portraits are drawn in each one's colours.
 ## Keeping designs
 
 Designs are saved in this browser (`localStorage`, `wildform.creatures.v1`) as
-you change them. A first visit starts with editable copies of the four coats.
+you change them. A first visit starts with editable copies of the four defaults.
 A private window or cleared site data starts over, and the page says so when
 the browser won't keep them. **Export** saves the design as a JSON file, and
 **Import** adds one or a list of them. Everything read back, from storage or a
@@ -132,7 +160,9 @@ back to the default, never to a broken model.
 ## How it is built
 
 - **`look.ts`** is the `Look`: every colour, the eyes, the crown. It also holds
-  the four coats as looks (`COAT_LOOKS`) and `repairLook`.
+  the four coats as the game first drew them (`COAT_LOOKS`), the four defaults
+  (`DEFAULT_LOOKS`), the names a new creature is given (`CREATURE_NAMES`,
+  `pickName`) and `repairLook`.
 - **`inhabitantMesh.ts`** builds the model from a look. `inhabitantModel`
   takes a coat number, as before, or a look. `setLook` re-dresses a model
   without rebuilding it: it swaps materials, moves the eyes and cheeks, and
@@ -164,6 +194,13 @@ size measurement under the view (1.2 ms of it in Node).
 - **The flower faced the sky.** Its petals lay flat on top of the head and,
   from the front, were a thin pink line. Its face is now turned forward and up,
   and the petals are about the ivy leaf's size.
+- **The defaults are new looks; the coats stay as they were.** The four
+  defaults could have replaced `COAT_LOOKS`. They don't, because the coats are
+  what a resident without a look is drawn in, and the body the walkable graph's
+  headroom (`DEFAULT_BODY`, 1.78) was measured from. Replacing them would
+  re-dress every world saved before designs, and the measurement would no
+  longer match its body. So the defaults are designs like any other. Only a
+  browser that never opened the page gets them, as its cast.
 - **Crowns are smaller than the ivy leaf at 1×**, on purpose: the leaf is what
   the four coats' body was measured from, and what the walkable graph's
   headroom still uses.

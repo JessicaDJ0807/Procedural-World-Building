@@ -358,7 +358,8 @@ clear of the leaves. On a wall its "up" is the wall's outward direction, so
 it hugs the surface like a gecko.
 
 Four coats — Moss, Lichen, Blossom, Bark — tell them apart; all behave
-alike. Four animations, chosen by behavior: a breathing **idle** with blinks
+alike. In a new world they wear designs from [Creature Design](creature-design.md),
+which start as the four coats' colours with their own eyes, crowns and blush. Four animations, chosen by behavior: a breathing **idle** with blinks
 and glances; a bobbing **walk** with stepping feet and a swinging leaf; a
 quicker, perkier walk when **discovering**; a **puzzled** head-tilt and
 drooping leaf with no route, or stranded.
