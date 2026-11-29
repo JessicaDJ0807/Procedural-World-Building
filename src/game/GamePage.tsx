@@ -19,7 +19,7 @@ import { BuildGame, MINIMAL } from '../build/game'
 import { newLayoutSeed, planGuidedStart, type Plan } from '../build/guidedStart'
 import type { LayoutParams } from '../build/layout'
 import { WorldMenu, type WorldSession } from '../build/WorldMenu'
-import { DebugPanel, type DebugActions } from './DebugPanel'
+import { DebugPanel, type DebugActions, type OrbitSetting } from './DebugPanel'
 import { DEBUG_OFF, type DebugOptions } from '../build/debugLayer'
 import { PRESETS, buildPreset, presetOverlays, type PresetId } from './demoPresets'
 import type { RecordingView, CameraPose } from '../build/BuildViewport'
@@ -109,6 +109,8 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const [debug, setDebug] = useState<DebugOptions>(DEBUG_OFF)
   /** Recording (the Debug panel's Presentation): the game's own UI hidden, and the panel too (` brings it back). */
   const [recording, setRecording] = useState({ hideUI: false, hidePanel: false })
+  /** The recording turntable: on or off, degrees a second, and which way (1 anticlockwise from above). */
+  const [orbit, setOrbit] = useState<OrbitSetting>({ on: false, speed: 6, dir: 1 })
   /** A demonstration or seeded world just loaded: the next replaced world isn't a new world's setup. */
   const demoWorld = useRef(false)
   /** Saved cameras for recording, kept in this browser. */
@@ -937,6 +939,23 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // The turntable follows the panel's setting — and comes back on a remounted viewport, which starts still.
+  useEffect(() => {
+    api?.orbit(orbit.on ? orbit.speed * orbit.dir : 0)
+  }, [api, orbit])
+  // O: the turntable on and off, for when recording has hidden the panel. It starts one only in
+  // recording mode — a player's stray O shouldn't set the camera turning with nothing on screen to
+  // say why — and always stops one.
+  const recordingOn = recording.hideUI || recording.hidePanel
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'o' && e.key !== 'O') || e.metaKey || e.ctrlKey || e.altKey || e.repeat || isTyping(e.target)) return
+      setOrbit((o) => (o.on || recordingOn ? { ...o, on: !o.on } : o))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [recordingOn])
+
   // --- the Debug panel's worlds and views: presets, seeds, the recording cameras ---
   /**
    * Replaces the world with one `apply` makes, detached from any saved record (WorldMenu's adopt),
@@ -1057,6 +1076,8 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     poses: poses.map((p) => !!p),
     recording,
     setRecording,
+    orbit,
+    setOrbit,
   }
 
   // F: the browser's full screen, in and out — Esc leaves it too, the browser's own way. Not while

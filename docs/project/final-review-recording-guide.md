@@ -24,6 +24,23 @@ narration, so that no line claims more than the code does.
   - **Close-up** frames the selected tip, structure or inhabitant.
   - **Save 1–3 / ↺** stores up to three exact cameras in the browser. Save one before changing seeds,
     and the variants are recorded from the same frame.
+- **Orbit.** **Presentation → Orbit** turns the camera round the town's middle at a set rate,
+  keeping the distance, height and tilt you framed. This is the establishing shot, or the B-roll
+  under narration.
+  - **Rate** runs from 2°/s (a lap in 180 s) to 30°/s (a lap in 12 s). The note under it gives the
+    lap time; 6°/s, a lap a minute, is the default. **Turning clockwise / anticlockwise** sets the
+    direction, as seen from above.
+  - The rate is in real time, measured at 6.0°/s for the 6°/s setting. It stays the same while
+    paused and at any simulation speed, so a paused world can be filmed all the way round.
+  - Starting the orbit swings the view onto the town's middle first, over 0.8 s.
+  - Dragging or scrolling holds the turn while your hand is on the camera. It then carries on from
+    the new height and zoom, so you can set the framing mid-take.
+  - A view button, a preset or a saved camera re-centres the orbit on what that view looks at: the
+    town for Top and Isometric, the selected tip for Close-up.
+  - With **Hide game UI** or **Hide this panel** on, <kbd>O</kbd> starts and stops the orbit. Outside
+    recording mode, O can only stop an orbit, so a stray key press never sets the camera turning.
+  - Each frame's turn is capped at a tenth of a second's worth. Below 10 fps (a background tab, a
+    software renderer), the orbit slows down rather than jumping.
 - **Time.**
   - **Pause** freezes growth, inhabitants and weather. The camera still moves while paused.
   - **Step 1 tick** advances one growth step.

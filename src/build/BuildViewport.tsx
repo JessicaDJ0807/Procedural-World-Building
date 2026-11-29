@@ -179,6 +179,12 @@ export type ViewportApi = {
   view: (kind: RecordingView, seconds?: number) => void
   /** What the Debug panel's inspectors and history read (debugReadout.ts), now. */
   debugReadout: (o: DebugOptions) => DebugReadout | null
+  /**
+   * A turntable for recording: the camera circles the town's middle at `degreesPerSecond`
+   * (negative: clockwise from above; 0 stops it), keeping its distance and height. Wall-clock
+   * time, so it turns at the same rate paused or at any speed.
+   */
+  orbit: (degreesPerSecond: number) => void
 }
 
 /** The Debug panel's recording views: the town straight down or isometric, the opening's, and the whole site from high up. */
@@ -982,6 +988,8 @@ export function BuildViewport(props: Props) {
     let stepGlide: (delta: number) => boolean = () => false
     /** The suggested spot's marker, animated while it shows (below, with `mark`). */
     let stepMarker: (delta: number) => boolean = () => false
+    /** The recording turntable, a frame on (set up below with the views); false when still. */
+    let stepOrbit: (delta: number) => boolean = () => false
     const loop = startRenderLoop((delta) => {
       // The sun follows the weather as it changes — the game's seasons ease it — not only on a refresh.
       if (game.env.sunAzimuth !== placedAzimuth) placeSun()
@@ -1064,6 +1072,7 @@ export function BuildViewport(props: Props) {
       }
       const gliding = stepGlide(delta)
       const marking = stepMarker(delta)
+      const orbiting = stepOrbit(delta)
       controls.update()
       keepCameraInWorld()
       decor.setCamera(camera.position)
@@ -1080,7 +1089,7 @@ export function BuildViewport(props: Props) {
         reportAt = now
         report()
       }
-      return gliding || marking || running || noting || inspecting || (!!population && population.agents.some((a) => a.life !== 'dormant')) || (!!population && population.agents.length > 0 && latest.current.inhabitants === true) || gate(camera.position, controls.target)
+      return gliding || marking || orbiting || running || noting || inspecting || (!!population && population.agents.some((a) => a.life !== 'dormant')) || (!!population && population.agents.length > 0 && latest.current.inhabitants === true) || gate(camera.position, controls.target)
     })
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = container
@@ -1106,6 +1115,8 @@ export function BuildViewport(props: Props) {
       }
       w.__buildPopulation = population
       w.__buildRefresh = refresh
+      // Where the camera is and looks (town units): for checks that measure a camera move.
+      w.__buildPose = () => ({ position: camera.position.toArray(), target: controls.target.toArray() })
       // The camera, placed exactly (town units): for figures from views a player would orbit to.
       w.__buildView = (target: [number, number, number], position: [number, number, number]) => {
         controls.target.set(...target)
@@ -1541,15 +1552,8 @@ export function BuildViewport(props: Props) {
       }
       loop.wake()
     }
-    const recordingView = (kind: RecordingView, seconds = 1.2) => {
-      // The site's view is the one beyond the town's orbit: its distance limit is lifted for it,
-      // and put back by every other view.
-      controls.maxDistance = kind === 'site' ? 150 : 45
-      if (kind === 'opening') return glideTo(OPENING_TARGET.clone(), OPENING_POSITION.clone(), seconds)
-      if (kind === 'site') return glideTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 95, 55), seconds)
-      // Framed on the town's blocks — their middle, from a distance set by their extent — so a small
-      // recipe town fills the frame as a Guided Start does. Variants of one world share a grid and
-      // land, and a fixed framing for them is the saved camera's job (Save / ↺).
+    /** The town's blocks: their middle (a little up, where the eye rests) and their largest extent. */
+    const townFrame = () => {
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = 1
       for (let y = 0; y < 8; y++)
         for (let z = 0; z < 14; z++)
@@ -1561,12 +1565,71 @@ export function BuildViewport(props: Props) {
         x0 = z0 = -3
         x1 = z1 = 3
       }
-      const extent = Math.max(x1 - x0 + 1, z1 - z0 + 1, top)
-      const target = new THREE.Vector3((x0 + x1) / 2, top * 0.4, (z0 + z1) / 2)
+      return { target: new THREE.Vector3((x0 + x1) / 2, top * 0.4, (z0 + z1) / 2), extent: Math.max(x1 - x0 + 1, z1 - z0 + 1, top) }
+    }
+    const recordingView = (kind: RecordingView, seconds = 1.2) => {
+      // The site's view is the one beyond the town's orbit: its distance limit is lifted for it,
+      // and put back by every other view.
+      controls.maxDistance = kind === 'site' ? 150 : 45
+      if (kind === 'opening') return glideTo(OPENING_TARGET.clone(), OPENING_POSITION.clone(), seconds)
+      if (kind === 'site') return glideTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 95, 55), seconds)
+      // Framed on the town's blocks — their middle, from a distance set by their extent — so a small
+      // recipe town fills the frame as a Guided Start does. Variants of one world share a grid and
+      // land, and a fixed framing for them is the saved camera's job (Save / ↺).
+      const { target, extent } = townFrame()
       const d = Math.min(42, Math.max(11, extent * 2.1))
       // Straight down is at the orbit's pole, which the controls allow (the polar limit is from the top).
       const position = kind === 'top' ? target.clone().add(new THREE.Vector3(0, d * 1.15, 0.03)) : target.clone().add(new THREE.Vector3(d * 0.62, d * 0.55, d * 0.62))
       glideTo(target, position, seconds)
+    }
+
+    // --- the recording turntable ---
+    // The whole rig (camera and target) turns about a vertical axis through the town's middle, so
+    // the shot's distance, height and tilt stay as framed. Starting it swings the target onto that
+    // middle first (a glide, which the turn waits for), so the buildings stay centred all the way
+    // round. A drag or a wheel holds the turn while the hand is on the camera, then it carries on
+    // from the new framing — height and zoom can be set mid-take without stopping it. Any other
+    // glide (a view button, a preset, a saved camera, a close-up) re-aims it: once the glide lands,
+    // the turn is about whatever that view looks at — the town for Top and Isometric, a tip for a
+    // close-up, a new town's middle after a preset.
+    let orbitRate = 0
+    let orbitPivot = new THREE.Vector3()
+    let reaim = false
+    let handOnCamera = false
+    controls.addEventListener('start', () => {
+      handOnCamera = true
+    })
+    controls.addEventListener('end', () => {
+      handOnCamera = false
+    })
+    const turnAxis = new THREE.Vector3(0, 1, 0)
+    const offset = new THREE.Vector3()
+    stepOrbit = (delta: number) => {
+      if (!orbitRate) return false
+      if (glide) {
+        reaim = true
+        return true
+      }
+      if (reaim) {
+        orbitPivot.copy(controls.target)
+        reaim = false
+      }
+      if (handOnCamera) return true
+      // A long frame (a tab in the background) would jump the shot: at most a tenth of a second's turn.
+      const a = THREE.MathUtils.degToRad(orbitRate) * Math.min(delta, 0.1)
+      for (const v of [camera.position, controls.target]) v.sub(orbitPivot).applyAxisAngle(turnAxis, a).add(orbitPivot)
+      return true
+    }
+    const orbit = (degreesPerSecond: number) => {
+      const starting = !orbitRate && degreesPerSecond !== 0
+      orbitRate = degreesPerSecond
+      if (starting) {
+        orbitPivot = townFrame().target
+        // Camera kept where it is; only the point it looks at moves to the pivot.
+        offset.copy(camera.position)
+        glideTo(orbitPivot.clone(), offset.clone(), 0.8)
+      }
+      loop.wake()
     }
     const photoApi: ViewportApi = {
       capture,
@@ -1574,6 +1637,7 @@ export function BuildViewport(props: Props) {
       pose: () => ({ position: camera.position.toArray() as [number, number, number], target: controls.target.toArray() as [number, number, number] }),
       setPose: (p, seconds = 1.2) => glideTo(new THREE.Vector3(...p.target), new THREE.Vector3(...p.position), seconds),
       view: recordingView,
+      orbit,
       debugReadout: (o) => debugLayer.readout(o),
       fov: (degrees) => {
         if (degrees !== undefined) {

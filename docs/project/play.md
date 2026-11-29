@@ -468,7 +468,7 @@ recorder.
 
 The panel adds inspectors for a tip, a structure and an inhabitant, a bounded history, a
 temporary-world generator (seeds, Guided Start parameters), seven demonstration presets, saved
-cameras and a recording mode.
+cameras, a turntable orbit round the town at a set rate (2–30°/s, real time) and a recording mode.
 
 The rule the new pieces had to keep: nothing here may change what happens. The exceptions are the
 controls that make a new world on purpose. **A new world is temporary.** `WorldMenu.adopt` detaches

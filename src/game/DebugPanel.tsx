@@ -90,7 +90,14 @@ export type DebugActions = {
   poses: boolean[]
   recording: { hideUI: boolean; hidePanel: boolean }
   setRecording: (r: { hideUI: boolean; hidePanel: boolean }) => void
+  orbit: OrbitSetting
+  setOrbit: (o: OrbitSetting) => void
 }
+
+/** The recording turntable: degrees a second round the town's middle, and which way (1: anticlockwise from above). */
+export type OrbitSetting = { on: boolean; speed: number; dir: 1 | -1 }
+/** Turntable rates, degrees a second: 2 is a lap in three minutes, 30 a lap in twelve seconds. */
+const ORBIT_SPEEDS = [2, 3, 4, 6, 9, 12, 18, 30]
 
 const tally = (fs: HardCheck[][]) => {
   const n = new Map<HardCheck, number>()
@@ -626,6 +633,31 @@ export function DebugPanel({ value, onChange, suitabilityFor, step, start, place
                   </span>
                 ))}
               </div>
+              <p className="debug-subhead">Orbit</p>
+              <div className="debug-sim">
+                <button type="button" onClick={() => actions.setOrbit({ ...actions.orbit, on: !actions.orbit.on })} aria-pressed={actions.orbit.on} title="Circle the town’s middle at a steady rate, at this distance and height (O in recording mode)">
+                  {actions.orbit.on ? '❚❚ Stop orbit' : '⟳ Orbit'}
+                </button>
+                <button type="button" onClick={() => actions.setOrbit({ ...actions.orbit, dir: actions.orbit.dir === 1 ? -1 : 1 })} title="Which way it turns, seen from above">
+                  {actions.orbit.dir === 1 ? 'Turning anticlockwise' : 'Turning clockwise'}
+                </button>
+              </div>
+              <label className="debug-speed">
+                <span>Rate</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={ORBIT_SPEEDS.length - 1}
+                  step={1}
+                  value={Math.max(0, ORBIT_SPEEDS.indexOf(actions.orbit.speed))}
+                  onChange={(e) => actions.setOrbit({ ...actions.orbit, speed: ORBIT_SPEEDS[Number(e.target.value)] })}
+                  aria-valuetext={`${actions.orbit.speed} degrees a second`}
+                />
+                <span className="debug-speed-value">{actions.orbit.speed}°/s</span>
+              </label>
+              <p className="debug-note">
+                A lap in {Math.round(360 / actions.orbit.speed)} s, real time — the same paused or at any speed. Drag or scroll mid-turn to set height and zoom; a view or preset re-centres it. In recording mode, O starts and stops it.
+              </p>
               <p className="debug-subhead">Recording</p>
               <label className="debug-row">
                 <input type="checkbox" checked={actions.recording.hideUI} onChange={(e) => actions.setRecording({ ...actions.recording, hideUI: e.target.checked })} />

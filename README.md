@@ -141,7 +141,7 @@ review it covers every procedural system — the site's generation layers and
 placement candidates, Guided Start's candidates in place, roofs chosen by
 neighbours, each growth tip's eight scored neighbours, a structure's planned
 skeleton, the navigation graph's regions — with inspectors, a history, seeded
-temporary worlds, demonstration presets and a recording mode
+temporary worlds, demonstration presets, a turntable orbit and a recording mode
 ([audit](docs/analysis/final-review-procedural-systems.md) ·
 [recording guide](docs/project/final-review-recording-guide.md)).
 

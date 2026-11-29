@@ -325,7 +325,7 @@ optional arguments that draw no random numbers, and the tests show they change n
 | Inhabitants | Navigation graph by region; headroom; body bounds and the taken radius; an inhabitant inspector (state, previous state, why, goal, goals weighed, region, headroom, log) | `NavGraph`, `nav.fits`, `Inhabitant.last/why/reason/decision/log` |
 | Environment | Sunlight and moisture fields; live rain, azimuth and warmth with what each feeds | `world.sun`, `world.moisture`, `game.env`, `game.warmth` |
 | Variation | World, land and layout seeds; Generate, Randomize, Reset world, New land only, Next layout; four Guided Start parameters | `planGuidedStart`, `BuildGame.newWorld`, `setLandscape` |
-| Presentation | Recording views; three saved cameras; hide UI, panel or overlays; seven presets | `ViewportApi.view/pose/setPose`, `demoPresets.ts` |
+| Presentation | Recording views; three saved cameras; an orbit round the town at a set rate; hide UI, panel or overlays; seven presets | `ViewportApi.view/pose/setPose/orbit`, `demoPresets.ts` |
 
 **Not built, and why.**
 
