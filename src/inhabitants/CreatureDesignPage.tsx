@@ -3,46 +3,12 @@ import type { Route } from '../routes'
 import { ProjectLayout } from '../project/ProjectLayout'
 import { DEFAULT_BODY } from './space'
 import { measureBody, POSE_NAMES, type Pose } from './inhabitantMesh'
-import { CROWN_ACCENT, CROWN_NAMES, CROWN_TYPES, DEFAULT_LOOKS, pickName, RANGES, repairLook, type Look } from './look'
+import { CROWN_ACCENT, CROWN_NAMES, CROWN_TYPES, DEFAULT_LOOKS, pickName, RANGES, repairLook, surpriseLook, type Look } from './look'
 import { defaultRoster, freshLook, loadLooks, newId, saveLooks, type SavedLook } from './lookStore'
 import { LookViewport, type LookView } from './LookViewport'
 import './looks.css'
 
 const PAGE_POSES: Pose[] = ['idle', 'walk', 'discover', 'puzzled', 'plant', 'sleep']
-
-/** A random but agreeable look: a coat hue, a paler belly of the same hue, a crown that isn't the coat's colour. */
-function surprise(base: Look): Look {
-  const hue = Math.random() * 360
-  const hsl = (h: number, s: number, l: number) => {
-    const a = s * Math.min(l, 1 - l)
-    const f = (n: number) => {
-      const k = (n + h / 30) % 12
-      return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
-    }
-    return `#${[f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('')}`
-  }
-  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(Math.random() * xs.length)]
-  const crown = pick(CROWN_TYPES.filter((c) => c !== 'none'))
-  const r = (k: keyof typeof RANGES, lo = 0, hi = 1) => {
-    const { min, max, step } = RANGES[k]
-    const v = min + (max - min) * (lo + Math.random() * (hi - lo))
-    return Math.round(v / step) * step
-  }
-  return {
-    ...base,
-    body: hsl(hue, 0.35 + Math.random() * 0.25, 0.5 + Math.random() * 0.12),
-    belly: hsl(hue, 0.4, 0.86),
-    feet: hsl(hue, 0.3, 0.32),
-    crown,
-    crownColor: hsl((hue + 100 + Math.random() * 60) % 360, 0.45, 0.45),
-    stemColor: hsl(95, 0.3, 0.33),
-    crownAccent: hsl((hue + 200) % 360, 0.7, 0.68),
-    eyeSize: r('eyeSize', 0.2, 0.6),
-    eyeSpacing: r('eyeSpacing', 0.25, 0.75),
-    eyeHeight: r('eyeHeight', 0.3, 0.75),
-    crownSize: r('crownSize', 0.25, 0.6),
-  }
-}
 
 function Slider({ label, value, range, format, onChange }: { label: string; value: number; range: { min: number; max: number; step: number }; format: (v: number) => string; onChange: (v: number) => void }) {
   return (
@@ -274,7 +240,7 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
           </div>
 
           <div className="looks-actions">
-            <button type="button" className="project-button" onClick={() => update(surprise(look))}>
+            <button type="button" className="project-button" onClick={() => update(surpriseLook(look))}>
               Surprise me
             </button>
             <button type="button" className="project-button" onClick={exportOne}>

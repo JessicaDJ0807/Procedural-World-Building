@@ -161,3 +161,41 @@ export function pickName(taken: readonly string[], random: () => number = Math.r
   const base = CREATURE_NAMES[Math.floor(random() * CREATURE_NAMES.length)]
   for (let k = 2; ; k++) if (!used.has(`${base} ${k}`.toLowerCase())) return `${base} ${k}`
 }
+
+/**
+ * A random but agreeable look: a coat hue, a paler belly of the same hue, a crown that isn't the
+ * coat's colour, eyes and crown size from the middle of their ranges. Surprise me, and every
+ * + New creature. Eye and cheek colours and the name come from `base`.
+ */
+export function surpriseLook(base: Look, random: () => number = Math.random): Look {
+  const hue = random() * 360
+  const hsl = (h: number, s: number, l: number) => {
+    const a = s * Math.min(l, 1 - l)
+    const f = (n: number) => {
+      const k = (n + h / 30) % 12
+      return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+    }
+    return `#${[f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('')}`
+  }
+  const pick = <T>(xs: readonly T[]) => xs[Math.floor(random() * xs.length)]
+  const crown = pick(CROWN_TYPES.filter((c) => c !== 'none'))
+  const r = (k: keyof typeof RANGES, lo = 0, hi = 1) => {
+    const { min, max, step } = RANGES[k]
+    const v = min + (max - min) * (lo + random() * (hi - lo))
+    return Math.round(v / step) * step
+  }
+  return {
+    ...base,
+    body: hsl(hue, 0.35 + random() * 0.25, 0.5 + random() * 0.12),
+    belly: hsl(hue, 0.4, 0.86),
+    feet: hsl(hue, 0.3, 0.32),
+    crown,
+    crownColor: hsl((hue + 100 + random() * 60) % 360, 0.45, 0.45),
+    stemColor: hsl(95, 0.3, 0.33),
+    crownAccent: hsl((hue + 200) % 360, 0.7, 0.68),
+    eyeSize: r('eyeSize', 0.2, 0.6),
+    eyeSpacing: r('eyeSpacing', 0.25, 0.75),
+    eyeHeight: r('eyeHeight', 0.3, 0.75),
+    crownSize: r('crownSize', 0.25, 0.6),
+  }
+}

@@ -41,6 +41,14 @@ a creature wearing it.
 starts. It removes every other design and undoes every change, so it asks
 first.
 
+**New creatures.** **+ New** makes one the way **Surprise me** does
+(`surpriseLook`, shared by both): a random coat hue with a paler belly and
+darker feet of the same hue, a crown in another colour, and eyes and crown size
+from the middle of their ranges. Its eye and cheek colours start from the next
+default in turn. It used to arrive as a copy of a default's colours, which
+read as a duplicate rather than a new creature. **+ Copy** still copies the
+creature being edited.
+
 **New names.** **+ New** and **+ Copy** give the creature a name picked at random from
 forty in the coats' vein (`CREATURE_NAMES`: Fern, Clover, Thistle, Rowan,
 Truffle, Dewdrop and so on), skipping any name already in the roster. The name
@@ -162,7 +170,8 @@ back to the default, never to a broken model.
 - **`look.ts`** is the `Look`: every colour, the eyes, the crown. It also holds
   the four coats as the game first drew them (`COAT_LOOKS`), the four defaults
   (`DEFAULT_LOOKS`), the names a new creature is given (`CREATURE_NAMES`,
-  `pickName`) and `repairLook`.
+  `pickName`), the random look of Surprise me and + New (`surpriseLook`) and
+  `repairLook`.
 - **`inhabitantMesh.ts`** builds the model from a look. `inhabitantModel`
   takes a coat number, as before, or a look. `setLook` re-dresses a model
   without rebuilding it: it swaps materials, moves the eyes and cheeks, and

@@ -1,4 +1,4 @@
-import { DEFAULT_LOOKS, pickName, repairLook, type Look } from './look'
+import { DEFAULT_LOOKS, pickName, repairLook, surpriseLook, type Look } from './look'
 
 /**
  * The creatures designed on the Creature Design page, kept in this browser.
@@ -44,9 +44,12 @@ export function saveLooks(list: SavedLook[]): boolean {
 
 export const newId = () => `c${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`
 
-/** A new creature: the next default in turn to change from, under a name none of `taken` has. */
+/**
+ * A new creature: Surprise me's colours, crown and eyes (`surpriseLook`), so it doesn't arrive in a
+ * default's coat, under a name none of `taken` has. Eye and cheek colours start from the next default.
+ */
 export function freshLook(n: number, taken: readonly string[]): Look {
-  return { ...DEFAULT_LOOKS[n % DEFAULT_LOOKS.length], name: pickName(taken) }
+  return surpriseLook({ ...DEFAULT_LOOKS[n % DEFAULT_LOOKS.length], name: pickName(taken) })
 }
 
 /**

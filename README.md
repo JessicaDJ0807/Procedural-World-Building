@@ -196,8 +196,8 @@ The project is the app's **Project** section, nine pages:
   leaf, seedling, flower, clover, mushroom, berries, grass tuft, none), on the
   game's own model, close up or in a lineup, in any pose. It starts with four
   defaults, the coats' colours with their own eyes, crowns and blush, and
-  **Reset to defaults** brings them back. A new creature gets a random name
-  from a list of forty, which you can change. The designs marked
+  **Reset to defaults** brings them back. A new creature gets Surprise me's random
+  colours and crown, and a random name from a list of forty, which you can change. The designs marked
   *In the game* are who lives in a new world, each given room for its own
   body, and saved with it. [`creature-design.md`](docs/project/creature-design.md)
 - **Site** — Wildform's environment logic at campus scale: Cornell Tech on

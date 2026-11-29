@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { inhabitantModel, measureBody } from '../src/inhabitants/inhabitantMesh'
 import { COATS } from '../src/inhabitants/agent'
-import { COAT_LOOKS, CREATURE_NAMES, CROWN_TYPES, DEFAULT_LOOKS, pickName, RANGES, repairLook } from '../src/inhabitants/look'
-import { castForGame } from '../src/inhabitants/lookStore'
+import { COAT_LOOKS, CREATURE_NAMES, CROWN_TYPES, DEFAULT_LOOKS, pickName, RANGES, repairLook, surpriseLook } from '../src/inhabitants/look'
+import { castForGame, freshLook } from '../src/inhabitants/lookStore'
 import { DEFAULT_BODY } from '../src/inhabitants/space'
 
 const near = (a: number, b: number, e = 1e-3) => Math.abs(a - b) < e
@@ -179,4 +179,22 @@ test('a new creature’s name comes from the list and is never one already taken
   assert.match(extra, / \d+$/)
   assert.ok(!taken.includes(extra))
   assert.ok(CREATURE_NAMES.includes(pickName(['fern', ' CLOVER '])), 'case and spaces ignored')
+})
+
+test('a new creature is made the way Surprise me makes one: its own colours, never a default’s coat', () => {
+  const coats = new Set(DEFAULT_LOOKS.map((l) => l.body))
+  const bodies = new Set<string>()
+  for (let k = 0; k < 200; k++) {
+    const l = freshLook(k, ['Moss'])
+    assert.ok(!coats.has(l.body), l.body)
+    assert.ok(CREATURE_NAMES.includes(l.name))
+    assert.notEqual(l.crown, 'none')
+    const fixed = repairLook(l)
+    for (const key of Object.keys(RANGES) as (keyof typeof RANGES)[]) assert.ok(Math.abs(fixed[key] - l[key]) < 1e-9, `${key} ${l[key]} in range`)
+    bodies.add(l.body)
+  }
+  assert.ok(bodies.size > 150, `${bodies.size} different coats in 200`)
+  // Seeded, it is repeatable: the same draws, the same look.
+  const seq = () => { let a = 7; return () => ((a = (a * 16807) % 2147483647) / 2147483647) }
+  assert.deepEqual(surpriseLook(DEFAULT_LOOKS[0], seq()), surpriseLook(DEFAULT_LOOKS[0], seq()))
 })
