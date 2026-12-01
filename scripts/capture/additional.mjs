@@ -210,6 +210,10 @@ SHOTS.R05 = {
       cam: between(aim(EAST, { bearing: -40, elevation: 13, distance: 9.5 }), aim(EAST, { bearing: -22, elevation: 13, distance: 8.6 }), 18) },
     orbit: { season: 'winter', file: 'R05_winter-hero_orbit', seconds: 20, describe: 'Winter, low hero orbit: the same path as the autumn orbit, for a match cut', cameraText: 'aim (0, 1.3, −1), bearing −20° → 25°, elevation 9°, distance 15 (as R04 orbit)',
       cam: (s, ctx, t) => s.camera(orbit(aim([0, 1.3, -1], { bearing: -20, elevation: 9, distance: 15 }), 45, 0, 20)(t)) },
+    // The resident follow (closeup) was busy — vines across half the frame, its resident gone by 10 s — so
+    // this second close-up takes the autumn close-up's exact path: a match cut, autumn leaves to snow.
+    terraces: { season: 'winter', file: 'R05_winter-hero_closeup-terraces', seconds: 14, describe: 'Winter, close: snow falling on the east terraces’ living roof, the bridge beyond — the autumn close-up’s exact path, for a match cut', cameraText: 'aim (3.2, 2.6, −0.6), bearing 40° → 28°, elevation 18° → 16°, distance 4.4 → 3.9 (as R04 close-up)',
+      cam: between(aim(TERRACES, { bearing: 40, elevation: 18, distance: 4.4 }), aim(TERRACES, { bearing: 28, elevation: 16, distance: 3.9 }), 14) },
     closeup: { season: 'winter', file: 'R05_winter-hero_closeup', seconds: 16, describe: 'Winter, close: a resident out in the snow, followed close; the camera keeps clear of walls', cameraText: 'follows the first awake resident, 3.2 units, elevation 14°, occlusion-aware',
       cam: (s, ctx, t, i) => (ctx.awake.length ? pairFollow([ctx.awake[0]], { bearing: 30, elevation: 14, near: 3.2, seconds: 16, avoid: true })(s, ctx, t, i) : s.camera(aim(TERRACES, { bearing: 40, elevation: 18, distance: 4.4 }))) },
   },

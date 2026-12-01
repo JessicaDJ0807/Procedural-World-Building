@@ -825,7 +825,7 @@ const wallView = (p, n, distance = 8.5, elevation = 24) => aim(p, { bearing: (Ma
 const H_PLAN = { layout: +(process.env.H_LAYOUT ?? 15), sow: JSON.parse(process.env.H_SOW ?? '{}') }
 // Fresh per run: a profile kept from an earlier run holds its saved world and journal, which change
 // the front door H01 clicks through — a retake must start where take01 did, as a first visit.
-const HJ_PROFILE = decodeURIComponent(new URL(`../../final-review/.profiles/hj-${Date.now()}/`, import.meta.url).pathname)
+const HJ_PROFILE = decodeURIComponent(new URL(`../../final-review/.profiles/hj-${Date.now()}-${process.pid}/`, import.meta.url).pathname)
 // decodeURIComponent: a URL's pathname keeps %20 — the first exports landed in a folder named “J%20-%20Postcards”.
 const PNGS = decodeURIComponent(new URL('../../final-review/footage/J - Postcards/png/', import.meta.url).pathname)
 
@@ -1124,7 +1124,7 @@ SHOTS.J = {
   folder: FOLDER.J, title: 'Postcards in the winning world, and the album', section: '3:21–3:30 J01–J03',
   technique: 'Photo Mode presets, capture(2400), composeCard (postcard.ts), the World Journal (IndexedDB)',
   // A fresh profile per run: the journal lives in IndexedDB, and the album must hold this run's three cards only.
-  session: { profileDir: decodeURIComponent(new URL(`../../final-review/.profiles/j-${Date.now()}/`, import.meta.url).pathname), downloads: PNGS },
+  session: { profileDir: decodeURIComponent(new URL(`../../final-review/.profiles/j-${Date.now()}-${process.pid}/`, import.meta.url).pathname), downloads: PNGS },
   async setup(s) {
     const { readFileSync, mkdirSync } = await import('node:fs')
     mkdirSync(PNGS, { recursive: true })

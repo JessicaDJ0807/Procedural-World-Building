@@ -12,6 +12,8 @@ the first, and claims nothing the second doesn't.
 
 - [How it works](#how-it-works)
 - [The pilot clips](#the-pilot-clips)
+- [Phase 2: the storyboard](#phase-2-the-storyboard)
+- [Supplementary footage: the R-series](#supplementary-footage-the-r-series)
 - [Running it](#running-it)
 - [Validation](#validation)
 - [What changed in the app](#what-changed-in-the-app)
@@ -122,6 +124,48 @@ Further display changes, all for readability, none to behaviour:
 - **Recording mode (debugLayer.ts):** growth nodes get a dark ring, and tip directions are drawn
   as ribbons with width instead of 1 px lines.
 - **Site placement candidates (siteDebug.ts):** sized in CSS pixels, as the debug markers are.
+
+## Supplementary footage: the R-series
+
+`scripts/capture/additional.mjs` reshoots the weakest shots of the first edit (V01) for V02/V03.
+It writes to `final-review/additional-footage/`, and `additional-manifest.mjs` rebuilds the
+manifest there after every clip, so the editor can use a clip as soon as it validates. Clips render
+to `<name>.rendering.mp4` and are renamed when ffmpeg finishes. The handoff file is
+`final-review/handoff/recording-status.md`.
+
+- **R01–R03 replay the winning playthrough.** `dry` segments replay H's clicks and ticks without
+  filming. Repeated replays saved a byte-identical winning world, and the residents' events landed on
+  the same frames. The card is closed with the game's own Keep growing button, and then only the new
+  shots are filmed. `run.mjs --from <segment>` retakes a late segment the same way.
+- **Post-win timing came from a probe, not a guess.** A dry replay logged every resident every
+  0.5 s for 120 s after the win:
+  - Through the rest of winter, both residents shelter.
+  - When the weather clears (step ~1980), they explore across the bridge together (54–72 s).
+  - Then one goes "to see the balcony" (83–104 s).
+
+  R01 and R02 film those windows. R02's debug take films R01's moment again with overlays, which
+  gives a matched clean/debug pair.
+- **Seasons are measured, not named.** The manifest reads each clip's season from its frame log
+  (500-step seasons, 150-step blends). The I03/I04 seasonal sets drifted, and the autumn orbit ends
+  in winter: their four clips ran one after another in one world at 1×. R04/R05 grow each shot's
+  world to 175 steps into its season and film at most 160 steps. Weather only animates while the
+  simulation runs, so they run at 1×.
+- **A follow camera that avoids walls.** The town's blocks are tested against the line from the
+  camera to the resident every five frames, and the bearing eases to the nearest clear one. R02's
+  first take held one bearing and lost the resident behind a tower for 12 s. Plants are not tested,
+  and its second take passes through foliage for about 2 s.
+- **The opening avoids Guided Start.** The playthrough's layout has a third block between the two
+  homes. R07–R09 use the bridge recipe "Three columns, to a taller tower" instead.
+- **Form provenance.** The R10 forms are actual simulation from step 0. Their recipes were found by
+  the Architecture page's seed search, and no geometry is placed. E04's column recipe forms its
+  column only at step 1070 (grown in Node, where a recipe takes milliseconds). That is why that clip
+  ran into winter. R10 uses `RECIPES.column[2]` instead (forms at 410, matures at 710).
+- **One specimen per browser.** Loading a second recipe world in the same session stalls, so R10's
+  recipes are separate takes.
+- **A game bug, filmed around.** In H07 the pink resident vanishes and reappears. When the green
+  under a waking resident's step withers, `advanceWaking` (homes.ts) settles it back into its nest
+  in one frame, from three-quarters of the way out. It was not fixed for the video; R01 starts after
+  the wake.
 
 ## Running it
 
