@@ -13,8 +13,15 @@ const CLOCK = readFileSync(fileURLToPath(new URL('./page-clock.js', import.meta.
 /** Onboarding already seen, every hint shown: a capture opens on the world, not the welcome story. */
 const PREFS = { v: 1, story: 'skipped', tutorial: 'skipped', hints: ['build', 'mutation', 'season', 'postcard', 'save'] }
 
-export async function openPlay({ base = 'http://localhost:5199', fps = 30, scale = 1, gl = 'metal', width = 1920, height = 1080 } = {}) {
-  const { page, close } = await launch({ width, height, scale, gl })
+/**
+ * `path`: where the page opens. `/play` (the game) waits for Play's dev bridge and the new world's
+ * setup card; anything else (the front door, `/project/play`) returns as soon as it loads.
+ * `profileDir`: a browser profile kept between sessions (the journal lives in its IndexedDB).
+ * `downloads`: a folder for files the page saves (a postcard's PNG export).
+ */
+export async function openPlay({ base = 'http://localhost:5199', fps = 30, scale = 1, gl = 'metal', width = 1920, height = 1080, path = '/play', profileDir, downloads } = {}) {
+  const { browser, page, close } = await launch({ width, height, scale, gl, profileDir })
+  if (downloads) await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, eventsEnabled: true })
   const logs = []
   await page.send('Runtime.enable')
   await page.send('Page.enable')
@@ -23,13 +30,20 @@ export async function openPlay({ base = 'http://localhost:5199', fps = 30, scale
   await page.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `${CLOCK}\ntry { localStorage.setItem('wildform.onboarding', ${JSON.stringify(JSON.stringify(PREFS))}) } catch {}\nwindow.__captureFps = ${fps};`,
   })
-  await page.send('Page.navigate', { url: `${base}/play` })
+  await page.send('Page.navigate', { url: `${base}${path}` })
   const s = session(page, { fps, scale, gl, width, height, logs, close })
+  if (path !== '/play') {
+    await s.waitFor(`document.readyState === 'complete' && document.body.innerText.length > 0`, 60000)
+    return s
+  }
   await s.waitFor(`!!(window.__review && window.__review.api && window.__buildGame && window.__buildCamera)`, 60000)
   // /play opens a new world's setup (a Guided Start with a random layout seed) about half a second
   // in. A preset loaded before it is replaced by it — measured: two runs of one preset gave two
   // towns — so wait for that card; a preset then closes it.
   await s.waitFor(`window.__review.state.setup`, 20000)
+  // …and for its plan: the card plans its Guided Start a moment after it opens (GamePage
+  // chooseStart), and a preset loaded before that was overwritten by it (B02's close take).
+  await s.waitFor(`!!window.__setup`, 20000)
   return s
 }
 
@@ -70,7 +84,18 @@ function session(page, o) {
       // it lands is overridden by it (measured: three pilot takes filmed the preset's view instead
       // of their own). Stopped, so the settling ticks grow nothing, and let it land.
       await s.set((r) => r.setRunning(false))
-      await s.advance(50)
+      // …and wait for it: under load (six browsers at once) the preset's own timer fired late, its
+      // glide started during C03's take and held the camera for 41 frames. Until the camera has
+      // been still for ten frames, at least 3 s of real time after the load.
+      const t0 = Date.now()
+      let last = '', still = 0
+      while (still < 10 || Date.now() - t0 < 3000) {
+        await s.advance(1)
+        const p = JSON.stringify(await s.pose())
+        still = p === last ? still + 1 : 0
+        last = p
+        if (Date.now() - t0 > 30000) break
+      }
       return s.run((r, g) => ({ step: g.sim.step, seed: g.seed, start: g.start }))
     },
     /**
@@ -97,13 +122,16 @@ function session(page, o) {
      * A mouse event where a player's would be (CDP Input, so the page sees real pointer events,
      * hover included), with the drawn cursor moved to the same point.
      */
-    async mouse(type, x, y, down = false) {
+    async mouse(type, x, y, down = false, button = 'left') {
       await page.eval(`window.__cursor(${x}, ${y}, ${down})`)
-      const base = { x, y, button: 'left', clickCount: 1 }
-      if (type === 'move') await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: down ? 'left' : 'none', buttons: down ? 1 : 0 })
-      if (type === 'down') await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...base, buttons: 1 })
+      const held = button === 'right' ? 2 : 1
+      const base = { x, y, button, clickCount: 1 }
+      if (type === 'move') await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: down ? button : 'none', buttons: down ? held : 0 })
+      if (type === 'down') await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...base, buttons: held })
       if (type === 'up') await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...base, buttons: 0 })
     },
+    /** Hides the drawn cursor (technical shots that click nothing). */
+    hideCursor: () => page.eval(`window.__cursor(null)`),
     /** The centre of the first element matching `selector` whose text includes `text`, in CSS px. */
     centre: (selector, text = '') =>
       page.eval(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)})); if (!el) return null; const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()`),
@@ -135,6 +163,19 @@ function session(page, o) {
      * own limits), the growth step, and what onFrame returned.
      */
     async record(file, seconds, onFrame) {
+      // A dry run: the same frames, clicks and ticks, no screenshots and no file — to check that a
+      // scripted session does what it should before spending a render on it.
+      if (s.dry) {
+        const log = []
+        for (let i = 0; i < Math.round(seconds * fps); i++) {
+          const note = onFrame ? await onFrame(i / fps, i) : undefined
+          if (note?.stop) break
+          await s.settle()
+          await page.eval(`window.__clock.tick(${dt})`)
+          if (note) log.push({ i, t: i / fps, note })
+        }
+        return log
+      }
       mkdirSync(dirname(file), { recursive: true })
       const n = Math.round(seconds * fps)
       const { width, height } = o
@@ -159,7 +200,7 @@ function session(page, o) {
         await s.settle()
         const ran = await page.eval(`window.__clock.tick(${dt})`)
         const { data } = await page.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })
-        const state = await s.run((r, g, w) => ({ pose: w.__buildPose(), step: g.sim.step, living: g.living.length, now: w.__clock.now(), gameSeconds: w.__debugTiming?.seconds, gameFrames: w.__debugTiming?.frames }))
+        const state = await s.run((r, g, w) => ({ pose: w.__buildPose?.() ?? null, step: g?.sim.step ?? null, living: g?.living.length ?? null, now: w.__clock.now(), gameSeconds: w.__debugTiming?.seconds ?? null, gameFrames: w.__debugTiming?.frames ?? null }))
         log.push({ i, t: +t.toFixed(4), callbacks: ran, ...state, ...(note ? { note } : {}) })
         if (!ff.stdin.write(Buffer.from(data, 'base64'))) await new Promise((r) => ff.stdin.once('drain', r))
         if (i % fps === 0) process.stdout.write(`\r  ${file.split('/').pop()}: ${i}/${n} frames, ${((Date.now() - t0) / 1000).toFixed(0)} s`)

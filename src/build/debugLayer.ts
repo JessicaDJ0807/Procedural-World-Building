@@ -318,8 +318,10 @@ export class DebugLayer {
       this.place(name, key, build())
       rebuilt = true
     }
-    want('nodes', o.nodes, stamp, () => this.buildNodes(game))
-    want('directions', o.directions, stamp, () => this.buildDirections(game))
+    // Recording mode draws these two differently (outlined nodes, ribbon arrows): part of the key.
+    const look = this.recording ? ':rec' : ''
+    want('nodes', o.nodes, stamp + look, () => this.buildNodes(game))
+    want('directions', o.directions, stamp + look, () => this.buildDirections(game))
     const sp = species === SPREADER ? SPREADER : CLIMBER
     want('suitability', o.suitability, `${game.building.count}:${sp}:${sim.revision}:${game.env.rain}:${game.env.sunAzimuth}`, () => this.buildSuitability(game, sp))
     const needNodes = o.radius || o.mutations
@@ -714,6 +716,9 @@ export class DebugLayer {
     const pm =
       this.pointsMaterial ??
       (this.pointsMaterial = this.mat(new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false, userData: { recordingMin: 5 } })))
+    // Recording mode: a dark ring under every node, so pale green reads against green leaves and
+    // pale walls alike (a 1080p capture lost them on both). Drawn first, the same points, larger.
+    if (this.recording) group.add(new THREE.Points(pg, this.nodeOutline ?? (this.nodeOutline = this.mat(new THREE.PointsMaterial({ color: '#0d1f14', size: 8, sizeAttenuation: false, transparent: true, opacity: 0.7, depthWrite: false, depthTest: false })))))
     group.add(new THREE.Points(pg, pm))
     const lg = new THREE.BufferGeometry()
     lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3))
@@ -722,6 +727,7 @@ export class DebugLayer {
     return group
   }
   private pointsMaterial?: THREE.PointsMaterial
+  private nodeOutline?: THREE.PointsMaterial
   private nodeLines?: THREE.LineBasicMaterial
 
   /** An arrow at every active tip, along the direction `advance` will score its neighbours by; and each growing Draper strand's next step. */
@@ -734,12 +740,14 @@ export class DebugLayer {
     const pos: number[] = []
     const col: number[] = []
     const c = new THREE.Color()
+    const normals: number[] = []
     const arrow = (p: THREE.Vector3, d: THREE.Vector3, n: THREE.Vector3, len: number) => {
       const tip = p.clone().addScaledVector(d, len)
       const side = new THREE.Vector3().crossVectors(n, d).normalize().multiplyScalar(len * 0.22)
       const back = tip.clone().addScaledVector(d, -len * 0.35)
       for (const [a, z] of [[p, tip], [tip, back.clone().add(side)], [tip, back.clone().sub(side)]] as const) {
         pos.push(a.x, a.y, a.z, z.x, z.y, z.z)
+        normals.push(n.x, n.y, n.z)
         col.push(c.r, c.g, c.b, c.r, c.g, c.b)
       }
     }
@@ -765,8 +773,36 @@ export class DebugLayer {
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-    return new THREE.LineSegments(geo, this.arrowMat ?? (this.arrowMat = this.lineMat('#ffffff', 0.95, true)))
+    if (!this.recording) return new THREE.LineSegments(geo, this.arrowMat ?? (this.arrowMat = this.lineMat('#ffffff', 0.95, true)))
+    // Recording mode: WebGL draws every line 1 px wide whatever `linewidth` says, too thin to read
+    // in a 1080p capture. Each segment becomes a flat ribbon in the surface's plane (0.16 growth
+    // units), over a dark one twice as wide: the same arrows, the same data, with a width.
+    const group = new THREE.Group()
+    group.add(this.ribbons(pos, col, normals, 0.32, '#0d1f14'))
+    group.add(this.ribbons(pos, col, normals, 0.16, null))
+    return group
   }
+  private ribbons(pos: number[], col: number[], normals: number[], width: number, solid: string | null) {
+    const v: number[] = []
+    const c: number[] = []
+    const a = new THREE.Vector3(), z = new THREE.Vector3(), n = new THREE.Vector3(), side = new THREE.Vector3()
+    for (let i = 0; i < pos.length; i += 6) {
+      a.set(pos[i], pos[i + 1], pos[i + 2])
+      z.set(pos[i + 3], pos[i + 4], pos[i + 5])
+      n.set(normals[i / 2], normals[i / 2 + 1], normals[i / 2 + 2])
+      side.subVectors(z, a).cross(n).normalize().multiplyScalar(width / 2)
+      const q = [a.clone().add(side), a.clone().sub(side), z.clone().add(side), z.clone().sub(side)]
+      for (const k of [0, 1, 2, 2, 1, 3]) v.push(q[k].x, q[k].y, q[k].z)
+      for (let k = 0; k < 6; k++) c.push(col[i], col[i + 1], col[i + 2])
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3))
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3))
+    const key = solid ? 'ribbonBack' : 'ribbon'
+    const mat = (this.ribbonMats[key] ??= this.mat(new THREE.MeshBasicMaterial(solid ? { color: solid, transparent: true, opacity: 0.6, depthWrite: false, depthTest: false, side: THREE.DoubleSide } : { vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, depthTest: false, side: THREE.DoubleSide })))
+    return new THREE.Mesh(geo, mat)
+  }
+  private ribbonMats: Record<string, THREE.MeshBasicMaterial> = {}
   private arrowMat?: THREE.LineBasicMaterial
 
   /** Each cell's suitability for a species — the fields' own number — as a translucent tile in its band. */

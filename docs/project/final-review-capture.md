@@ -73,6 +73,56 @@ worth deciding on:
 - P03's direction arrows are faint 1 px lines.
 - P01's isometric orbit lets the outer buildings drift to the frame edges near its end.
 
+## Phase 2: the storyboard
+
+`scripts/capture/storyboard.mjs` films the master shot list (A–J) the same way: each shot sets
+conditions through Play's own paths and then only watches. The world sources are:
+
+- **Presets.** The Debug panel's demonstration presets.
+- **Recipe worlds.** The Architecture page's recipe worlds, loaded through the panel's own
+  `loadWorld`, so they are detached and never saved. These give the eight mutation outcomes and the
+  species tower.
+- **The developed town.** Preset 7 with every wall foot sown, grown in 25-step chunks so Play's
+  seasons set the weather as they go.
+
+H is one browser session from the front door to the postcard album. Every block, seed, Play press,
+photo and postcard in it is a click on the real interface. The runner writes into mirrors of the
+Drive folders (`final-review/footage/<A–J folder>/`). Preview frames are taken at the events the
+shot logged, not at even intervals. `pending-uploads.mjs` lists what isn't on Drive yet.
+
+What it took, measured:
+
+- **One cursor state per script.** H's segments shared one cursor state, so each segment's first
+  steps read as already done. H03's Build and H04's first species were never pressed. Each
+  script now keeps its own progress.
+- **Clicks land where the ray meets the mesh.** `pickCell` takes the cell nearest to where the
+  click's ray meets the wall mesh. The planted walls face each other across gaps of one to three
+  blocks, so a camera straight out along a wall's normal sits behind the opposite building, and
+  every click planted there (24 of 24). Each wall is now filmed from a bearing that the town's
+  blocks leave clear for every planned cell.
+- **A Node win is not a browser win.** Node plants exact cells; clicks pick neighbours, and some
+  are refused (a plant is already on top). The layout that joined the homes in Node (layout 5,
+  step 1210) didn't in the browser. `dry-h.mjs` replays the session with the same clicks and no
+  screenshots, then advances the world in the recording's own step pattern. Layout 15 joined the
+  homes there at step 780. Only then was H recorded.
+- **The preset's view arrives late under load.** A preset's view glide starts on a native timer.
+  With six browsers running it fired late and held C03's camera for 41 frames. `preset()` now
+  waits until the camera has been still for ten frames.
+- **The setup card's plan comes after the card.** `/play`'s setup card plans its Guided Start a
+  moment after it opens, and overwrote a preset loaded in between (B02's first close take).
+  `openPlay` now waits for the plan (`window.__setup`).
+- **"New land only" left the site view stale.** It changes the land's data, but the site view
+  kept the first world's terrain and forest on screen. B03 regenerates whole worlds per land seed
+  instead.
+- **Drive's connector takes about 7 MB.** The file travels base64-encoded in a 10 MB request.
+  Larger takes are staged in `final-review/drive-upload/` to be dragged in.
+
+Further display changes, all for readability, none to behaviour:
+
+- **Recording mode (debugLayer.ts):** growth nodes get a dark ring, and tip directions are drawn
+  as ribbons with width instead of 1 px lines.
+- **Site placement candidates (siteDebug.ts):** sized in CSS pixels, as the debug markers are.
+
 ## Running it
 
 ```bash
@@ -110,6 +160,9 @@ The files:
 | `scripts/capture/camera.mjs` | Easing, framings, moves, orbits, dollies, saved framings |
 | `scripts/capture/sowing.ts` | Where developed worlds are sown, and the trial that picks a Climber's wall |
 | `scripts/capture/shots.mjs` | The five pilot shots |
+| `scripts/capture/storyboard.mjs` | The storyboard shots A–J, by the master shot list's IDs |
+| `scripts/capture/dry-h.mjs` | Replays the H session without recording, to confirm it reaches the goal |
+| `scripts/capture/pending-uploads.mjs` | What isn't on Drive yet, and what's too large for the connector |
 | `scripts/capture/run.mjs` | The command line: takes, previews, sidecars, validation |
 | `scripts/capture/validate.mjs` | ffprobe, black and freeze detection, timing and camera checks |
 | `scripts/capture/gallery.mjs` | The manifest and the local review page |

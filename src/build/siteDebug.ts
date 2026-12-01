@@ -132,7 +132,13 @@ export class SiteDebug {
 
   private mat<T extends THREE.Material>(key: string, make: () => T): T {
     let m = this.materials.get(key)
-    if (!m) this.materials.set(key, (m = make()))
+    if (!m) {
+      m = make()
+      // Pixel-sized points in CSS pixels, as the Debug layer's are (debugLayer.ts markerSize): with
+      // sizeAttenuation off a point's size is in drawing-buffer pixels, half-size on a Retina screen.
+      if (m instanceof THREE.PointsMaterial && !m.sizeAttenuation) m.size *= Math.min(window.devicePixelRatio || 1, 2)
+      this.materials.set(key, m)
+    }
     return m as T
   }
 

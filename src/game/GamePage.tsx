@@ -1108,12 +1108,14 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
         return reviewLive.current?.commits ?? 0
       },
       setDebug: (patch: Partial<DebugOptions> | ((d: DebugOptions) => DebugOptions)) => setDebug((d) => (typeof patch === 'function' ? patch(d) : { ...d, ...patch })),
+      // The panel's own way in for a world it makes (presets, seeds): detached from any save.
+      loadWorld,
       setRunning,
       setSpeed,
       setTool,
       setSpecies,
     }
-  }, [game])
+  }, [game, loadWorld])
 
   // F: the browser's full screen, in and out — Esc leaves it too, the browser's own way. Not while
   // typing (a postcard's caption, a world's name), where F is a letter.

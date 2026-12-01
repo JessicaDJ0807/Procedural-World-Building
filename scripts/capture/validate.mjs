@@ -55,11 +55,12 @@ export function frameLog(log, fps) {
   // The delta the game's own loop used (BuildViewport's dev timing): frames where it drew, and
   // what each was told had passed. The virtual clock stepping evenly is not enough on its own —
   // a woken loop once took an idle gap as one frame's time.
-  const gameDeltas = log.slice(1).map((l, i) => [l.gameFrames - log[i].gameFrames, l.gameSeconds - log[i].gameSeconds])
+  // Frames before the game exists (the front door) carry no timing and are left out.
+  const gameDeltas = log.slice(1).map((l, i) => (l.gameFrames == null || log[i].gameFrames == null ? [0, 0] : [l.gameFrames - log[i].gameFrames, l.gameSeconds - log[i].gameSeconds]))
   const drawn = gameDeltas.filter(([n]) => n > 0)
   const offDelta = drawn.filter(([n, d]) => Math.abs(d / n - dt / 1000) > 1e-6).length
   // Camera: velocity per frame (units/frame), and the change in velocity — a jolt shows as a spike.
-  const pos = log.map((l) => [...l.pose.position, ...l.pose.target])
+  const pos = log.filter((l) => l.pose).map((l) => [...l.pose.position, ...l.pose.target])
   const vel = pos.slice(1).map((p, i) => p.map((x, k) => x - pos[i][k]))
   const speed = vel.map((v) => Math.hypot(...v))
   const accel = vel.slice(1).map((v, i) => Math.hypot(...v.map((x, k) => x - vel[i][k])))
@@ -69,6 +70,11 @@ export function frameLog(log, fps) {
   // velocity is a small fraction of the top speed. A jump (a clamp, a glide taking over) is a
   // change comparable to the speed itself.
   const jolts = accel.map((a, i) => [i + 1, a]).filter(([, a]) => a > Math.max(0.02, maxSpeed * 0.25)).map(([i, a]) => ({ frame: i, accel: +a.toFixed(4) }))
+  // A jump: a frame moving far more than the clip's usual motion. Relative to the top speed alone a
+  // jump hides, being the top speed itself (B03's first takes cut in and out unflagged).
+  const moving = speed.filter((v) => v > 1e-4).sort((a, b) => a - b)
+  const typical = moving.length ? moving[Math.floor(moving.length / 2)] : 0
+  for (const [i, v] of speed.entries()) if (v > Math.max(0.3, typical * 8)) jolts.push({ frame: i + 1, jump: +v.toFixed(3) })
   return {
     frames: log.length,
     virtualStepMs: +dt.toFixed(3),
