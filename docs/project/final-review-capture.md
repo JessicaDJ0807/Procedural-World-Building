@@ -14,6 +14,7 @@ the first, and claims nothing the second doesn't.
 - [The pilot clips](#the-pilot-clips)
 - [Phase 2: the storyboard](#phase-2-the-storyboard)
 - [Supplementary footage: the R-series](#supplementary-footage-the-r-series)
+- [Inhabitant session (R11–R16)](#inhabitant-session-r11r16)
 - [Running it](#running-it)
 - [Validation](#validation)
 - [What changed in the app](#what-changed-in-the-app)
@@ -167,6 +168,48 @@ to `<name>.rendering.mp4` and are renamed when ffmpeg finishes. The handoff file
   in one frame, from three-quarters of the way out. It was not fixed for the video; R01 starts after
   the wake.
 
+## Inhabitant session (R11–R16)
+
+The drafts' inhabitant shots shook, so `scripts/capture/inhabitants.mjs` re-shot them, and the movement
+code was left as it is. The method:
+
+1. **Find calm windows instead of making them.** Each candidate world is replayed dry at 1× for 150–180 s
+   (`scout.mjs`). `session.mjs`'s `s.track` logs every resident's drawn pose each frame, and
+   `motion.mjs` flags about-faces, wobble, shoves, steep tilts, flip-flops, snaps, bounces, stuck and
+   vanishing. `motion.mjs --rank` lists every clean window of six seconds or more. The thresholds, and
+   what they found in V03's shots, are in [Inhabitant motion](../analysis/inhabitant-motion.md).
+2. **Look before rendering.** `framing-scout.mjs` runs a world to a window and photographs the resident
+   from eight bearings. One sheet per window showed which side is open, what is in the way, and whether
+   the resident stands upright. Several "clean" windows had it resting on a wall or sideways on a post,
+   and those were dropped.
+3. **Plan the camera from the whole path.** The worlds replay exactly, so the camera can be computed
+   ahead of time. A follow aims at the resident's position averaged over a Gaussian window *around*
+   each frame, so it neither lags nor corrects. A pan stands still and turns. A hold is fixed or
+   drifts slowly. The residents are only watched.
+4. **Prove the replay.** Every recording logs its residents too. `motion.mjs --check` compares that log
+   with the scout's, frame by frame. Every clip matched with a worst difference of 0. Each clip was then
+   reviewed by the same flags, and by eye.
+
+Findings along the way:
+
+- **The winning world has to be scouted at recording size.** H's playthrough plants seeds by clicking
+  projected points. At 960 × 540 a click lands on a neighbouring cell often enough to grow a different
+  world: the first scout had the wrong residents on the bridge. Worlds built in code (the developed
+  town) don't depend on the viewport.
+- **A segmented scout is indexed within its segment.** R12 medium's first take read the winning world's
+  log from its start, the playthrough, so it followed where Blossom had been 14 s into H01 and framed
+  a wall. `track()` now takes the segment.
+- **`run.mjs <shot> <segment>` replays the other segments dry.** It used to skip them, which would start
+  every later segment that many seconds early in the simulation.
+- **Followers walk into walls; a fixed point can't.** R12 close-up's first take followed alongside and
+  entered a building 3.6 s in. Take 2 pans from a fixed point on the open side.
+- **The second resident decides the range.** In several clips the subject is clean throughout, but the
+  other resident wobbles in view. R11 close-up's first take had it walk past the lens and fill the
+  frame. The in/out points avoid those moments.
+
+The clips, their ranges, and which V03 shot each replaces are in the handoff
+(`final-review/handoff/recording-status.md`) and the manifest (`additional-footage/manifest.md`).
+
 ## Running it
 
 ```bash
@@ -206,6 +249,10 @@ The files:
 | `scripts/capture/shots.mjs` | The five pilot shots |
 | `scripts/capture/storyboard.mjs` | The storyboard shots A–J, by the master shot list's IDs |
 | `scripts/capture/dry-h.mjs` | Replays the H session without recording, to confirm it reaches the goal |
+| `scripts/capture/inhabitants.mjs` | R11–R16: the scouting worlds, cameras planned from a scouted path, and the sessions |
+| `scripts/capture/scout.mjs` | Replays a shot or world dry with every resident logged per frame |
+| `scripts/capture/motion.mjs` | The motion review: flags, clean windows (`--rank`), the replay check (`--check`), in-frame test |
+| `scripts/capture/framing-scout.mjs` | Photographs a resident from eight bearings at a scouted moment |
 | `scripts/capture/pending-uploads.mjs` | What isn't on Drive yet, and what's too large for the connector |
 | `scripts/capture/run.mjs` | The command line: takes, previews, sidecars, validation |
 | `scripts/capture/validate.mjs` | ffprobe, black and freeze detection, timing and camera checks |

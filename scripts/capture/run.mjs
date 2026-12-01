@@ -16,9 +16,10 @@ import { openPlay } from './session.mjs'
 import { SHOTS as PILOTS } from './shots.mjs'
 import { SHOTS as STORYBOARD } from './storyboard.mjs'
 import { SHOTS as ADDITIONAL } from './additional.mjs'
+import { SHOTS as INHABITANTS } from './inhabitants.mjs'
 import { buildAdditional } from './additional-manifest.mjs'
 
-const SHOTS = { ...PILOTS, ...STORYBOARD, ...ADDITIONAL }
+const SHOTS = { ...PILOTS, ...STORYBOARD, ...ADDITIONAL, ...INHABITANTS }
 import { validate } from './validate.mjs'
 import { buildGallery } from './gallery.mjs'
 
@@ -179,7 +180,9 @@ try {
           for (const seg of shot.segments) {
             reached ||= seg.file === from
             // `dry` segments always replay unrecorded: a session reproduced (H's playthrough, to its win) before what is new.
-            if (!reached || seg.dry) {
+            // So does a segment not asked for when others are (`run.mjs RH1 <segment>`): skipped
+            // outright, every later segment would start that many seconds early in the simulation.
+            if (!reached || seg.dry || (variants.length && !variants.includes(seg.file))) {
               s.dry = true
               await s.record(null, seg.seconds, (t, i) => seg.frame.call(shot, s, ctx, t, i, seg))
               s.dry = false
@@ -187,7 +190,6 @@ try {
               if (seg.after) await seg.after.call(shot, s, ctx)
               continue
             }
-            if (variants.length && !variants.includes(seg.file)) continue
             await recordOne(s, ctx, { id, variant: seg.file, dir, stem: seg.file, describe: seg.describe, seconds: seg.seconds, frame: seg.frame, take: seg, shot, t0, section: seg.section, technique: seg.technique, edit: seg.edit })
             if (seg.after) await seg.after.call(shot, s, ctx)
           }

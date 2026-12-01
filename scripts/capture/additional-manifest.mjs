@@ -68,6 +68,8 @@ export function buildAdditional(OUT) {
       format: `${side.resolution}, ${side.fps} fps, ${side.encoding}`,
       validation: side.validation?.ok ? 'passed' : side.validation?.issues ?? null,
       limitations: n.limitations ?? [],
+      // The inhabitant session (R11–R16) adds its motion review: what moves well, where it doesn't.
+      ...(n.movement ? { movement: n.movement, glitches: n.glitches ?? [], composition: n.composition ?? null, v05: n.v05 ?? null, replay: n.replay ?? null, also: n.also ?? null } : {}),
       drive: n.drive ?? null,
       previews: side.previews,
       regenerate: side.regenerate,
@@ -97,6 +99,22 @@ export function buildAdditional(OUT) {
     '|---|---|---|---|---|---|---|',
     ...clips.map((c) => `| \`${c.clip}\`${c.reused ? ' (reused)' : ''} | ${c.recommended ? '★' : c.recommended === false ? '–' : ''} | ${c.in}–${c.out ?? c.duration} of ${c.duration} | ${c.section ?? ''} | ${c.season ?? 'n/a'} | ${(c.describe ?? '').replace(/\|/g, '/')} | ${c.limitations.join(' ').replace(/\|/g, '/')} |`),
     '',
+    // The inhabitant session's clips in full: the brief asks for each one's movement review.
+    ...(clips.some((c) => c.movement) ? ['## Inhabitant session (R11–R16): motion review', '', 'Every resident logged every frame of the recording (frames.json `agents`), reviewed by scripts/capture/motion.mjs; flagged intervals are listed only when the resident is in frame. "Replay" compares the recording with its scout, frame by frame.', ''] : []),
+    ...clips.filter((c) => c.movement).flatMap((c) => [
+      `### ${c.recommended ? '★ ' : c.recommended === false ? '– ' : ''}\`${c.clip}.mp4\``,
+      '',
+      `- **Duration:** ${c.duration} s · **use ${c.in}–${c.out} s**${c.also ? ` (also ${c.also})` : ''} · ${c.season ?? ''}`,
+      `- **Seen:** ${c.describe}`,
+      `- **Camera:** ${c.composition ?? c.camera ?? ''}`,
+      `- **World:** ${c.simulation?.world ?? ''}${c.simulation?.speed ? ` · ${c.simulation.speed}` : ''}${c.simulation?.ui ? ` · UI ${c.simulation.ui}` : ''}`,
+      `- **Movement:** ${c.movement}`,
+      `- **Glitches:** ${c.glitches.length ? c.glitches.join('; ') : 'none in frame'}`,
+      `- **Replay:** ${c.replay ?? ''}`,
+      `- **V05:** ${c.v05 ?? ''}`,
+      ...(c.limitations.length ? [`- **Notes:** ${c.limitations.join(' ')}`] : []),
+      '',
+    ]),
   ].join('\n')
   write(join(dir, 'manifest.md'), md)
   return clips.length

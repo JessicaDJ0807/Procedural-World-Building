@@ -11,6 +11,24 @@ import { launch } from './cdp.mjs'
 const CLOCK = readFileSync(fileURLToPath(new URL('./page-clock.js', import.meta.url)), 'utf8')
 
 /** Onboarding already seen, every hint shown: a capture opens on the world, not the welcome story. */
+/**
+ * Each resident's state after a frame, for the motion review (motion.mjs): what inhabitantMesh.ts
+ * draws it from — position, body offset and exit push, surface up, heading, height off the
+ * surface — and the cell it stands on (what kind of surface, which structure). On with `s.track`.
+ * Read after the tick, so it is the pose of the frame just captured.
+ */
+const AGENTS = `(() => {
+  const P = window.__inhabitants, nav = P?.nav
+  if (!P) return null
+  const r = (v) => v.map((x) => Math.round(x * 1e4) / 1e4)
+  return P.agents.map((a) => {
+    const c = a.next >= 0 && a.t > 0.5 ? a.next : a.cell
+    const pl = nav && c >= 0 && c < nav.building.count ? nav.placeOf(c) : null
+    return { id: a.id, life: a.life, b: a.behavior, goal: a.goal, c: a.cell, n: a.next, p: r(a.pos), o: r(a.offset), e: r(a.exit), u: r(a.up), h: r(a.heading), s: Math.round(a.stand * 1e4) / 1e4, fallen: !!a.fallen,
+      st: pl ? pl.structure : -1, kind: pl && pl.structure >= 0 ? nav.kinds.get(pl.structure) ?? null : null, mass: pl ? pl.mass : -1 }
+  })
+})()`
+
 const PREFS = { v: 1, story: 'skipped', tutorial: 'skipped', hints: ['build', 'mutation', 'season', 'postcard', 'save'] }
 
 /**
@@ -190,7 +208,8 @@ function session(page, o) {
           if (note?.stop) break
           await s.settle()
           await page.eval(`window.__clock.tick(${dt})`)
-          if (note) log.push({ i, t: i / fps, note })
+          if (s.track) log.push({ i, t: i / fps, step: await page.eval(`window.__buildGame?.sim.step ?? null`), agents: await page.eval(AGENTS), ...(note ? { note } : {}) })
+          else if (note) log.push({ i, t: i / fps, note })
         }
         return log
       }
@@ -219,7 +238,7 @@ function session(page, o) {
         const ran = await page.eval(`window.__clock.tick(${dt})`)
         const { data } = await page.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })
         const state = await s.run((r, g, w) => ({ pose: w.__buildPose?.() ?? null, step: g?.sim.step ?? null, living: g?.living.length ?? null, now: w.__clock.now(), gameSeconds: w.__debugTiming?.seconds ?? null, gameFrames: w.__debugTiming?.frames ?? null }))
-        log.push({ i, t: +t.toFixed(4), callbacks: ran, ...state, ...(note ? { note } : {}) })
+        log.push({ i, t: +t.toFixed(4), callbacks: ran, ...state, ...(s.track ? { agents: await page.eval(AGENTS) } : {}), ...(note ? { note } : {}) })
         if (!ff.stdin.write(Buffer.from(data, 'base64'))) await new Promise((r) => ff.stdin.once('drain', r))
         if (i % fps === 0) process.stdout.write(`\r  ${file.split('/').pop()}: ${i}/${n} frames, ${((Date.now() - t0) / 1000).toFixed(0)} s`)
       }
