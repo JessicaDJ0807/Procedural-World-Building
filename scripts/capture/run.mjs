@@ -32,6 +32,10 @@ const opt = (k, d) => {
 const scale = +opt('scale', 2)
 const gl = opt('gl', 'metal')
 const base = opt('base', 'http://localhost:5199')
+// --from <segment>: for a shot recorded as consecutive segments, replay the ones before it dry —
+// the same clicks and ticks, no screenshots, no file — and record from it. A retake of a late
+// segment (H07 after a whole playthrough) without re-recording, or re-numbering, the earlier ones.
+const from = opt('from', null)
 // --still: set each take up and save its first frame only (final-review/stills/): framing checks
 // before spending minutes on a render.
 const still = args.includes('--still') ? (args.splice(args.indexOf('--still'), 1), true) : false
@@ -162,7 +166,17 @@ try {
       try {
         const ctx = await shot.setup.call(shot, s, take ?? {})
         if (shot.segments) {
+          let reached = !from
           for (const seg of shot.segments) {
+            reached ||= seg.file === from
+            if (!reached) {
+              s.dry = true
+              await s.record(null, seg.seconds, (t, i) => seg.frame.call(shot, s, ctx, t, i, seg))
+              s.dry = false
+              console.log(`${seg.file}: replayed dry, not recorded`)
+              if (seg.after) await seg.after.call(shot, s, ctx)
+              continue
+            }
             if (variants.length && !variants.includes(seg.file)) continue
             await recordOne(s, ctx, { id, variant: seg.file, dir, stem: seg.file, describe: seg.describe, seconds: seg.seconds, frame: seg.frame, take: seg, shot, t0, section: seg.section, technique: seg.technique, edit: seg.edit })
             if (seg.after) await seg.after.call(shot, s, ctx)

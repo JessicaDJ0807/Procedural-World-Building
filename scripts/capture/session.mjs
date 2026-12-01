@@ -21,7 +21,25 @@ const PREFS = { v: 1, story: 'skipped', tutorial: 'skipped', hints: ['build', 'm
  */
 export async function openPlay({ base = 'http://localhost:5199', fps = 30, scale = 1, gl = 'metal', width = 1920, height = 1080, path = '/play', profileDir, downloads } = {}) {
   const { browser, page, close } = await launch({ width, height, scale, gl, profileDir })
-  if (downloads) await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, eventsEnabled: true })
+  if (downloads) {
+    // Saved under the download's GUID, then renamed to the page's own name — numbered if taken.
+    // With plain 'allow' every postcard titled “A day in Wildform” overwrote the last (five
+    // exports, one file).
+    const { renameSync, existsSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    await browser.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: downloads, eventsEnabled: true })
+    const names = new Map()
+    browser.on((m) => {
+      if (m.method === 'Browser.downloadWillBegin') names.set(m.params.guid, m.params.suggestedFilename)
+      if (m.method === 'Browser.downloadProgress' && m.params.state === 'completed') {
+        const want = names.get(m.params.guid) ?? `${m.params.guid}.png`
+        const [stem, ext] = want.includes('.') ? [want.slice(0, want.lastIndexOf('.')), want.slice(want.lastIndexOf('.'))] : [want, '']
+        let to = join(downloads, want)
+        for (let k = 2; existsSync(to); k++) to = join(downloads, `${stem}-${k}${ext}`)
+        try { renameSync(join(downloads, m.params.guid), to) } catch { /* left under its GUID */ }
+      }
+    })
+  }
   const logs = []
   await page.send('Runtime.enable')
   await page.send('Page.enable')

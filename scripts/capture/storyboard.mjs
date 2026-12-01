@@ -163,9 +163,10 @@ export const SHOTS = {
         if (t >= at && ctx.first(seed)) {
           await s.set((r, g, w, n) => r.actions.regenerate({ world: 7, land: n, layout: null, params: {} }), seed)
           await s.eval(`new Promise((r) => setTimeout(r, 900))`)
-          // A regenerated world glides to Isometric (0.8 s); the first takes showed it pull the shot
-          // in and back. The viewport's own setPose at 0 s replaces that glide with the site view.
-          await s.run((r, g, w, p) => r.api.setPose(p, 0), ctx.pose)
+          // A regenerated world glides to Isometric (0.8 s), and Isometric also sets the camera's
+          // distance limit back to 45 — so the site pose (~110 out) came back clamped closer. The
+          // panel's own Whole site view, at once: its limit and its pose.
+          await s.run((r) => r.api.view('site', 0))
           return { event: `land seed ${seed}` }
         }
       }
@@ -822,7 +823,9 @@ const wallView = (p, n, distance = 8.5, elevation = 24) => aim(p, { bearing: (Ma
 // cells, the rest refused or neighbouring — the dry run replays exactly what the take does). Layout 5,
 // found first in Node, did not: Node plants exact cells, clicks don't, and that win was fragile.
 const H_PLAN = { layout: +(process.env.H_LAYOUT ?? 15), sow: JSON.parse(process.env.H_SOW ?? '{}') }
-const HJ_PROFILE = decodeURIComponent(new URL('../../final-review/.profiles/hj/', import.meta.url).pathname)
+// Fresh per run: a profile kept from an earlier run holds its saved world and journal, which change
+// the front door H01 clicks through — a retake must start where take01 did, as a first visit.
+const HJ_PROFILE = decodeURIComponent(new URL(`../../final-review/.profiles/hj-${Date.now()}/`, import.meta.url).pathname)
 // decodeURIComponent: a URL's pathname keeps %20 — the first exports landed in a folder named “J%20-%20Postcards”.
 const PNGS = decodeURIComponent(new URL('../../final-review/footage/J - Postcards/png/', import.meta.url).pathname)
 
@@ -971,6 +974,21 @@ SHOTS.H = {
       file: 'H07_inhabitants-explore', describe: 'After the win: a resident followed as it explores the joined town (whether it crosses a bridge is up to it)', seconds: 18, section: '3:06–3:17 H07',
       async frame(s, ctx, t) {
         if (ctx.id === undefined) {
+          // take01 kept the goal card up, and it sat over the resident at the centre of frame. From
+          // take02 the card is closed before the first frame by its own "Keep growing" button — a
+          // player's click (it only hides the card; the world keeps running as before).
+          const keep = await s.centre('.game-celebrate button', 'Keep growing')
+          if (keep) {
+            await s.mouse('down', ...keep, true)
+            await s.mouse('up', ...keep, false)
+            await s.waitFor(`!document.querySelector('.game-celebrate')`, 5000)
+            // The pointer rests on the season panel rather than over the 3D view. (The "A living
+            // balcony" label in the first second of take02 and take03 is not a hover: it is the game's
+            // own announcement of a structure maturing — BuildViewport's note() — at that very step.)
+            const panel = await s.centre('.game-season')
+            if (panel) await s.mouse('move', ...panel)
+            await s.hideCursor()
+          }
           const awake = await s.eval(`(window.__inhabitants?.agents ?? []).filter((a) => a.life === 'awake').map((a) => a.id)`)
           ctx.id = awake[0] ?? null
           ctx.dist = 4.2
@@ -1058,10 +1076,14 @@ const postcard = (preset, style) => cursor([
   { at: 9.2, move: 0.9, sel: '.postcard-styles button', text: style, name: `style: ${style}` },
   { at: 11.4, move: 0.9, sel: '.postcard-actions button', text: 'Download PNG', name: 'Download PNG' },
   { at: 12.8, move: 0.7, sel: '.postcard-actions button', text: 'Save to journal', name: 'Save to journal' },
+  // Saving leaves the editor open ("Saved to your journal."); Back returns to Photo Mode, which
+  // stays until Done. Without both, the next segment's Photo chip is hidden behind the editor.
+  { at: 14.0, move: 0.6, sel: '.postcard-actions button', text: 'Back', name: 'Back' },
+  { at: 15.1, move: 0.6, sel: '.photo-mode button', text: 'Done', name: 'Done' },
 ])
 
 SHOTS.J04 = {
-  folder: FOLDER.J, title: 'Postcards from other worlds', section: '3:24–3:30 J04 (closing montage stills)', seconds: 15,
+  folder: FOLDER.J, title: 'Postcards from other worlds', section: '3:24–3:30 J04 (closing montage stills)', seconds: 16,
   technique: 'Photo Mode’s presets (clearest view by ray tests), capture(2400), composeCard (postcard.ts): the game’s own postcard system',
   session: { downloads: PNGS },
   takes: {
@@ -1101,7 +1123,8 @@ const editorClosed = (s) => s.waitFor(`!document.querySelector('.postcard-editor
 SHOTS.J = {
   folder: FOLDER.J, title: 'Postcards in the winning world, and the album', section: '3:21–3:30 J01–J03',
   technique: 'Photo Mode presets, capture(2400), composeCard (postcard.ts), the World Journal (IndexedDB)',
-  session: { profileDir: decodeURIComponent(new URL('../../final-review/.profiles/j/', import.meta.url).pathname), downloads: PNGS },
+  // A fresh profile per run: the journal lives in IndexedDB, and the album must hold this run's three cards only.
+  session: { profileDir: decodeURIComponent(new URL(`../../final-review/.profiles/j-${Date.now()}/`, import.meta.url).pathname), downloads: PNGS },
   async setup(s) {
     const { readFileSync, mkdirSync } = await import('node:fs')
     mkdirSync(PNGS, { recursive: true })
@@ -1120,9 +1143,9 @@ SHOTS.J = {
     return { pose: await s.pose(), config: (o) => ({ clip: o.stem, world: 'the H playthrough’s world, kept when it won (worlds/h-session-won.json)', ui: 'visible, Debug panel hidden' }) }
   },
   segments: [
-    { file: 'J01b_postcard-inhabitant', describe: 'Photo → Inhabitant preset → shutter → Polaroid → Download PNG → Save', seconds: 15, section: 'J03 album material', frame: (s, ctx, t) => (ctx.p1 ??= postcard('Inhabitant', 'Polaroid'))(s, ctx, t), after: editorClosed },
-    { file: 'J01c_postcard-world', describe: 'Photo → World preset → shutter → Classic → Download PNG → Save', seconds: 15, section: 'J03 album material', frame: (s, ctx, t) => (ctx.p2 ??= postcard('World', 'Classic'))(s, ctx, t), after: editorClosed },
-    { file: 'J01d_postcard-architecture', describe: 'Photo → Architecture preset → shutter → Minimal → Download PNG → Save', seconds: 15, section: 'J03 album material', frame: (s, ctx, t) => (ctx.p3 ??= postcard('Architecture', 'Minimal'))(s, ctx, t), after: editorClosed },
+    { file: 'J01b_postcard-inhabitant', describe: 'Photo → Inhabitant preset → shutter → Polaroid → Download PNG → Save', seconds: 16, section: 'J03 album material', frame: (s, ctx, t) => (ctx.p1 ??= postcard('Inhabitant', 'Polaroid'))(s, ctx, t), after: editorClosed },
+    { file: 'J01c_postcard-world', describe: 'Photo → World preset → shutter → Classic → Download PNG → Save', seconds: 16, section: 'J03 album material', frame: (s, ctx, t) => (ctx.p2 ??= postcard('World', 'Classic'))(s, ctx, t), after: editorClosed },
+    { file: 'J01d_postcard-architecture', describe: 'Photo → Architecture preset → shutter → Minimal → Download PNG → Save', seconds: 16, section: 'J03 album material', frame: (s, ctx, t) => (ctx.p3 ??= postcard('Architecture', 'Minimal'))(s, ctx, t), after: editorClosed },
     {
       file: 'J03_postcard-album', describe: '📖 Journal → Postcards: the world’s three postcards, one opened', seconds: 15, section: '3:24–3:30 J03',
       frame: (s, ctx, t) => (ctx.p4 ??= cursor([
