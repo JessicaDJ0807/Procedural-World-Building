@@ -1157,3 +1157,6 @@ SHOTS.J = {
     },
   ],
 }
+
+// The supplementary R-series (additional.mjs) builds on the same worlds, framings and scripts.
+export { FOLDER, rate, clean, recipe, growTo, sowAndGrow, developed, SEASON_AT, T, VIEW, followFrame, cursor, cameraPlan, wallView, namedTown, postcard, PNGS }

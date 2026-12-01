@@ -36,4 +36,30 @@ for (const folder of dirs) {
     pending.push({ file: f, folder: target, parentId: folders[target], sha, path, mb: +(size / 1e6).toFixed(1) })
   }
 }
+// The R-series (additional-footage/): only takes marked recommended in its notes.json, each to the
+// Drive folder of the section it serves (the brief: “the appropriate Google Drive folders”).
+const R_FOLDER = { R01: 'H - Gameplay & Ending', R02: 'F - Inhabitants', R03: 'J - Postcards', R04: 'I - Seasons & Atmosphere', R05: 'I - Seasons & Atmosphere', R07: 'A - Intro & Cinematics', R08: 'A - Intro & Cinematics', R09: 'E - Living Architecture', R10: 'E - Living Architecture' }
+const addDir = join(OUT, 'additional-footage')
+const notesFile = join(addDir, 'notes.json')
+const notes = existsSync(notesFile) ? JSON.parse(readFileSync(notesFile, 'utf8')) : {}
+for (const sub of ['', 'png']) {
+  const dir = join(addDir, sub)
+  if (!existsSync(dir)) continue
+  for (const f of readdirSync(dir).sort()) {
+    if (!/^R\d\d.*\.(mp4|png)$/.test(f) || /\.rendering\.mp4$/.test(f) || links[f]) continue
+    if (f.endsWith('.mp4') && notes[f.replace(/\.mp4$/, '')]?.recommended !== true) continue
+    const path = join(dir, f)
+    const size = statSync(path).size
+    const target = R_FOLDER[f.slice(0, 3)]
+    if (size > LIMIT) {
+      const to = join(OUT, 'drive-upload', 'R-series', target)
+      mkdirSync(to, { recursive: true })
+      copyFileSync(path, join(to, f))
+      console.log(`MANUAL ${(size / 1e6).toFixed(1)} MB  ${target}/${f}`)
+      continue
+    }
+    const sha = createHash('sha256').update(readFileSync(path)).digest('hex')
+    pending.push({ file: f, folder: target, parentId: folders[target], sha, path, mb: +(size / 1e6).toFixed(1) })
+  }
+}
 for (const p of pending) console.log(JSON.stringify(p))

@@ -10,13 +10,15 @@
 // take; a contact sheet per take in previews/; the manifest and the gallery rebuilt after each run.
 // A take is never overwritten: each run of a variant is the next take number.
 import { spawn, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { openPlay } from './session.mjs'
 import { SHOTS as PILOTS } from './shots.mjs'
 import { SHOTS as STORYBOARD } from './storyboard.mjs'
+import { SHOTS as ADDITIONAL } from './additional.mjs'
+import { buildAdditional } from './additional-manifest.mjs'
 
-const SHOTS = { ...PILOTS, ...STORYBOARD }
+const SHOTS = { ...PILOTS, ...STORYBOARD, ...ADDITIONAL }
 import { validate } from './validate.mjs'
 import { buildGallery } from './gallery.mjs'
 
@@ -109,7 +111,11 @@ async function recordOne(s, ctx, o) {
   const name = `${stem}_take${nextTake(dir, stem)}`
   const file = join(dir, `${name}.mp4`)
   console.log(`${name}: ${describe}`)
-  const log = await s.record(file, seconds, (t, i) => frame.call(shot, s, ctx, t, i, take))
+  // Rendered under a temporary name and renamed when ffmpeg has finished: another agent reading the
+  // folder never picks up a half-written clip.
+  const partial = join(dir, `${name}.rendering.mp4`)
+  const log = await s.record(partial, seconds, (t, i) => frame.call(shot, s, ctx, t, i, take))
+  renameSync(partial, file)
   const check = validate(file, log, FPS)
   const pv = previews(file, dir, name, check.probe.duration, check.timing.events)
   const scenario = typeof ctx.config === 'function' ? ctx.config(o) : ctx.config
@@ -147,6 +153,8 @@ async function recordOne(s, ctx, o) {
   writeFileSync(join(dir, `${name}.frames.json`), JSON.stringify(log) + '\n')
   console.log(`  ${check.probe.duration} s · ${entry.resolution} · ${entry.fps} fps · ${check.ok ? 'checks passed' : 'ISSUES: ' + check.issues.join('; ')}`)
   for (const e of check.timing.events) console.log(`    ${e}`)
+  // The R-series manifest is published clip by clip, for the editor working in parallel.
+  if (shot.out) buildAdditional(OUT)
   return entry
 }
 
@@ -157,7 +165,8 @@ try {
     const shot = SHOTS[id]
     if (!shot) throw new Error(`No shot ${id}; there are ${Object.keys(SHOTS).join(', ')}`)
     // Pilots write to pilot/<id>_<slug>/; storyboard shots to footage/<Drive folder>/, by shot ID.
-    const dir = shot.folder ? join(OUT, 'footage', shot.folder) : join(OUT, 'pilot', `${id}_${shot.slug}`)
+    // The R-series (additional.mjs) to final-review/additional-footage/.
+    const dir = shot.out ? join(OUT, shot.out) : shot.folder ? join(OUT, 'footage', shot.folder) : join(OUT, 'pilot', `${id}_${shot.slug}`)
     const runs = shot.segments ? [[null, null]] : Object.entries(shot.takes).filter(([v]) => !variants.length || variants.includes(v))
     for (const [variant, take] of runs) {
       const t0 = Date.now()
@@ -169,7 +178,8 @@ try {
           let reached = !from
           for (const seg of shot.segments) {
             reached ||= seg.file === from
-            if (!reached) {
+            // `dry` segments always replay unrecorded: a session reproduced (H's playthrough, to its win) before what is new.
+            if (!reached || seg.dry) {
               s.dry = true
               await s.record(null, seg.seconds, (t, i) => seg.frame.call(shot, s, ctx, t, i, seg))
               s.dry = false
