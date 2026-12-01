@@ -17,7 +17,8 @@ import type { Population } from '../inhabitants/population'
 import type { TipDecision } from '../wildform/growth'
 import { ALL_LAYERS, SiteDebug, type SiteField, type SiteLayers, type SitePlacement } from './siteDebug'
 import { DebugHistory, inhabitantReadout, navSummary, structureReadout, tipReadout, type DebugEvent, type InhabitantReadout, type NavSummary, type StructureReadout, type TipReadout } from './debugReadout'
-import { buildBodies, buildCandidates, buildField, buildGhost, buildGrid, buildHeadroom, buildLivingSurfaces, buildNavGraph, buildNormals, buildRoofRules, buildSeparations, buildSkeleton, buildSurfaceKinds, massBounds, regionPalette, roofCells, separations, type Mat } from './reviewOverlays'
+import { BLOCKER_TEXT, type SettlementConfig, type SettlementReport } from '../inhabitants/settlement'
+import { buildBodies, buildSettlement, buildCandidates, buildField, buildGhost, buildGrid, buildHeadroom, buildLivingSurfaces, buildNavGraph, buildNormals, buildRoofRules, buildSeparations, buildSkeleton, buildSurfaceKinds, massBounds, regionPalette, roofCells, separations, type Mat } from './reviewOverlays'
 import type { PlacementSummary } from './siteDebug'
 
 /**
@@ -30,7 +31,7 @@ import type { PlacementSummary } from './siteDebug'
  *
  * Drawn in growth units under the scene's `grown` group. Each overlay is one
  * object whose geometry is rebuilt when its data changes, at most four times a
- * second (the inhabitants' every frame — there are six at most). Nothing casts
+ * second (the inhabitants' every frame — eight by default, settlement's cap). Nothing casts
  * a shadow, and every object's `raycast` does nothing, so picking never sees
  * them. Off, the group is empty and hidden: the scene is as it was.
  */
@@ -79,6 +80,8 @@ export type DebugOptions = {
   navGraph: boolean
   headroom: boolean
   bodies: boolean
+  /** Settlement: every candidate site for a newcomer's pod, by verdict; the best and its exit; the pods. */
+  settlement: boolean
   // --- environment: the fields the growth reads ---
   light: boolean
   moisture: boolean
@@ -120,6 +123,7 @@ export const DEBUG_OFF: DebugOptions = {
   navGraph: false,
   headroom: false,
   bodies: false,
+  settlement: false,
   light: false,
   moisture: false,
   events: false,
@@ -128,7 +132,7 @@ export const DEBUG_OFF: DebugOptions = {
 }
 
 /** The overlays drawn in growth units (this layer's group), by name: for `active` and the badge. */
-export const OVERLAY_KEYS = ['nodes', 'directions', 'suitability', 'radius', 'mutations', 'inhabitants', 'paths', 'layout', 'grid', 'roofRules', 'surfaceKinds', 'normals', 'separation', 'candidates', 'skeleton', 'livingSurfaces', 'navGraph', 'headroom', 'bodies', 'light', 'moisture'] as const satisfies readonly (keyof DebugOptions)[]
+export const OVERLAY_KEYS = ['nodes', 'directions', 'suitability', 'radius', 'mutations', 'inhabitants', 'paths', 'layout', 'grid', 'roofRules', 'surfaceKinds', 'normals', 'separation', 'candidates', 'skeleton', 'livingSurfaces', 'navGraph', 'headroom', 'bodies', 'settlement', 'light', 'moisture'] as const satisfies readonly (keyof DebugOptions)[]
 
 /** Everything the panel's inspectors and history show, read a few times a second. */
 export type DebugReadout = {
@@ -143,6 +147,9 @@ export type DebugReadout = {
   env: { rain: number; sunAzimuth: number; warmth: number; sunElevation: number }
   living: { id: number; title: string }[]
   agents: { id: number; state: string }[]
+  /** Settlement's last look (inhabitants/settlement.ts), and the rules it was made under. */
+  settlement: SettlementReport | null
+  settlementConfig: SettlementConfig | null
 }
 
 /** Muted colours: one per plant, one per kind of debug information. */
@@ -258,6 +265,8 @@ export class DebugLayer {
     if (o.events) this.history.observe(game, population, o.paused)
     this.population = population
     this.game = game
+    // Settlement scores every site only while something shows them (its overlay, or the panel's section).
+    if (population) population.detail = !o.hidden && o.settlement
     const any = !o.hidden && (OVERLAY_KEYS.some((k) => o[k]) || !!o.ghost || o.select !== null || this.site.labels.length > 0)
     this.group.visible = any
     this.labelLayer.hidden = !any
@@ -316,6 +325,8 @@ export class DebugLayer {
     want('normals', o.normals, `${game.revision}:${game.building.count}`, () => buildNormals(game, mat))
     want('light', o.light, `${game.revision}:${sim.revision}:${game.env.rain}:${game.env.sunAzimuth}`, () => buildField(game, game.sim.world.sun, '#2b3a55', '#ffd75e', 'f-sun', mat))
     want('moisture', o.moisture, `${game.revision}:${sim.revision}:${game.env.rain}:${game.env.sunAzimuth}`, () => buildField(game, game.sim.world.moisture, '#d8c9a3', '#2f7fd0', 'f-moist', mat))
+    const settled = population?.settlement ?? null
+    want('settlement', o.settlement && !!settled?.scored, `${settled?.step ?? -1}:${settled?.sites.length ?? 0}:${settled?.best?.cell ?? -1}:${game.residents.length}`, () => buildSettlement(settled!, nav, game.settlement.config.crowdRadius, game.residents.filter((r) => r.nest.kind === 'pod').map((r) => r.nest.pos), mat))
     want('ghost', !!o.ghost, o.ghost ? `${o.ghost.label}:${o.ghost.colour}` : '', () => buildGhost(o.ghost!.cells, o.ghost!.colour, mat))
     if (rebuilt) this.sinceRebuild = 0
     // The bodies move: redrawn with the inhabitants, ten times a second.
@@ -442,6 +453,15 @@ export class DebugLayer {
       })
       for (const r of game.residents) label(`nest-${r.id}`, new THREE.Vector3(...r.nest.pos).add(new THREE.Vector3(0, 1.4, 0)), `nest #${r.id}${r.awakenedAt === null ? ' · asleep' : ''}`, 'is-nest')
     }
+    if (o.settlement && settled) {
+      const r = settled
+      const why = r.eligible ? 'someone can settle now' : r.blockers.map((b) => BLOCKER_TEXT[b].toLowerCase()).join(' · ')
+      label('settle-head', new THREE.Vector3(0, 9 * TOWN_SCALE, 0), `population ${r.population}/${r.max} · ${r.cooldownLeft ? `cooldown ${r.cooldownLeft} steps · ` : ''}${why}`, r.eligible ? 'is-hop-strong' : 'is-hop-closed')
+      if (r.best) {
+        const b = r.best
+        label('settle-best', new THREE.Vector3(...b.seat).add(new THREE.Vector3(0, 2, 0)), `best site · score ${b.score.toFixed(2)} · ${b.habitat.mature} mature · room for ${b.regionCap - b.regionResidents} more on its green`, 'is-hop-strong')
+      }
+    }
     if (o.inhabitants) {
       for (const a of agents) {
         // Not yet in the state machine: its stage of life, and — asleep — the first thing its nest still lacks.
@@ -552,6 +572,8 @@ export class DebugLayer {
       env: { rain: game.env.rain, sunAzimuth: game.env.sunAzimuth, warmth: game.warmth, sunElevation: 38 },
       living: game.living.map((l) => ({ id: l.id, title: KIND_TITLES[l.kind] })),
       agents: (population?.agents ?? []).map((a) => ({ id: a.id, state: a.life === 'awake' ? BEHAVIOR_NAMES[a.behavior] : LIFE_NAMES[a.life] })),
+      settlement: population?.settlement ?? null,
+      settlementConfig: this.game ? { ...this.game.settlement.config } : null,
     }
   }
 

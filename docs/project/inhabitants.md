@@ -33,6 +33,7 @@ Inhabitants** hides them.
 - [Room for a body](#room-for-a-body)
 - [Player-Assisted Rescue and Ground Vegetation](#player-assisted-rescue-and-ground-vegetation)
 - [Homes, Sleeping Nests and Awakening](#homes-sleeping-nests-and-awakening)
+- [Newcomers](#newcomers)
 - [Code](#code)
 - [Measured](#measured)
 - [Limitations](#limitations)
@@ -1401,6 +1402,20 @@ test 9 adds a drought and moves the sun round, which leaves 5.
 
 **Future ideas, not built:** new inhabitants emerging from seed pods; nests
 that grow with their resident; going home to rest at night, as a schedule.
+
+## Newcomers
+
+The four originals aren't the only ones. Once a world has developed
+somewhere for another life to live, a **settler** arrives in a seed pod of
+its own: a new record, never an original changing state. Where, when, who,
+the pod and its arrival, and how to watch it decide are in
+[Procedural Population & Habitat Settlement](settlement.md). The studio's
+**Settlement** plate runs it on Play's world with its rules on sliders.
+
+A resident now keeps its name, origin and nature with the world
+(`ResidentRecord.name`, `origin`, `traits`), so a renamed one stays renamed.
+A world saved before has none, and its residents' names and natures come from
+the seed, as below.
 
 ## Code
 

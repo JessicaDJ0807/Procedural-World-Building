@@ -4,7 +4,8 @@ import type { StartRecord } from '../build/game'
 import type { Plan } from '../build/guidedStart'
 import { CHECK_TEXT, DEFAULT_PARAMS, VARIANTS, type HardCheck, type LayoutParams } from '../build/layout'
 import { NODE_RULES } from '../build/living'
-import { REGION_COLOURS, REVIEW_COLOURS, ROOF_COLOURS, SURFACE_COLOURS } from '../build/reviewOverlays'
+import { REGION_COLOURS, REVIEW_COLOURS, ROOF_COLOURS, SETTLEMENT_COLOURS, SURFACE_COLOURS } from '../build/reviewOverlays'
+import { BLOCKER_TEXT, SITE_CHECK_NAMES, type SettlementConfig, type SettlementReport } from '../inhabitants/settlement'
 import { SURFACE_NAMES, type SurfaceKind } from '../build/surfaces'
 import { VERDICT_COLOURS, type SiteField, type SiteLayers, type SitePlacement } from '../build/siteDebug'
 import { DENSITIES, DENSITY_NAMES, type Density } from '../build/landscape'
@@ -41,6 +42,7 @@ const INHABITANTS: Row[] = [
   { key: 'paths', label: 'Navigation paths', hint: 'Its planned A* route, cell by cell; where it has been since this was turned on (grey).', swatch: [DEBUG_COLOURS.path, DEBUG_COLOURS.trail] },
   { key: 'navGraph', label: 'Navigation graph', hint: 'Every walkable cell and edge, coloured by connected region (flood fill). Two colours never meeting are two places nobody can walk between. Grey: regions under 20 cells.', swatch: REGION_COLOURS.slice(0, 4) },
   { key: 'headroom', label: 'Headroom', hint: 'Walkable cells where the body doesn’t fit — something between its feet and head (nav.fits). Ruled out for resting and nests.', swatch: [REVIEW_COLOURS.refused] },
+  { key: 'settlement', label: 'Settlement sites', hint: 'Every place a newcomer’s pod could hang, as settlement scores it (settlement.ts): the best (cyan, its exit and crowd radius), valid (green), or the first check failed — not enough green (yellow), nowhere to step out (red), too close or crowded or no room on its green (lilac). Pods ringed pink.', swatch: [SETTLEMENT_COLOURS.best, SETTLEMENT_COLOURS.valid, SETTLEMENT_COLOURS.green, SETTLEMENT_COLOURS.walk, SETTLEMENT_COLOURS.space] },
   { key: 'bodies', label: 'Body bounds', hint: 'Each awake body’s capsule (radius and height), and the 2 × radius ring inside which a spot counts as taken by another.', swatch: [REVIEW_COLOURS.chosen, REVIEW_COLOURS.lower] },
 ]
 const BUILDINGS: Row[] = [
@@ -159,6 +161,38 @@ function StartSummary({ start }: { start: StartInfo }) {
 }
 
 /** One fold of the panel: a section heading that opens and closes. */
+/**
+ * Population & settlement, as settlement.ts sees it: the count, by home; the rules and what each
+ * says now; and — when the sites were scored (the Settlement overlay on) — how many fail at which
+ * check first, and what the best one's score is made of. Every reason, not one final number.
+ */
+function Settlement({ r, config }: { r: SettlementReport; config: SettlementConfig }) {
+  const f2 = (v: number) => v.toFixed(2)
+  const best = r.best
+  return (
+    <>
+      <p className="debug-subhead">Population &amp; settlement</p>
+      <KV
+        rows={[
+          ['population', `${r.population} of ${r.max} · ${r.byHome.map((h) => `${h.name.replace('the ', '')} ${h.residents} (${h.awake} awake)`).join(' · ')}`],
+          ['now', r.eligible ? 'someone can settle' : r.blockers.map((b) => BLOCKER_TEXT[b]).join(' · ')],
+          ['cooldown', r.cooldownLeft ? `${r.cooldownLeft} of ${config.cooldownSteps} steps left` : `passed (${config.cooldownSteps} steps)`],
+          ['rules', `${config.cellsPerResident} walkable cells each · ${config.matureNear} mature near a site · ${config.minSpacing} from a nest · < ${config.maxCrowd} nests in ${config.crowdRadius} · warmth ≥ ${config.minWarmth}`],
+          ...(r.scored
+            ? ([
+                ['sites', `${r.sites.length} · ${r.sites.filter((s) => !s.missing).length} valid · ${r.byHome.map((h) => `${h.name.replace('the ', '')} ${h.valid}/${h.sites}`).join(' · ')}`],
+                ['failing first', Object.entries(r.failing).map(([k, n]) => `${SITE_CHECK_NAMES[k as keyof typeof SITE_CHECK_NAMES].toLowerCase()} ${n}`).join(' · ') || 'none'],
+                ['best', best ? `${best.home === 0 ? 'west' : best.home === 1 ? 'east' : `home ${best.home}`} · score ${f2(best.score)} = ${best.parts.map((p) => `${p.label.toLowerCase()} ${f2(p.value)}`).join(' + ')}` : 'none'],
+                ['its green', best ? `${best.regionSize} cells · holds ${best.regionCap} · ${best.regionResidents} live there · ${best.habitat.mature} mature cells near · nearest nest ${f2(best.nearest)}` : '—'],
+                ['look took', `${r.ms.toFixed(1)} ms, at a graph rebuild`],
+              ] as [string, string][])
+            : ([['sites', 'not scored while a world-wide rule says no — turn on Settlement sites to see them']] as [string, string][])),
+        ]}
+      />
+    </>
+  )
+}
+
 function Section({ title, badge, children, open, onToggle }: { title: string; badge?: string; children: ReactNode; open: boolean; onToggle: () => void }) {
   return (
     <section className={`debug-section${open ? ' is-open' : ''}`}>
@@ -480,6 +514,7 @@ export function DebugPanel({ value, onChange, suitabilityFor, step, start, place
                 Graph: {readout.nav.walkable.toLocaleString()} walkable cells in {readout.nav.regions} regions; {readout.nav.major.length} of 20+ cells. The widest reaches {readout.nav.span} building{readout.nav.span === 1 ? '' : 's'}.
               </p>
             )}
+            {readout?.settlement && readout.settlementConfig && <Settlement r={readout.settlement} config={readout.settlementConfig} />}
             <p className="debug-subhead">Inhabitant inspector</p>
             <Stepper index={inh?.index ?? -1} of={readout?.agents.length ?? 0} label="inhabitant" onStep={(d) => select('inhabitant', d)} />
             {inh && (

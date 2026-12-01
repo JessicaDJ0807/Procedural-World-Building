@@ -1,7 +1,8 @@
 import type { BuildGame } from '../build/game'
 import { navFromGame, type NavGraph } from './nav'
 import { rehome, step, type Inhabitant } from './agent'
-import { WAKE_GAP, advanceWaking, beginWaking, dormantAgent, finishWaking, habitat, placeAwake, type Habitat } from './homes'
+import { WAKE_GAP, advanceArriving, advanceWaking, beginArriving, beginWaking, dormantAgent, finishWaking, habitat, homesOf, placeAwake, type Habitat } from './homes'
+import { evaluateSettlement, settle as settleOne, type SettlementReport } from './settlement'
 import { settle } from './space'
 import { bodyFor } from './inhabitantMesh'
 import type { Conditions } from './mind'
@@ -30,12 +31,17 @@ import { seasonAt, seasonWeights } from '../game/seasons'
  *   they are — name, coat, nature, home, nest, awake or not — comes from the
  *   world and is the same every load; where an awake one stands and its needs
  *   aren't saved, so a loaded one starts again by its nest, rested.
+ * - **Settlement.** At the same rebuilds, settlement.ts looks at whether the world has room for
+ *   someone new; if it has, a settler's record is made and its pod comes down (`arriving`), and
+ *   it steps out onto the green as a waker does. One at a time, a cooldown apart.
  * - **What they feel** is the game's own weather: its rain, its warmth, and —
  *   where the seasons run (Play, not the Lab) — how much of summer is in the
  *   air (`conditions`).
  */
 
 const GROWTH_STEPS = 10
+/** How often a world waiting only for a habitat to develop is looked at again, growth steps. */
+const SITE_STEPS = 40
 const REBUILD_SECONDS = 0.5
 
 export class Population {
@@ -51,6 +57,19 @@ export class Population {
   habitats = new Map<number, Habitat>()
   /** How many times the graph has been rebuilt, for the inspector. */
   rebuilds = 0
+  /** Whether new residents may settle: Play's and the Lab's, and the studio's settlement plate. */
+  settling = true
+  /** Score every site even when nobody can settle now: the debug layer and the studio, which show them. */
+  detail = false
+  /** Settlement's last look (settlement.ts), for the debug layer and the studio; null before the first. */
+  settlement: SettlementReport | null = null
+  /** Someone finished waking or arriving: settlement to look again on the next update. */
+  private lookAgain = false
+  /** How many were awake, and the game's revision, at settlement's last look: either changing means another. */
+  private lookedAwake = -1
+  private lookedRevision = -1
+  /** Settlers whose arrival began since the last read (`takeArrivals`): for the game's notices. */
+  private arrived: number[] = []
 
   /** The conditions the inhabitants last felt: for the inspector. */
   conditions: Conditions = { rain: 0.55, warmth: 1, heat: 0, season: '' }
@@ -102,18 +121,26 @@ export class Population {
       // New cells (a rebuilt building) or changed walkability: every awake inhabitant finds its footing again.
       for (const a of this.awake) if (rebuilt || a.cell < 0 || !this.nav.walkable[a.cell] || (a.next >= 0 && !this.nav.walkable[a.next])) rehome(a, this.nav)
       this.wakeOne(game)
+      this.lookForSettlers(game)
     }
     const nav = this.nav
     if (!nav) return
     // One held back by the gap between wakers: looked at again once the gap has passed — not only at
     // the next rebuild, which a paused world never has.
     if (this.held && this.sinceWake >= WAKE_GAP) this.wakeOne(game)
+    // Someone finished waking or arriving since: settlement looks again now — a world not growing has
+    // no rebuild to wait for, and its newly awake are a community a newcomer may join.
+    if (this.lookAgain) {
+      this.lookAgain = false
+      this.lookForSettlers(game)
+    }
     this.conditions = Population.conditionsOf(game, seasons)
-    // Waking: the animation's few seconds, then on the graph.
+    // Waking and arriving: the animation's few seconds, then on the graph.
     for (const a of this.agents) {
-      if (a.life !== 'waking') continue
-      if (advanceWaking(a, nav, dt)) {
+      if (a.life !== 'waking' && a.life !== 'arriving') continue
+      if (a.life === 'arriving' ? advanceArriving(a, nav, dt) : advanceWaking(a, nav, dt)) {
         finishWaking(a, nav)
+        this.lookAgain = true
         const r = game.residents.find((x) => x.id === a.id)
         if (r) r.awakenedAt = game.sim.step
       }
@@ -152,6 +179,53 @@ export class Population {
     this.placed = true
   }
 
+  /**
+   * Settlement's look at the world (settlement.ts), and — if it can — someone settling: their record
+   * added to the world, their agent made asleep in the pod and its arrival begun onto the exit the
+   * habitat check found. Only on a world with homes; never while anyone is waking.
+   */
+  private lookForSettlers(game: BuildGame) {
+    const nav = this.nav!
+    if (!this.settling || !homesOf(game.town).length) {
+      this.settlement = null
+      return
+    }
+    // Waiting only for a site to develop, with nobody watching: looked at every SITE_STEPS growth
+    // steps rather than at every rebuild (10) — the sites are scored then, ~8 ms on a grown world.
+    // Anything else that changes the answer — someone waking (a community to join), an edit, a
+    // settler — means a look at once: a paused world's steps don't move, and waiting on them never
+    // looked again after its sleepers woke (found in Play, headless).
+    const last = this.settlement
+    const awake = this.agents.filter((a) => a.life === 'awake').length
+    const waiting = !!last && last.blockers.length > 0 && last.blockers.every((b) => b === 'site' || b === 'community')
+    if (!this.detail && waiting && game.sim.step - last!.step < SITE_STEPS && game.residents.length === last!.population && awake === this.lookedAwake && game.revision === this.lookedRevision) return
+    const report = evaluateSettlement(game, nav, this.agents, game.settlement.config, this.detail)
+    this.settlement = report
+    this.lookedAwake = awake
+    this.lookedRevision = game.revision
+    if (!report.eligible || !report.best || this.agents.some((a) => a.life === 'waking')) return
+    const { record } = settleOne(game, report.best)
+    const a = dormantAgent(record, game.seed, game.epoch)
+    if (a.look) a.body = bodyFor(a.look)
+    beginArriving(a, report.best.habitat.exit)
+    this.agents.push(a)
+    this.arrived.push(a.id)
+    this.settlement = { ...report, population: game.residents.length, eligible: false, blockers: ['arriving'] }
+  }
+
+  /** Looks again at the next update, as if the graph had just been rebuilt: a rule changed (the studio). */
+  recheck() {
+    this.sinceRebuild = Infinity
+    this.navStep = -Infinity
+  }
+
+  /** The settlers whose arrival began since the last call. */
+  takeArrivals(): number[] {
+    const out = this.arrived
+    this.arrived = []
+    return out
+  }
+
   /** A sleeper's nest was ready, but another had just started waking. */
   private held = false
 
@@ -162,7 +236,7 @@ export class Population {
     // Where everyone else is, or is stepping out to: a sleeper won't step out on top of them.
     const others = this.agents
       .filter((a) => a.life !== 'dormant')
-      .map((a) => (a.life === 'waking' && a.exitCell >= 0 ? nav.pos(a.exitCell) : a.pos))
+      .map((a) => ((a.life === 'waking' || a.life === 'arriving') && a.exitCell >= 0 ? nav.pos(a.exitCell) : a.pos))
     for (const a of this.agents) {
       if (a.life !== 'dormant' || !a.nest) continue
       const h = habitat(game, nav, a.nest, others)

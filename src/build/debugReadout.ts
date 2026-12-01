@@ -73,6 +73,8 @@ export class DebugHistory {
   private transitions = new Map<number, number>()
   private shared = 0
   private traceStep = -1
+  /** Residents already logged as settled, by number. */
+  private settled = new Set<number>()
 
   private add(step: number, kind: DebugEventKind, text: string, ref?: EntityRef) {
     this.events.push({ n: this.n++, step, kind, text, ref })
@@ -93,6 +95,7 @@ export class DebugHistory {
       this.transitions.clear()
       this.lastNav = null
       this.shared = game.sim.growth.shared
+      this.settled = new Set(game.residents.filter((r) => r.origin === 'settler').map((r) => r.id))
       const s = game.start
       const start = s.kind === 'guided' ? `Guided Start, layout seed ${s.layoutSeed}${s.fallback ? ' (fallback)' : `, candidate ${s.candidate + 1}`}` : 'Minimal Start'
       this.add(step, 'generation', `${first ? 'World' : 'New world'} · seed ${game.seed} · land ${game.landscape.seed} (${game.landscape.density}) · ${start}`)
@@ -133,6 +136,13 @@ export class DebugHistory {
         this.add(step, 'navigation', `Navigation rebuilt: ${reach}${joined?.structures.length ? `, through structure ${joined.structures.map((i) => `#${i}`).join(', ')}` : ''}`, joined?.structures.length ? { kind: 'structure', id: joined.structures[0] } : undefined)
       }
       this.lastNav = s
+    }
+    // Settlement: each newcomer once, as its pod is placed — where, and on what score (settlement.ts).
+    for (const r of game.residents) {
+      if (r.origin !== 'settler' || this.settled.has(r.id)) continue
+      this.settled.add(r.id)
+      const best = population?.settlement?.best
+      this.add(step, 'fsm', `#${r.id} ${r.name ?? ''} settles on ${r.home === 0 ? 'the west' : r.home === 1 ? 'the east' : 'its'} building · ${r.arrival?.via === 'design' ? 'a player’s design' : 'generated look'}${best ? ` · site score ${best.score.toFixed(2)}, ${best.habitat.mature} mature cells` : ''}`, { kind: 'inhabitant', id: r.id })
     }
     for (const a of population?.agents ?? []) {
       if (!a.last) continue

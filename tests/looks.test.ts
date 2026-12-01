@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { inhabitantModel, measureBody } from '../src/inhabitants/inhabitantMesh'
 import { COATS } from '../src/inhabitants/agent'
 import { COAT_LOOKS, CREATURE_NAMES, CROWN_TYPES, DEFAULT_LOOKS, pickName, RANGES, repairLook, surpriseLook } from '../src/inhabitants/look'
-import { castForGame, freshLook } from '../src/inhabitants/lookStore'
+import { freshLook, originalsForGame, designsForGame } from '../src/inhabitants/lookStore'
 import { DEFAULT_BODY } from '../src/inhabitants/space'
 
 const near = (a: number, b: number, e = 1e-3) => Math.abs(a - b) < e
@@ -69,20 +69,22 @@ import { bodyFor } from '../src/inhabitants/inhabitantMesh'
 
 const designs = ['Fern', 'Poppy', 'Tuft', 'Cap', 'Burr', 'Sage'].map((name, k) => ({ ...COAT_LOOKS[k % 4], name, crown: CROWN_TYPES[k] }))
 
-test('no cast: residents wear their coats, as Play always has — no look on them, none saved', () => {
+test('no designs (a game that asks for none): residents wear their coats — no look on them, none saved', () => {
   const g = new BuildGame()
+  g.originals = () => []
   g.newWorld(7)
   assert.ok(g.residents.length === 4 && g.residents.every((r) => r.look === undefined))
   assert.ok(!serializeWorld(g).body.includes('"look"'))
 })
 
-test('a cast dresses a new world’s residents: the same world the same way, a small cast all there, a big one varied by world', () => {
+test('the originals’ designs dress a new world’s residents: the same world the same way, each named for its design', () => {
   const g = new BuildGame()
-  g.cast = () => designs.slice(0, 2)
+  g.originals = () => designs.slice(0, 2)
   g.newWorld(7)
   assert.deepEqual(new Set(g.residents.map((r) => r.look!.name)), new Set(['Fern', 'Poppy']))
+  assert.ok(g.residents.every((r) => r.name === r.look!.name && r.firstLook && r.firstLook.name === r.name))
   const again = new BuildGame()
-  again.cast = () => designs.slice(0, 2)
+  again.originals = () => designs.slice(0, 2)
   again.newWorld(7)
   assert.deepEqual(again.residents.map((r) => r.look!.name), g.residents.map((r) => r.look!.name))
   // Six designs, four residents: which four depends on the world.
@@ -97,7 +99,7 @@ test('a cast dresses a new world’s residents: the same world the same way, a s
 
 test('a world keeps its residents’ looks through a save and a load; one saved before looks keeps none', () => {
   const g = new BuildGame()
-  g.cast = () => designs.slice(2, 5)
+  g.originals = () => designs.slice(2, 5)
   g.newWorld(11)
   const { head, body } = serializeWorld(g)
   const back = new BuildGame()
@@ -112,7 +114,10 @@ test('a world keeps its residents’ looks through a save and a load; one saved 
   assert.equal(fixed.residents[0].look!.crown, COAT_LOOKS[0].crown)
   assert.match(fixed.residents[0].look!.body, /^#[0-9a-f]{6}$/)
   // Saved before looks: the same body, its residents' looks taken away.
-  for (const r of hurt.residents) delete r.look
+  for (const r of hurt.residents) {
+    delete r.look
+    delete r.firstLook
+  }
   const old = new BuildGame()
   old.load(deserializeWorld(head, JSON.stringify(hurt)))
   assert.ok(old.residents.every((r) => r.look === undefined))
@@ -122,7 +127,7 @@ test('each creature is given room for its own body: tall crowns get a taller bod
   const tall = { ...COAT_LOOKS[0], crown: 'ivy' as const, crownSize: 1.8 }
   assert.ok(bodyFor(tall).height > DEFAULT_BODY.height + 0.4, `${bodyFor(tall).height}`)
   const g = new BuildGame()
-  g.cast = () => [tall]
+  g.originals = () => [tall]
   g.newWorld(7)
   const pop = new Population()
   pop.update(g, 0)
@@ -162,8 +167,10 @@ test('the four defaults keep the coats’ colours and differ in eyes, crown and 
     const seen = new Set([...DEFAULT_LOOKS, COAT_LOOKS[0]].map((l) => sig(l)[key]))
     assert.equal(seen.size, DEFAULT_LOOKS.length + 1, `${key}: each default its own, none the original`)
   }
-  // No browser storage here, as in a browser that never opened the page: new worlds wear the defaults.
-  assert.deepEqual(castForGame(), DEFAULT_LOOKS)
+  // No browser storage here, as in a browser that never opened the page: new worlds wear the defaults,
+  // and settlers have no designs of the player's to wear.
+  assert.deepEqual(originalsForGame(), DEFAULT_LOOKS)
+  assert.deepEqual(designsForGame(), [])
 })
 
 test('a new creature’s name comes from the list and is never one already taken', () => {

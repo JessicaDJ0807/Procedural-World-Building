@@ -10,6 +10,7 @@ import { WildVegetation } from '../wildform/wildVegetation'
 import { BEHAVIOR_NAMES } from './agent'
 import { InhabitantsView, inhabitantModel, type Pose } from './inhabitantMesh'
 import { NestsView } from './nestMesh'
+import { buildSettlement, type Mat } from '../build/reviewOverlays'
 import type { Habitat } from './homes'
 
 const NO_HABITATS = new Map<number, Habitat>()
@@ -17,7 +18,7 @@ import type { StudioSim } from './scenarios'
 import { SURFACE } from '../build/surfaces'
 import { RESCUE_COLOURS, type Plan } from './rescue'
 
-export type Overlays = { labels: boolean; path: boolean; walkable: boolean; rescue?: boolean }
+export type Overlays = { labels: boolean; path: boolean; walkable: boolean; rescue?: boolean; sites?: boolean }
 
 
 type Props = {
@@ -123,6 +124,9 @@ export function StudioViewport(props: Props) {
       nests: NestsView
       walkable: THREE.Points
       walkableFor: string
+      /** The settlement experiment's sites (reviewOverlays.ts' buildSettlement), redrawn when the report changes. */
+      sites: THREE.Group
+      sitesFor: string
       route: THREE.Line
       marker: THREE.Group
       labels: Map<number, HTMLDivElement>
@@ -133,6 +137,13 @@ export function StudioViewport(props: Props) {
     let shown: Shown | null = null
 
     const routeMat = new THREE.LineBasicMaterial({ color: '#d0832f', depthTest: false, transparent: true })
+    // The settlement overlay's materials, made once each (reviewOverlays.ts asks by key).
+    const siteMats = new Map<string, THREE.Material>()
+    const siteMat: Mat = (key, make) => {
+      let m = siteMats.get(key)
+      if (!m) siteMats.set(key, (m = make()))
+      return m as ReturnType<typeof make>
+    }
     const pointsMat = new THREE.PointsMaterial({ size: 0.14, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false })
     const markerMat = new THREE.MeshBasicMaterial({ color: '#d0832f', depthTest: false, transparent: true })
     const markerBad = new THREE.MeshBasicMaterial({ color: '#c0584a', depthTest: false, transparent: true })
@@ -241,12 +252,13 @@ export function StudioViewport(props: Props) {
         rescue.joins.renderOrder = 6
         rescue.marks.renderOrder = 8
         rescue.dots.renderOrder = 7
-        grown.add(walkable, route, marker, rescue.cells, rescue.joins, rescue.marks, rescue.dots)
+        const sites = new THREE.Group()
+        grown.add(walkable, route, marker, rescue.cells, rescue.joins, rescue.marks, rescue.dots, sites)
         root.add(town, grown)
         scene.add(root)
         root.updateMatrixWorld(true)
         const bounds = new THREE.Box3().setFromObject(town)
-        shown = { sim, root, town, grown, vegetation, vegetationFor: sim.game.building, drawn: -1, living: new Map(), view, nests, walkable, walkableFor: '', route, marker, labels: new Map(), bounds, rescue }
+        shown = { sim, root, town, grown, vegetation, vegetationFor: sim.game.building, drawn: -1, living: new Map(), view, nests, walkable, walkableFor: '', sites, sitesFor: '', route, marker, labels: new Map(), bounds, rescue }
         syncWorld(shown)
         view.sync(sim.agents, 0)
       }
@@ -296,6 +308,18 @@ export function StudioViewport(props: Props) {
       const { overlays, selected } = latest.current
       const nav = s.sim.nav
       const agent = s.sim.agents.find((a) => a.id === selected) ?? s.sim.agents[0]
+      // Settlement's sites, as the population last scored them.
+      const report = s.sim.population?.settlement
+      const sitesOn = !!overlays.sites && !!report?.scored
+      s.sites.visible = sitesOn
+      const sitesKey = sitesOn ? `${report!.step}:${report!.sites.length}:${report!.best?.cell ?? -1}:${s.sim.game.residents.length}` : ''
+      if (sitesOn && sitesKey !== s.sitesFor) {
+        s.sitesFor = sitesKey
+        for (const o of [...s.sites.children]) o.traverse((x) => (x as THREE.LineSegments).geometry?.dispose())
+        s.sites.clear()
+        const pods = s.sim.game.residents.filter((r) => r.nest.kind === 'pod').map((r) => r.nest.pos)
+        s.sites.add(buildSettlement(report!, nav, s.sim.game.settlement.config.crowdRadius, pods, siteMat))
+      }
       // Walkable cells, coloured by whether the selected inhabitant can reach them.
       s.walkable.visible = overlays.walkable
       const here = agent && agent.cell >= 0 ? nav.region[agent.cell] : -1

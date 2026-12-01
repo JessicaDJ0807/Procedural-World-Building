@@ -25,7 +25,7 @@ import type { NavGraph } from '../inhabitants/nav'
 import { InhabitantsView } from '../inhabitants/inhabitantMesh'
 import { NestsView } from '../inhabitants/nestMesh'
 import { nestWords } from '../inhabitants/homes'
-import { nameFor } from '../journal/names'
+import { residentName } from '../journal/names'
 import { KINDS, KIND_NAMES, type Combo, type Kind, type V3 } from './living'
 import { livingObject, type LivingObject } from './livingMesh'
 import { D, W } from './town'
@@ -843,7 +843,7 @@ export function BuildViewport(props: Props) {
     const sayNest = (id: number) => {
       const a = population?.agents.find((x) => x.id === id)
       if (!a?.nest) return
-      const w = nestWords(nameFor(game.seed, id), a.life, population!.habitats.get(id) ?? null)
+      const w = nestWords(residentName(game, id), a.life, population!.habitats.get(id) ?? null)
       note(w.detail ? `${w.title} ${w.detail}` : w.title, a.nest.pos, a.nest.normal)
       loop.wake()
     }

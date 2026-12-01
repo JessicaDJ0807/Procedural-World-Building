@@ -1,47 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Route } from '../routes'
 import { ProjectLayout } from '../project/ProjectLayout'
 import { DEFAULT_BODY } from './space'
 import { measureBody, POSE_NAMES, type Pose } from './inhabitantMesh'
-import { CROWN_ACCENT, CROWN_NAMES, CROWN_TYPES, DEFAULT_LOOKS, pickName, RANGES, repairLook, surpriseLook, type Look } from './look'
+import { DEFAULT_LOOKS, pickName, repairLook, surpriseLook, type Look } from './look'
+import { LookControls } from './LookControls'
 import { defaultRoster, freshLook, loadLooks, newId, saveLooks, type SavedLook } from './lookStore'
 import { LookViewport, type LookView } from './LookViewport'
 import './looks.css'
 
 const PAGE_POSES: Pose[] = ['idle', 'walk', 'discover', 'puzzled', 'plant', 'sleep']
-
-function Slider({ label, value, range, format, onChange }: { label: string; value: number; range: { min: number; max: number; step: number }; format: (v: number) => string; onChange: (v: number) => void }) {
-  return (
-    <label className="looks-slider">
-      <span className="looks-slider-head">
-        <span>{label}</span>
-        <output>{format(value)}</output>
-      </span>
-      <input type="range" min={range.min} max={range.max} step={range.step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-    </label>
-  )
-}
-
-function Swatch({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <label className="looks-swatch">
-      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} />
-      <span>{label}</span>
-    </label>
-  )
-}
-
-function Group({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return (
-    <section className="looks-group">
-      <header>
-        <h3>{title}</h3>
-        {action}
-      </header>
-      {children}
-    </section>
-  )
-}
 
 export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => void }) {
   const [items, setItems] = useState<SavedLook[]>(() => {
@@ -88,8 +56,9 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
     setSelected(0)
     say('Back to the four defaults.')
   }
+  const isOriginal = items[index].original !== undefined
   const remove = () => {
-    if (items.length <= 1) return
+    if (items.length <= 1 || items[index].original !== undefined) return
     setItems((xs) => xs.filter((_, k) => k !== index))
     setSelected(Math.max(0, index - 1))
   }
@@ -114,13 +83,10 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
     }
   }
 
-  const fmt = { times: (v: number) => `${v.toFixed(2)}×`, units: (v: number) => v.toFixed(3), pct: (v: number) => `${Math.round(v * 100)}%` }
-  const accent = CROWN_ACCENT[look.crown]
-  const cast = items.filter((x) => x.inGame)
-  // Two homes, two residents each (homes.ts' PER_HOME).
-  const castLine = cast.length
-    ? `New worlds: ${cast.length === 1 ? `all four inhabitants as ${cast[0].look.name}` : cast.length <= 4 ? `${cast.length} designs among the four inhabitants` : `four of these ${cast.length} designs, chosen by the world`}.`
-    : 'None in the game: new worlds use the game’s original four coats.'
+  const originals = items.filter((x) => x.original !== undefined).map((x) => x.look.name)
+  const extra = items.filter((x) => x.original === undefined && x.inGame)
+  // The originals start every world (homes.ts); the other designs in the game are worn by settlers (settlement.ts).
+  const castLine = `New worlds begin with ${originals.slice(0, -1).join(', ')} and ${originals[originals.length - 1]}. ${extra.length ? `Newcomers who settle wear ${extra.length === 1 ? extra[0].look.name : `these ${extra.length} designs`} first, then looks of their own.` : 'Newcomers who settle are given looks of their own.'}`
 
   return (
     <ProjectLayout
@@ -131,8 +97,8 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
           <p className="project-tagline">Design the little ones</p>
           <p>
             Change how Wildform’s inhabitants look — their coat, their eyes, what grows from their heads — on the very model
-            the game draws. Start from one of the four defaults or make a new creature. The ones marked <em>In the game</em> are who
-            lives in your next new world.
+            the game draws. Moss, Lichen, Blossom and Bark are the originals every new world begins with; rename and restyle them
+            here. Make more, and the ones marked <em>In the game</em> are worn by newcomers who come to live in your worlds.
           </p>
         </>
       }
@@ -179,12 +145,20 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
             </button>
           </div>
 
-          <label className="looks-ingame">
-            <input type="checkbox" checked={items[index].inGame} onChange={(e) => setItems((xs) => xs.map((x, k) => (k === index ? { ...x, inGame: e.target.checked } : x)))} />
-            <span>
-              <strong>In the game</strong> — new worlds’ inhabitants may wear this design
-            </span>
-          </label>
+          {isOriginal ? (
+            <p className="looks-ingame">
+              <span>
+                <strong>An original resident</strong> — one of the four every new world begins with, asleep in its nest
+              </span>
+            </p>
+          ) : (
+            <label className="looks-ingame">
+              <input type="checkbox" checked={items[index].inGame} onChange={(e) => setItems((xs) => xs.map((x, k) => (k === index ? { ...x, inGame: e.target.checked } : x)))} />
+              <span>
+                <strong>In the game</strong> — a newcomer settling in a world may wear this design
+              </span>
+            </label>
+          )}
           <p className="looks-cast">{castLine}</p>
 
           <label className="looks-name">
@@ -192,42 +166,7 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
             <input value={look.name} maxLength={32} onChange={(e) => update({ name: e.target.value })} />
           </label>
 
-          <Group title="Colours">
-            <div className="looks-swatches">
-              <Swatch label="Coat" value={look.body} onChange={(v) => update({ body: v })} />
-              <Swatch label="Belly" value={look.belly} onChange={(v) => update({ belly: v })} />
-              <Swatch label="Feet" value={look.feet} onChange={(v) => update({ feet: v })} />
-              <Swatch label="Eyes" value={look.eyes} onChange={(v) => update({ eyes: v })} />
-              <Swatch label="Cheeks" value={look.cheeks} onChange={(v) => update({ cheeks: v })} />
-            </div>
-            <Slider label="Blush" value={look.cheekOpacity} range={RANGES.cheekOpacity} format={fmt.pct} onChange={(v) => update({ cheekOpacity: v })} />
-          </Group>
-
-          <Group title="Eyes">
-            <Slider label="Size" value={look.eyeSize} range={RANGES.eyeSize} format={fmt.times} onChange={(v) => update({ eyeSize: v })} />
-            <Slider label="Spacing" value={look.eyeSpacing} range={RANGES.eyeSpacing} format={fmt.units} onChange={(v) => update({ eyeSpacing: v })} />
-            <Slider label="Height" value={look.eyeHeight} range={RANGES.eyeHeight} format={fmt.units} onChange={(v) => update({ eyeHeight: v })} />
-          </Group>
-
-          <Group title="Crown">
-            <div className="looks-crowns" role="radiogroup" aria-label="Crown">
-              {CROWN_TYPES.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={look.crown === c} className={look.crown === c ? 'is-active' : ''} onClick={() => update({ crown: c })}>
-                  {CROWN_NAMES[c]}
-                </button>
-              ))}
-            </div>
-            {look.crown !== 'none' && (
-              <>
-                <Slider label="Size" value={look.crownSize} range={RANGES.crownSize} format={fmt.times} onChange={(v) => update({ crownSize: v })} />
-                <div className="looks-swatches">
-                  <Swatch label={look.crown === 'flower' ? 'Petals' : look.crown === 'mushroom' ? 'Cap' : 'Leaves'} value={look.crownColor} onChange={(v) => update({ crownColor: v })} />
-                  {look.crown !== 'tuft' && <Swatch label="Stem" value={look.stemColor} onChange={(v) => update({ stemColor: v })} />}
-                  {accent && <Swatch label={accent} value={look.crownAccent} onChange={(v) => update({ crownAccent: v })} />}
-                </div>
-              </>
-            )}
-          </Group>
+          <LookControls look={look} update={update} />
 
           <div className="looks-start">
             <span>Start over as</span>
@@ -249,7 +188,7 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
             <button type="button" className="project-button" onClick={() => fileRef.current?.click()}>
               Import
             </button>
-            <button type="button" className="project-button" onClick={remove} disabled={items.length <= 1}>
+            <button type="button" className="project-button" onClick={remove} disabled={items.length <= 1 || isOriginal} title={isOriginal ? 'An original can’t be deleted — Start over as puts it back' : undefined}>
               Delete
             </button>
             <button type="button" className="project-button" onClick={resetAll} title="The four default creatures, as a first visit starts">
@@ -278,9 +217,11 @@ export function CreatureDesignPage({ navigate }: { navigate: (route: Route) => v
         <p>
           This is the game’s own model (<code>inhabitantMesh.ts</code>), worn with a different look: colours, where the eyes
           sit and how big they are, and what grows from the head. The body’s shape, the animations and how a creature
-          behaves are the same for every design. Each new world in Play (and the Lab) dresses its inhabitants in the designs
-          marked <em>In the game</em>, shuffled by the world’s seed; the world keeps their looks when it is saved, so changing
-          a design later never changes a world already made. Worlds made before designs keep the four coats.
+          behaves are the same for every design. Each new world in Play (and the Lab) begins with the four originals as you
+          have them here, two to a building, shuffled by the world’s seed. Newcomers who settle later wear your other designs
+          marked <em>In the game</em> first, then looks generated from the same grammar as Surprise me. A world keeps its
+          residents’ looks when it is saved, so changing a design later never changes a world already made. Worlds made
+          before designs keep the four coats.
         </p>
         <p>
           The room the game keeps around a body — so two don’t stand inside each other or in a wall — is measured from each

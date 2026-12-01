@@ -6,7 +6,7 @@ import type { NavGraph } from '../inhabitants/nav'
 import { KIND_TITLES } from '../build/living'
 import { Chronicle, eventCaption, suggestible } from '../journal/chronicle'
 import { JOURNAL_VERSION, type WorldEvent } from '../journal/model'
-import { nameFor } from '../journal/names'
+import { residentName } from '../journal/names'
 import { decode, thumbnail } from '../journal/postcard'
 import { eventsOf, putEvents, rekeyWorld, savePostcard, touchWorld } from '../journal/store'
 import { PhotoMode } from '../journal/PhotoMode'
@@ -14,7 +14,10 @@ import { PostcardEditor, type CardChoice, type Draft } from '../journal/Postcard
 import { Journal } from '../journal/Journal'
 import '../journal/journal.css'
 import { DRAPER_SWATCH } from '../build/draperMesh'
-import { castForGame } from '../inhabitants/lookStore'
+import { designsForGame, originalsForGame } from '../inhabitants/lookStore'
+import { bodyFor } from '../inhabitants/inhabitantMesh'
+import { copyResident, editResident as editResidentIn, type ResidentRecord } from '../inhabitants/homes'
+import type { Look } from '../inhabitants/look'
 import { BuildGame, MINIMAL } from '../build/game'
 import { newLayoutSeed, planGuidedStart, type Plan } from '../build/guidedStart'
 import type { LayoutParams } from '../build/layout'
@@ -51,7 +54,8 @@ const SPEEDS = [1, 4, 16]
 /** The Debug panel's saved cameras, per browser. */
 const POSES_KEY = 'wildform.debug.poses'
 
-type Toast = { id: number; text: string }
+/** A line said over the game; `action`, a button on it (the newcomer's "Look"). */
+type Toast = { id: number; text: string; action?: { label: string; run: () => void } }
 
 /**
  * A moment the game offers to remember: the event, the scene kept at the time (if it could be), and
@@ -96,7 +100,8 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const game = useMemo(() => {
     const g = new BuildGame()
     // New worlds' residents wear the player's designs (Creature Design), read as each world is made.
-    g.cast = castForGame
+    g.originals = originalsForGame
+    g.designs = designsForGame
     return g
   }, [])
   // Plant (a Climber) to begin with: planting is the game's first verb, and the lawn clicked while
@@ -201,6 +206,19 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   }, [])
   /** The inhabitants as the journal was opened: their names, natures and what they're doing. */
   const [journalAgents, setJournalAgents] = useState<Inhabitant[]>([])
+  const [journalResidents, setJournalResidents] = useState<ResidentRecord[]>([])
+  /**
+   * A resident renamed or restyled in the Journal: its record (saved with the world), and its agent
+   * re-dressed and re-measured — the same look, so the same room for its body (space.ts). The
+   * player's own change: the world has something unsaved.
+   */
+  const editResident = useCallback(
+    (id: number, patch: { name?: string; look?: Look }) => {
+      editResidentIn(game, viewport.current?.agents() ?? [], id, patch, bodyFor)
+      setJournalResidents(game.residents.map(copyResident))
+    },
+    [game],
+  )
   const [journalName, setJournalName] = useState('Untitled world')
   const [photo, setPhoto] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -324,10 +342,11 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const nextToast = useRef(0)
   const wasMerged = useRef(false)
   const wasGoal = useRef(false)
-  const say = useCallback((text: string) => {
+  const say = useCallback((text: string, action?: Toast['action']) => {
     const id = nextToast.current++
-    setToasts((t) => [...t.slice(-2), { id, text }])
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4800)
+    setToasts((t) => [...t.slice(-2), { id, text, action }])
+    // One with a button stays a little longer: time to reach for it.
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 9000 : 4800)
   }, [])
 
   const onReport = useCallback(
@@ -346,8 +365,8 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       if (placedSeen.current !== null && r.placed > placedSeen.current) send({ type: 'block_placed' })
       placedSeen.current = r.placed
       send({ type: 'growth', cells: r.grown, step: r.step })
-      const woke = game.residents.filter((x) => x.awakenedAt !== null).sort((p, q) => p.awakenedAt! - q.awakenedAt!)[0]
-      if (woke) send({ type: 'inhabitant_awakened', id: woke.id, name: nameFor(game.seed, woke.id) })
+      const woke = game.residents.filter((x) => x.awakenedAt !== null && x.origin !== 'settler').sort((p, q) => p.awakenedAt! - q.awakenedAt!)[0]
+      if (woke) send({ type: 'inhabitant_awakened', id: woke.id, name: residentName(game, woke.id) })
       const keys = r.events.map((e) => `${e.step}|${e.text}`)
       // The first report (a fresh or loaded world) says nothing about its history.
       if (!seen.current) {
@@ -418,7 +437,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     (events: WorldEvent[], offered: boolean) => {
       for (const e of events) {
         if (e.quiet) continue
-        if (e.key === 'first-crossing' && e.inhabitant !== undefined) setCrossing({ id: e.inhabitant, name: e.name ?? nameFor(game.seed, e.inhabitant) })
+        if (e.key === 'first-crossing' && e.inhabitant !== undefined) setCrossing({ id: e.inhabitant, name: e.name ?? residentName(game, e.inhabitant) })
         if (e.type === 'discovery') offerHint('mutation', e.structure)
         // A season offered as a moment says its hint on the same card (offer); otherwise on its own.
         if (e.type === 'season' && !(offered && suggestible(e))) offerHint('season')
@@ -442,6 +461,13 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       }
       // Someone woke: said once, in the game's own voice — not every tick, and not for one already up.
       for (const e of events) if (e.type === 'inhabitant_awakened' && !e.quiet && e.key !== 'first-awakening') say(`${e.name} woke up!`)
+      // A newcomer settled: said once (the chronicle keys it by number, and a reopened world's are quiet),
+      // with a button to look at them — never a card that stops the game.
+      for (const e of events) {
+        if (e.type !== 'inhabitant_settled' || e.quiet || e.key === 'first-settlement' || e.inhabitant === undefined) continue
+        const id = e.inhabitant
+        say(`A new neighbour! ${e.name} has found a home in your world.`, { label: 'Look', run: () => void viewport.current?.focus({ kind: 'inhabitant', id }) })
+      }
     },
     [offer, say, milestones],
   )
@@ -498,7 +524,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     return `${s.season.name} · Year ${s.year}`
   }
   const describe = (framed: { structure?: number; inhabitant?: number }) => {
-    if (framed.inhabitant !== undefined) return nameFor(game.seed, framed.inhabitant)
+    if (framed.inhabitant !== undefined) return residentName(game, framed.inhabitant)
     const l = game.living.find((x) => x.id === framed.structure)
     return l ? `The ${KIND_TITLES[l.kind].toLowerCase()}` : ''
   }
@@ -507,7 +533,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     if (!api) throw new Error('The camera isn’t ready yet.')
     const shot = await api.capture(2400)
     const e = photoFor.current
-    const base = e ? eventCaption(e) : { title: framed.inhabitants.length ? `${nameFor(game.seed, framed.inhabitants[0])} in ${seasonAt(game.sim.step).season.name.toLowerCase()}` : 'A day in Wildform', caption: '' }
+    const base = e ? eventCaption(e) : { title: framed.inhabitants.length ? `${residentName(game, framed.inhabitants[0])} in ${seasonAt(game.sim.step).season.name.toLowerCase()}` : 'A day in Wildform', caption: '' }
     setDraft({
       ...shot,
       source: 'photo',
@@ -679,7 +705,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
   const startStory = useCallback(
     (then: boolean) => {
       // Its third card looks at the spot if one has been found by then (the search runs meanwhile), else at both buildings.
-      const sleepers = game.residents.filter((r) => r.awakenedAt === null).length
+      const sleepers = game.residents.filter((r) => r.awakenedAt === null && r.origin !== 'settler').length
       setStory({ scenes: storyScenes(sleepers, sleepers > 0, game.buildingCount), i: 0, then })
     },
     [game],
@@ -782,7 +808,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
       api.focus({ kind: 'wide' }, 0)
       api.focus({ kind: 'overview' }, 6)
     } else if (view === 'nest') {
-      const r = spot?.resident ?? game.residents.find((x) => x.awakenedAt === null)?.id
+      const r = spot?.resident ?? game.residents.find((x) => x.awakenedAt === null && x.origin !== 'settler')?.id
       if (r !== undefined) api.focus({ kind: 'nest', resident: r }, 3)
     } else if (view === 'spot' && spot) api.focus({ kind: 'cell', cell: spot.cell }, 2.5)
     else api.focus({ kind: 'overview' }, 3)
@@ -1227,6 +1253,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
           className="game-chip"
           onClick={() => {
             setJournalAgents([...(viewport.current?.agents() ?? [])])
+            setJournalResidents(game.residents.map(copyResident))
             setJournalName(session.current?.name ?? 'Untitled world')
             setJournalOpen(true)
           }}
@@ -1263,6 +1290,8 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
           worldName={journalName}
           seed={game.seed}
           agents={journalAgents}
+          residents={journalResidents}
+          onEditResident={editResident}
           onClose={() => setJournalOpen(false)}
           waiting={moments.tray.map((m) => ({ id: m.event.id, title: eventCaption(m.event).title, when: `${m.event.season} · Year ${m.event.year}`, photo: m.moment!.blob }))}
           onKeepWaiting={(id) => {
@@ -1281,7 +1310,7 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
         <SetupCard
           kind={setup.kind}
           plan={setup.plan}
-          sleepers={game.residents.filter((r) => r.awakenedAt === null).length}
+          sleepers={game.residents.filter((r) => r.awakenedAt === null && r.origin !== 'settler').length}
           onKind={(k) => chooseStart(k)}
           onRegenerate={() => chooseStart('guided', true)}
           onBegin={beginWorld}
@@ -1307,8 +1336,13 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
 
       <div className="game-toasts" aria-live="polite">
         {toasts.map((t) => (
-          <p key={t.id} className="game-toast">
+          <p key={t.id} className={`game-toast${t.action ? ' has-action' : ''}`}>
             {t.text}
+            {t.action && (
+              <button type="button" className="game-toast-action" onClick={t.action.run}>
+                {t.action.label}
+              </button>
+            )}
           </p>
         ))}
       </div>

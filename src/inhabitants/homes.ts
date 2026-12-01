@@ -6,8 +6,9 @@ import { TOWN_SCALE } from '../build/townBuilding'
 import { GLASS, LEDGE } from '../green/building'
 import { seeded, spawn, type Inhabitant } from './agent'
 import type { Look } from './look'
+import { traitsFor, type Traits } from './mind'
 import type { NavGraph } from './nav'
-import { currentBody, fits } from './space'
+import { currentBody, fits, type Body } from './space'
 
 /**
  * Homes, nests and waking: where a world's inhabitants come from.
@@ -29,10 +30,17 @@ import { currentBody, fits } from './space'
  * never puts it back to sleep.
  *
  * What a world keeps of them (game.ts' `residents`, saved with it): each one's
- * number, home and nest, the step it woke, and the designed look it wears if the
- * world was made with any (`dress`). Everything else about one — its name
- * (journal/names.ts), its coat when it has no look, its nature (mind.ts) — comes
- * from the world's seed and its number, as it always has, so it is the same every load.
+ * number, home and nest, the step it woke, the look it wears, its name and its
+ * nature. A world saved before names and natures were kept has neither, and they
+ * come from the world's seed and its number (journal/names.ts, mind.ts), as they
+ * always did — the same every load.
+ *
+ * Two ways to join a world, kept apart:
+ * - **Waking** (here): one of the four originals, asleep in its nest since the
+ *   world began, becomes active. `origin: 'original'`.
+ * - **Settlement** (settlement.ts): a new resident arrives from elsewhere, in a
+ *   pod of its own, when a habitat has developed for it. `origin: 'settler'`. A
+ *   new record, never an existing one changing state.
  */
 
 /** Inhabitants per home building. Two homes in the lawn scenario: four in all. */
@@ -59,19 +67,84 @@ export const WAKE_GAP = 1.5
  */
 export const WAKE_BEATS = { stir: 0, stretch: 0.8, perk: 1.2, peek: 1.6, step: 2.0, look: 2.8, done: WAKE_SECONDS }
 
-export type Life = 'dormant' | 'waking' | 'awake'
-export const LIFE_NAMES: Record<Life, string> = { dormant: 'Asleep in its nest', waking: 'Waking up', awake: 'Awake' }
+/** `arriving`: a settler's pod coming down and opening (settlement.ts) — never an original. */
+export type Life = 'dormant' | 'waking' | 'arriving' | 'awake'
+export const LIFE_NAMES: Record<Life, string> = { dormant: 'Asleep in its nest', waking: 'Waking up', arriving: 'Arriving', awake: 'Awake' }
 
-/** A nest: where it is, on which building, and which way the wall it hangs on faces. */
-export type NestRecord = { id: string; home: number; pos: V3; normal: V3 }
-/** An inhabitant as a world keeps it. `awakenedAt`: the step it finished waking, or null while asleep. */
+/**
+ * A nest: where it is, on which building, and which way the wall it hangs on faces. `kind`: an
+ * original's nest, or the pod a settler arrived in (absent: a nest); `seed`: what shapes a pod.
+ */
+export type NestRecord = { id: string; home: number; pos: V3; normal: V3; kind?: 'nest' | 'pod'; seed?: number }
+
+/** How a settler came (settlement.ts): kept with it, so the same record draws the same creature. */
+export type Arrival = {
+  /** The step it settled, and that step's season and year. */
+  step: number
+  season: string
+  year: number
+  /** The seed its look, name and nature were generated from, and the generator's version. */
+  seed: number
+  generator: number
+  /** The look it arrived with: what "Restore" puts back, whatever the player changed since. */
+  look: Look
+  /** Generated from the design grammar, or one of the player's designs marked In the game. */
+  via: 'generated' | 'design'
+}
+
+/** An inhabitant as a world keeps it. `awakenedAt`: the step it finished waking (or emerging), or null while asleep. */
 export type ResidentRecord = {
   id: number
   home: number
   nest: NestRecord
   awakenedAt: number | null
-  /** The designed look it wears (Creature Design), saved with the world; none in older worlds: its coat. */
+  /** The look it wears, saved with the world, the player's changes included; none in older worlds: its coat. */
   look?: Look
+  /** The look it began this world with — its design, or a settler's generated one: what Restore puts back. */
+  firstLook?: Look
+  /** Its name, as the player may have changed it; none in older worlds: journal/names.ts' seeded one. */
+  name?: string
+  /** One of the four the world began with, or a settler. Absent (older worlds): an original. */
+  origin?: 'original' | 'settler'
+  /** Its nature, kept; none in older worlds: from the world's seed and its number (`natureOf`). */
+  traits?: Traits
+  /** A settler's arrival. */
+  arrival?: Arrival
+}
+
+export const isSettler = (r: ResidentRecord) => r.origin === 'settler'
+
+/**
+ * A resident renamed or restyled by the player (the Journal's inhabitant book): its record — saved
+ * with the world — and its agent, re-dressed (a new look object, which the view re-dresses by) and
+ * given the room its new look measures (`body`, from `measure`). The player's own change.
+ */
+export function editResident(game: BuildGame, agents: readonly Inhabitant[], id: number, patch: { name?: string; look?: Look }, measure?: (look: Look) => Body) {
+  const r = game.residents.find((x) => x.id === id)
+  if (!r) return
+  if (patch.name !== undefined) {
+    r.name = patch.name.slice(0, 32)
+    if (r.look) r.look = { ...r.look, name: r.name }
+  }
+  if (patch.look) r.look = { ...patch.look, name: r.name ?? patch.look.name }
+  const a = agents.find((x) => x.id === id)
+  if (a && r.look) {
+    a.look = r.look
+    if (measure) a.body = measure(r.look)
+  }
+  game.changes++
+}
+
+/** A resident's record copied through, nothing shared: how a world saves and loads one. */
+export function copyResident(r: ResidentRecord): ResidentRecord {
+  return {
+    ...r,
+    nest: { ...r.nest, pos: [...r.nest.pos], normal: [...r.nest.normal] },
+    ...(r.look ? { look: { ...r.look } } : {}),
+    ...(r.firstLook ? { firstLook: { ...r.firstLook } } : {}),
+    ...(r.traits ? { traits: { ...r.traits } } : {}),
+    ...(r.arrival ? { arrival: { ...r.arrival, look: { ...r.arrival.look } } } : {}),
+  }
 }
 
 /** A home building: the scenario's locked blocks joined face to face, by town index. */
@@ -158,7 +231,7 @@ const solidAt = (town: Town, p: V3) => {
  * If a home has no ledge (one storey), the foot of its walls; the caller has
  * a last fallback after that.
  */
-function candidates(game: BuildGame, home: Home, ledge: boolean): number[] {
+export function nestSites(game: BuildGame, home: Home, ledge: boolean): number[] {
   const b = game.building
   const out: number[] = []
   const N = ledge ? game.surface.baseCount : 0
@@ -182,7 +255,7 @@ function candidates(game: BuildGame, home: Home, ledge: boolean): number[] {
 }
 
 /** A nest's seat for a wall cell: on the storey line (or the lawn), out from the wall by the pod's depth. */
-function seatOf(p: V3, n: V3, ledge: boolean): V3 {
+export function seatOf(p: V3, n: V3, ledge: boolean): V3 {
   const y = ledge ? Math.round(p[1] / S) * S : 0
   return [p[0] + n[0] * 0.45, y, p[2] + n[2] * 0.45]
 }
@@ -208,10 +281,10 @@ export function placeNests(game: BuildGame, homes: Home[], perHome = PER_HOME, a
     }
     const taken = [...avoid.map((x) => x.pos), ...out.map((x) => x.pos)]
     let ledge = true
-    let pool = candidates(game, home, true)
+    let pool = nestSites(game, home, true)
     if (!pool.length) {
       ledge = false
-      pool = candidates(game, home, false)
+      pool = nestSites(game, home, false)
     }
     const scored = pool
       // Lower storeys a little preferred: the green climbs from the lawn, so it reaches them first.
@@ -260,7 +333,11 @@ export function nestHolds(game: BuildGame, nest: NestRecord, homes: Home[]): boo
 }
 const town3 = ([x, y, z]: [number, number, number]) => x >= 0 && x < W && y >= 0 && y < H && z >= 0 && z < D
 
-/** A new world's residents: `PER_HOME` per home, numbered home by home, each in its own nest. */
+/**
+ * A new world's residents: `PER_HOME` per home, numbered home by home, each in its own nest — the
+ * originals, in the original designs (`game.originals`: Moss, Lichen, Blossom and Bark as the
+ * player has them on Creature Design), each named for its design, its nature kept.
+ */
 export function residentsFor(game: BuildGame, perHome = PER_HOME): ResidentRecord[] {
   const homes = homesOf(game.town)
   const nests = placeNests(game, homes, perHome)
@@ -268,16 +345,19 @@ export function residentsFor(game: BuildGame, perHome = PER_HOME): ResidentRecor
   for (const home of homes) {
     nests
       .filter((n) => n.home === home.id)
-      .forEach((nest, k) => out.push({ id: home.id * perHome + k + 1, home: home.id, nest, awakenedAt: null }))
+      .forEach((nest, k) => {
+        const id = home.id * perHome + k + 1
+        out.push({ id, home: home.id, nest: { ...nest, kind: 'nest' }, awakenedAt: null, origin: 'original', traits: natureOf(game.seed, id) })
+      })
   }
-  return dress(out, game.cast(), game.seed)
+  return dress(out, game.originals(), game.seed)
 }
 
 /**
- * The world's residents in the player's designs (Creature Design's "In the game"): the cast
- * shuffled by the world's seed, so one world's residents are the same every time it is made
- * and a cast bigger than the residents shows different ones in different worlds; dealt in
- * turn, so a small cast is all there. No cast: no look, and each wears its coat as always.
+ * The originals in their designs: shuffled by the world's seed, so one world's residents are the
+ * same every time it is made, and which two live on which building differs from world to world;
+ * dealt in turn. Each takes its design's name. No designs (an Architecture specimen, a test that
+ * asks for none): no look and no name, and each wears its coat and its seeded name as always.
  */
 export function dress(residents: ResidentRecord[], cast: Look[], worldSeed: number): ResidentRecord[] {
   if (!cast.length) return residents
@@ -287,8 +367,14 @@ export function dress(residents: ResidentRecord[], cast: Look[], worldSeed: numb
     const j = Math.floor(rng() * (k + 1))
     ;[order[k], order[j]] = [order[j], order[k]]
   }
-  return residents.map((r, k) => ({ ...r, look: { ...cast[order[k % order.length]] } }))
+  return residents.map((r, k) => {
+    const look = { ...cast[order[k % order.length]] }
+    return { ...r, look, firstLook: { ...look }, name: look.name }
+  })
 }
+
+/** The nature an original has always had: seeded by the world and its number, as `spawn` makes it. */
+export const natureOf = (worldSeed: number, id: number): Traits => traitsFor(seeded(natureSeedOf(worldSeed, id) * 31 + 7))
 
 /**
  * The residents carried onto a changed town. A home that is gone (no locked
@@ -309,7 +395,7 @@ export function carryResidents(game: BuildGame, residents: ResidentRecord[]): Re
     const mine = holding.filter((n) => n.home === r.home)
     const [nest] = placeNests(game, [homes[r.home]], mine.length + 1, mine)
     if (!nest) return r
-    const moved = { ...r, nest: { ...nest, id: r.nest.id } }
+    const moved = { ...r, nest: { ...nest, id: r.nest.id, kind: r.nest.kind, seed: r.nest.seed } }
     holding.push(moved.nest)
     return moved
   })
@@ -353,11 +439,48 @@ function ageOf(game: BuildGame, cell: number): number {
 }
 
 /**
+ * The cells near a point, and every cell's age, worked out once for many habitat checks at a
+ * time (settlement.ts scores a few hundred places at once). The checks are `habitat`'s own; only
+ * the looking-up is faster — 0.22 ms a check scanning every cell, measured on a grown Play world.
+ */
+export type CellIndex = { near: (p: V3) => readonly number[]; age: Int32Array }
+
+export function cellIndex(game: BuildGame): CellIndex {
+  const b = game.building
+  const age = new Int32Array(b.count)
+  const buckets = new Map<string, number[]>()
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`
+  for (let i = 0; i < b.count; i++) {
+    age[i] = ageOf(game, i)
+    const k = key(Math.floor(b.px[i] / NEAR), Math.floor(b.py[i] / NEAR), Math.floor(b.pz[i] / NEAR))
+    let list = buckets.get(k)
+    if (!list) buckets.set(k, (list = []))
+    list.push(i)
+  }
+  return {
+    age,
+    near: (p) => {
+      const out: number[] = []
+      const cx = Math.floor(p[0] / NEAR)
+      const cy = Math.floor(p[1] / NEAR)
+      const cz = Math.floor(p[2] / NEAR)
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        const list = buckets.get(key(cx + dx, cy + dy, cz + dz))
+        if (list) out.push(...list)
+      }
+      // In cell order, as the full scan visits them: the nearest exit's tie-break is the same.
+      return out.sort((a, b) => a - b)
+    },
+  }
+}
+
+/**
  * Whether a dormant inhabitant can wake: read off the growth and the walkable
  * graph as they are, never a picture of coverage. `others`: where everyone
  * else is, or is stepping out to — a cell that close to someone is not free.
+ * `index`: the same answer, looked up faster (`cellIndex`).
  */
-export function habitat(game: BuildGame, nav: NavGraph, nest: NestRecord, others: V3[] = []): Habitat {
+export function habitat(game: BuildGame, nav: NavGraph, nest: NestRecord, others: V3[] = [], index?: CellIndex): Habitat {
   const b = game.building
   const seat = nest.pos
   const r = currentBody().radius
@@ -369,11 +492,14 @@ export function habitat(game: BuildGame, nav: NavGraph, nest: NestRecord, others
   let exit = -1
   let exitD = Infinity
   let size = 0
-  for (let i = 0; i < b.count; i++) {
+  const cells = index ? index.near(seat) : null
+  const n = cells ? cells.length : b.count
+  for (let k = 0; k < n; k++) {
+    const i = cells ? cells[k] : k
     const p: V3 = [b.px[i], b.py[i], b.pz[i]]
     const d = dist(p, seat)
     if (d > NEAR) continue
-    const age = ageOf(game, i)
+    const age = index ? index.age[i] : ageOf(game, i)
     if (age >= 0) green++
     if (age >= MATURE_STEPS) mature++
     if (d > EXIT_REACH || !nav.walkable[i]) continue
@@ -424,11 +550,13 @@ export function dormantAgent(r: ResidentRecord, worldSeed: number, epoch: number
   a.nextSide = [0, 1, 0]
   a.heading = [...r.nest.normal]
   a.stand = 0
-  a.why = 'Asleep in its nest'
+  a.why = r.nest.kind === 'pod' ? 'Asleep in its pod' : 'Asleep in its nest'
   a.life = 'dormant'
   a.home = r.home
   a.nest = r.nest
   a.look = r.look
+  // Its kept nature (every resident of a world made since natures were kept); else the seeded one, as before.
+  if (r.traits) a.traits = { ...r.traits }
   a.visits.clear()
   return a
 }
@@ -489,6 +617,47 @@ export function advanceWaking(a: Inhabitant, nav: NavGraph, dt: number): boolean
   return a.wake >= WAKE_SECONDS
 }
 
+/**
+ * A settler's arrival, in seconds: its pod drifting down from the forest's edge onto its seat,
+ * landing, opening, then the newcomer coming out — waking's last beats (`WAKE_BEATS` from
+ * `perk`: a peek, the step onto the green, a look round), so it moves exactly as a waker does.
+ * Drawn by nestMesh.ts (the pod) and inhabitantMesh.ts (the newcomer, hidden until `emerge`).
+ */
+export const ARRIVE_BEATS = { fall: 0, land: 1.6, open: 2.1, emerge: 2.6, done: 2.6 + WAKE_SECONDS - WAKE_BEATS.perk }
+
+/** Starts a settler's arrival: it will step out of its pod onto `exit` (a cell its habitat check found). */
+export function beginArriving(a: Inhabitant, exit: number) {
+  a.life = 'arriving'
+  a.arrive = 0
+  a.wake = WAKE_BEATS.perk
+  a.exitCell = exit
+  a.why = 'Arriving: its pod is coming down'
+}
+
+/**
+ * One frame of an arrival. The pod's part is only drawn; the newcomer is in it, off the graph.
+ * From `emerge` it is waking's motion exactly (`advanceWaking`), stepping out onto a cell the
+ * graph has — and if that cell is gone (withered, built over), it settles into its pod asleep,
+ * and the ordinary waking rule brings it out when there is green to step onto: never a creature
+ * put somewhere it can't stand. True when it is out: `finishWaking` hands it over.
+ */
+export function advanceArriving(a: Inhabitant, nav: NavGraph, dt: number): boolean {
+  a.arrive += dt
+  if (a.arrive < ARRIVE_BEATS.emerge) {
+    const exit = a.exitCell
+    if (exit < 0 || exit >= nav.building.count || !nav.walkable[exit]) {
+      a.arrive = -1
+      a.wake = WAKE_BEATS.perk
+      return advanceWaking(a, nav, 0)
+    }
+    a.wake = WAKE_BEATS.perk
+    return false
+  }
+  const done = advanceWaking(a, nav, dt)
+  if (a.life === 'dormant') a.arrive = -1
+  return done
+}
+
 /** Done waking: on the graph, knowing its region, idle — the mind and the state machine take it from here. */
 export function finishWaking(a: Inhabitant, nav: NavGraph) {
   const exit = a.exitCell
@@ -506,6 +675,7 @@ export function finishWaking(a: Inhabitant, nav: NavGraph) {
   a.life = 'awake'
   a.wake = -1
   a.exitCell = -1
+  a.arrive = -1
   a.behavior = 'idle'
   a.age = 0
   a.wait = 0.8

@@ -6,7 +6,7 @@ import { standingOn, type Inhabitant } from '../inhabitants/agent'
 import type { NavGraph } from '../inhabitants/nav'
 import { onNetwork, rescueStatus } from '../inhabitants/rescue'
 import { JOURNAL_VERSION, type EventType, type WorldEvent } from './model'
-import { nameFor } from './names'
+import { residentName } from './names'
 
 /**
  * Watches a world and says what happened in it — the one source of the
@@ -98,8 +98,9 @@ export class Chronicle {
       const e = this.event(game, 'connection', 'connection', { quiet: true })
       if (e) out.push(e)
     }
-    // Already awake when the world was opened: real, but not seen happening.
+    // Already awake (or arrived) when the world was opened: real, but not seen happening.
     out.push(...this.wakings(game, true))
+    out.push(...this.settlings(game, true))
     const s = seasonAt(game.sim.step)
     this.seasonIndex = s.index
     // Seasons already reached (the first year's, up to now) count as seen, quietly — not recorded:
@@ -122,11 +123,29 @@ export class Chronicle {
   private wakings(game: BuildGame, quiet: boolean): WorldEvent[] {
     const out: WorldEvent[] = []
     for (const r of [...game.residents].sort((a, b) => (a.awakenedAt ?? 0) - (b.awakenedAt ?? 0) || a.id - b.id)) {
-      if (r.awakenedAt === null) continue
-      const extra: Partial<WorldEvent> = { inhabitant: r.id, name: nameFor(game.seed, r.id), home: r.home, nest: r.nest.id, step: r.awakenedAt, quiet }
+      // A settler didn't wake: it arrived (`settlings`).
+      if (r.awakenedAt === null || r.origin === 'settler') continue
+      const extra: Partial<WorldEvent> = { inhabitant: r.id, name: residentName(game, r.id), home: r.home, nest: r.nest.id, step: r.awakenedAt, quiet }
       const own = this.event(game, `inh:${r.id}:awakened`, 'inhabitant_awakened', extra)
       if (own) out.push(own)
       const first = this.event(game, 'first-awakening', 'inhabitant_awakened', extra)
+      if (first) out.push(first)
+    }
+    return out
+  }
+
+  /**
+   * The settlers out of their pods and not yet recorded: one event each — keyed by its number, so a
+   * rename later doesn't make it new, and a reopened world doesn't replay it — and the world's first.
+   */
+  private settlings(game: BuildGame, quiet: boolean): WorldEvent[] {
+    const out: WorldEvent[] = []
+    for (const r of [...game.residents].sort((a, b) => (a.awakenedAt ?? 0) - (b.awakenedAt ?? 0) || a.id - b.id)) {
+      if (r.origin !== 'settler' || r.awakenedAt === null) continue
+      const extra: Partial<WorldEvent> = { inhabitant: r.id, name: residentName(game, r.id), home: r.home, nest: r.nest.id, step: r.awakenedAt, quiet }
+      const own = this.event(game, `inh:${r.id}:settled`, 'inhabitant_settled', extra)
+      if (own) out.push(own)
+      const first = this.event(game, 'first-settlement', 'inhabitant_settled', extra)
       if (first) out.push(first)
     }
     return out
@@ -160,19 +179,21 @@ export class Chronicle {
       for (const r of game.rescues) {
         if (this.seen.has(`rescue:${r.id}`)) continue
         if (rescueStatus(game, nav, r, net).state !== 'connected') continue
-        push(this.event(game, `rescue:${r.id}`, 'rescue', { inhabitant: r.inhabitant, name: nameFor(game.seed, r.inhabitant) }))
+        push(this.event(game, `rescue:${r.id}`, 'rescue', { inhabitant: r.inhabitant, name: residentName(game, r.inhabitant) }))
       }
     }
 
     // Wakings: each inhabitant's once, dated by the step it finished waking (homes.ts), and the world's first.
     for (const e of this.wakings(game, false)) push(e)
+    // Settlings: each newcomer's once, when it is out of its pod (settlement.ts), and the world's first.
+    for (const e of this.settlings(game, false)) push(e)
 
     // Each inhabitant's firsts.
     if (nav) {
       for (const a of agents) {
         if (a.cell < 0 || a.cell >= nav.building.count) continue
         const on = standingOn(a, nav)
-        const name = nameFor(game.seed, a.id)
+        const name = residentName(game, a.id)
         // First seen: where it is now. Possibly on a structure, not a building — then its first
         // building is the first one it steps onto. (Waiting for a building before tracking at all,
         // as this first did, lost every visit by an inhabitant that spawned on a bridge.)
@@ -206,7 +227,7 @@ const townIndex = ([x, y, z]: [number, number, number]) => Town.index(x, y, z)
 /** Whether an event is worth suggesting a postcard for: the world's milestones, not every inhabitant's first. */
 export function suggestible(e: WorldEvent): boolean {
   if (e.quiet) return false
-  return e.type === 'connection' || e.type === 'season' || e.type === 'discovery' || e.type === 'rescue' || (e.type === 'crossing' && e.key === 'first-crossing') || e.key === 'first-awakening'
+  return e.type === 'connection' || e.type === 'season' || e.type === 'discovery' || e.type === 'rescue' || (e.type === 'crossing' && e.key === 'first-crossing') || e.key === 'first-awakening' || e.key === 'first-settlement'
 }
 
 /** A title and caption for an event, from authored templates and its own data. Editable afterwards. */
@@ -225,6 +246,8 @@ export function eventCaption(e: WorldEvent): { title: string; caption: string } 
       return { title: 'A little help goes a long way.', caption: `${e.name} walked home over the Spreader it was given.` }
     case 'inhabitant_awakened':
       return { title: `${e.name} woke up!`, caption: 'Out of its nest, and into the green.' }
+    case 'inhabitant_settled':
+      return { title: 'Someone new has moved in!', caption: `${e.name} found a home in your world.` }
     default:
       return { title: 'A moment worth remembering', caption: '' }
   }

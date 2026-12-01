@@ -583,3 +583,53 @@ export function buildField(game: BuildGame, values: Float32Array, lo: string, hi
   const all = Array.from({ length: game.building.count }, (_, i) => i)
   return cellTiles(game, all, (i, c) => c.copy(a).lerp(b, Math.max(0, Math.min(1, values[i]))), mat(key, tileMaterial))
 }
+
+// --- settlement (inhabitants/settlement.ts) ---
+
+/** What a site's verdict is drawn in: the best (cyan), valid (green), or the kind of check that failed first. */
+export const SETTLEMENT_COLOURS = {
+  best: '#7dd3fc',
+  valid: '#5fbf5a',
+  /** Not enough green: growth near it, established leaves. */
+  green: '#e0c548',
+  /** Nowhere to step out: a walkable cell, room for a body, a region, nobody there. */
+  walk: '#d9644e',
+  /** Too close, too crowded, or no room on its green for one more. */
+  space: '#c7a6d9',
+}
+
+export type SiteVerdict = keyof typeof SETTLEMENT_COLOURS
+export function siteVerdict(s: { missing: string | null }, best: boolean): SiteVerdict {
+  if (best) return 'best'
+  if (s.missing === null) return 'valid'
+  if (s.missing === 'greenery' || s.missing === 'mature') return 'green'
+  if (s.missing === 'spacing' || s.missing === 'crowd' || s.missing === 'capacity') return 'space'
+  return 'walk'
+}
+
+/**
+ * Every place a settler's pod could hang, as settlement scores it: a ring on its seat and a short
+ * stalk up from it, coloured by verdict; the best site's exit (a line to the cell it would step
+ * onto) and its crowd radius; and the pods already there, ringed.
+ */
+export function buildSettlement(report: { sites: { seat: V3; normal: V3; missing: string | null; cell: number; habitat: { exit: number } }[]; best: { cell: number; seat: V3; habitat: { exit: number } } | null }, nav: NavGraph | null, crowdRadius: number, pods: V3[], mat: Mat): THREE.Object3D {
+  const group = new THREE.Group()
+  const by: Record<SiteVerdict, number[]> = { best: [], valid: [], green: [], walk: [], space: [] }
+  for (const s of report.sites) {
+    const v = siteVerdict(s, report.best?.cell === s.cell)
+    const out = by[v]
+    ringPoints(out, [s.seat[0], s.seat[1] + 0.05, s.seat[2]], [0, 1, 0], v === 'best' ? 0.55 : 0.35, 20)
+    out.push(s.seat[0], s.seat[1], s.seat[2], s.seat[0] + s.normal[0] * 0.3, s.seat[1] + (v === 'best' ? 1.6 : 0.8), s.seat[2] + s.normal[2] * 0.3)
+  }
+  const best = report.best
+  if (best && nav && best.habitat.exit >= 0) {
+    const e = nav.pos(best.habitat.exit)
+    by.best.push(best.seat[0], best.seat[1] + 0.3, best.seat[2], e[0], e[1] + 0.2, e[2])
+    ringPoints(by.best, [best.seat[0], best.seat[1] + 0.05, best.seat[2]], [0, 1, 0], crowdRadius, 64)
+  }
+  for (const k of Object.keys(by) as SiteVerdict[]) if (by[k].length) group.add(segments(by[k], mat(`settle-${k}`, () => lineMaterial(SETTLEMENT_COLOURS[k], k === 'best' ? 1 : 0.85))))
+  const podRings: number[] = []
+  for (const p of pods) ringPoints(podRings, [p[0], p[1] + 0.05, p[2]], [0, 1, 0], 0.8, 28)
+  if (podRings.length) group.add(segments(podRings, mat('settle-pods', () => lineMaterial('#f4a3d6', 0.9))))
+  return group
+}

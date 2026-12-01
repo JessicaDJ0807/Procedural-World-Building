@@ -1,4 +1,6 @@
-import { LIFE_NAMES } from '../inhabitants/homes'
+import { LIFE_NAMES, type ResidentRecord } from '../inhabitants/homes'
+import { LookControls } from '../inhabitants/LookControls'
+import { homeName } from './wording'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ENTRIES } from '../architecture/entries'
 import { KIND_TITLES, type Kind } from '../build/living'
@@ -23,13 +25,17 @@ type Section = 'postcards' | 'inhabitants' | 'architecture'
 /** A moment the game offered and the player let wait: kept for this visit only, to keep now or let go. */
 export type WaitingMoment = { id: string; title: string; when: string; photo: Blob }
 
-export function Journal({ world, worldName, seed, agents, onClose, onChanged, waiting = [], onKeepWaiting, onLetGo }: {
+export function Journal({ world, worldName, seed, agents, residents = [], onEditResident, onClose, onChanged, waiting = [], onKeepWaiting, onLetGo }: {
   /** The world being played: its journal key, name and seed (inhabitants' names). */
   world: string
   worldName: string
   seed: number
   /** Its inhabitants now, for names, natures and what they are doing. */
   agents: Inhabitant[]
+  /** Its residents as the world keeps them (homes.ts): names, origins, arrivals, looks. */
+  residents?: ResidentRecord[]
+  /** A resident renamed or restyled in the book: the world changes with it. */
+  onEditResident?: (id: number, patch: { name?: string; look?: Look }) => void
   onClose: () => void
   /** A postcard was edited or deleted. */
   onChanged?: () => void
@@ -122,7 +128,7 @@ export function Journal({ world, worldName, seed, agents, onClose, onChanged, wa
         <div className="journal-page">
           {section === 'postcards' && current && waiting.length > 0 && <Waiting moments={waiting} onKeep={onKeepWaiting} onLetGo={onLetGo} />}
           {section === 'postcards' && <Postcards cards={cards} onOpen={setOpen} />}
-          {section === 'inhabitants' && <Inhabitants events={events} cards={cards} agents={current ? agents : []} seed={current ? seed : null} onOpen={setOpen} />}
+          {section === 'inhabitants' && <Inhabitants events={events} cards={cards} agents={current ? agents : []} residents={current ? residents : []} seed={current ? seed : null} onOpen={setOpen} onEdit={current ? onEditResident : undefined} />}
           {section === 'architecture' && <Architecture events={events} cards={cards} onOpen={setOpen} />}
         </div>
         <footer className="journal-foot">
@@ -434,16 +440,23 @@ function Portrait({ id, look }: { id: number; look?: Look }) {
   )
 }
 
-function Inhabitants({ events, cards, agents, seed, onOpen }: { events: WorldEvent[]; cards: Postcard[]; agents: Inhabitant[]; seed: number | null; onOpen: (c: Postcard) => void }) {
+function Inhabitants({ events, cards, agents, residents, seed, onOpen, onEdit }: { events: WorldEvent[]; cards: Postcard[]; agents: Inhabitant[]; residents: ResidentRecord[]; seed: number | null; onOpen: (c: Postcard) => void; onEdit?: (id: number, patch: { name?: string; look?: Look }) => void }) {
   // Everyone the journal knows: living now, or remembered.
-  const ids = [...new Set([...agents.map((a) => a.id), ...events.filter((e) => e.inhabitant !== undefined).map((e) => e.inhabitant!)])].sort((a, b) => a - b)
+  const ids = [...new Set([...residents.map((r) => r.id), ...agents.map((a) => a.id), ...events.filter((e) => e.inhabitant !== undefined).map((e) => e.inhabitant!)])].sort((a, b) => a - b)
   const [picked, setPicked] = useState<number | null>(ids[0] ?? null)
+  const [editing, setEditing] = useState(false)
   if (!ids.length) return <p className="journal-empty">No inhabitants in this world: they live in nests on the scenario’s buildings, and this one has none.</p>
   const id = picked !== null && ids.includes(picked) ? picked : ids[0]
   const a = agents.find((x) => x.id === id)
-  const name = seed !== null ? nameFor(seed, id) : (events.find((e) => e.inhabitant === id && e.name)?.name ?? `Inhabitant ${id}`)
+  const record = residents.find((r) => r.id === id)
+  // Its kept name, else (older worlds) its seeded one, else the name it had when last remembered.
+  const nameOf = (i: number) => residents.find((r) => r.id === i)?.name ?? (seed !== null ? nameFor(seed, i) : (events.find((e) => e.inhabitant === i && e.name)?.name ?? `Inhabitant ${i}`))
+  const name = nameOf(id)
+  const lookOf = (i: number) => residents.find((r) => r.id === i)?.look ?? agents.find((x) => x.id === i)?.look
   const temper: Temper = a ? temperOf(a.traits) : 'easygoing'
-  const mine = events.filter((e) => e.inhabitant === id && e.key !== 'first-crossing' && e.key !== 'first-awakening')
+  const mine = events.filter((e) => e.inhabitant === id && e.key !== 'first-crossing' && e.key !== 'first-awakening' && e.key !== 'first-settlement')
+  const origin = !record ? null : record.origin === 'settler' ? `A newcomer — arrived ${record.arrival ? `in ${record.arrival.season}, Year ${record.arrival.year}` : 'later'}, in a seed pod on ${homeName(record.home)}.` : `One of the originals — home on ${homeName(record.home)}, where its nest is.`
+  const restore = record?.firstLook ?? record?.arrival?.look
   const theirCards = cards.filter((c) => c.inhabitants.includes(id))
   return (
     <div className="journal-inhabitants">
@@ -451,17 +464,19 @@ function Inhabitants({ events, cards, agents, seed, onOpen }: { events: WorldEve
         {ids.map((i) => (
           <li key={i}>
             <button type="button" role="option" aria-selected={i === id} className={i === id ? 'is-active' : ''} onClick={() => setPicked(i)}>
-              <Portrait id={i} look={agents.find((a) => a.id === i)?.look} />
-              <span>{seed !== null ? nameFor(seed, i) : (events.find((e) => e.inhabitant === i && e.name)?.name ?? `#${i}`)}</span>
+              <Portrait id={i} look={lookOf(i)} />
+              <span>{nameOf(i)}</span>
+              {residents.find((r) => r.id === i)?.origin === 'settler' && <span className="journal-new" title="Arrived after the world began">new</span>}
             </button>
           </li>
         ))}
       </ul>
       <article className="journal-memory">
         <header>
-          <Portrait id={id} look={agents.find((a) => a.id === id)?.look} />
+          <Portrait id={id} look={lookOf(id)} />
           <div>
             <h3>{name}’s adventures</h3>
+            {origin && <p className="journal-origin">{origin}</p>}
             <p>{a ? TEMPER_TEXT[temper] : 'Not here now — remembered from earlier.'}</p>
             {a && (
               <p className="journal-now">
@@ -470,6 +485,21 @@ function Inhabitants({ events, cards, agents, seed, onOpen }: { events: WorldEve
             )}
           </div>
         </header>
+        {record && onEdit && (
+          <details className="journal-customise" open={editing} onToggle={(e) => setEditing((e.target as HTMLDetailsElement).open)}>
+            <summary>Rename or restyle {name}</summary>
+            <label className="looks-name">
+              <span>Name</span>
+              <input value={record.name ?? name} maxLength={32} onChange={(e) => onEdit(id, { name: e.target.value })} />
+            </label>
+            {record.look && <LookControls look={record.look} update={(patch) => onEdit(id, { look: { ...record.look!, ...patch } })} />}
+            {restore && (
+              <button type="button" className="journal-restore" onClick={() => onEdit(id, { look: { ...restore, name: record.name ?? name } })}>
+                Restore the look it {record.origin === 'settler' ? 'arrived' : 'began'} with
+              </button>
+            )}
+          </details>
+        )}
         {mine.length ? (
           <ol className="journal-memories">
             {mine.map((e) => (
@@ -509,7 +539,7 @@ function Architecture({ events, cards, onOpen }: { events: WorldEvent[]; cards: 
   const kind = picked ?? [...found.keys()][0] ?? null
   const entry = ENTRIES.find((x) => x.kind === kind)
   const instances = events.filter((e) => e.type === 'structure' && e.kind === kind)
-  const world = events.filter((e) => e.type === 'connection' || e.type === 'season' || e.key === 'first-awakening')
+  const world = events.filter((e) => e.type === 'connection' || e.type === 'season' || e.key === 'first-awakening' || e.key === 'first-settlement')
   return (
     <div className="journal-architecture">
       <ul className="journal-forms" aria-label="Living architecture">

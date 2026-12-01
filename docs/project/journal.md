@@ -135,8 +135,8 @@ Everything is versioned (`JOURNAL_VERSION`, now 1) and keyed by world
 | Field | Meaning |
 | --- | --- |
 | `id` | `${world}\|${key}`: unique across every world on the device |
-| `key` | Deterministic per world: `connection`, `season:2`, `structure:4`, `discovery:bridge`, `rescue:1`, `inh:3:visit:balcony`, `inh:3:cross`, `first-crossing`, `inh:3:reach`, `inh:3:awakened`, `first-awakening` |
-| `type` | `connection` · `season` · `discovery` · `structure` · `crossing` · `reach` · `visit` · `rescue` · `inhabitant_awakened` |
+| `key` | Deterministic per world: `connection`, `season:2`, `structure:4`, `discovery:bridge`, `rescue:1`, `inh:3:visit:balcony`, `inh:3:cross`, `first-crossing`, `inh:3:reach`, `inh:3:awakened`, `first-awakening`, `inh:5:settled`, `first-settlement` |
+| `type` | `connection` · `season` · `discovery` · `structure` · `crossing` · `reach` · `visit` · `rescue` · `inhabitant_awakened` · `inhabitant_settled` |
 | `step`, `season`, `year` | When it happened in the world; for a structure, when it formed |
 | `at` | When it was recorded, in wall-clock time |
 | `inhabitant`, `name` | Whose memory, if anyone's, with the name it had |
@@ -228,6 +228,7 @@ already tracks:
 | `inh:id:cross`, `first-crossing` | An inhabitant reaching another building after walking a structure since it left the last |
 | `inh:id:reach` | An inhabitant on a building other than the one it was first seen on |
 | `inh:id:awakened`, `first-awakening` | A resident's `awakenedAt` set: it finished waking in its nest ([inhabitants.md](inhabitants.md#homes-sleeping-nests-and-awakening)); dated by that step |
+| `inh:id:settled`, `first-settlement` | A settler out of its pod ([settlement.md](settlement.md)): its name at arrival, home and pod id, dated by the step it stepped out. Keyed by number, so a rename doesn't make it new. The first is a milestone that can be offered as a postcard |
 
 **Deduplication.** Keys are deterministic, and the Chronicle keeps the set it
 has seen. An event is created once per world, however often it is observed.
@@ -242,7 +243,7 @@ happened isn't known. A world reopened in autumn doesn't announce its first
 autumn.
 
 **Suggestions.** Only a world's milestones are suggested — `connection`,
-`season`, `discovery`, `rescue`, `first-crossing` and `first-awakening` — and
+`season`, `discovery`, `rescue`, `first-crossing`, `first-awakening` and `first-settlement` — and
 never a quiet one. Each waking is also said once in the game's own voice
 ("Pip woke up!"), through the same toast as every other line.
 An inhabitant's own firsts go into its memory book without interrupting. The

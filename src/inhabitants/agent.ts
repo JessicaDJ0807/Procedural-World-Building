@@ -235,6 +235,8 @@ export type Inhabitant = {
   /** Seconds into waking, −1 otherwise; and the cell it is stepping out onto. */
   wake: number
   exitCell: number
+  /** A settler: seconds into its arrival (settlement.ts' ARRIVE_BEATS), −1 otherwise. */
+  arrive: number
 }
 
 /** A small seeded random stream (mulberry32): the same seed, the same wandering. */
@@ -323,6 +325,7 @@ export function spawn(id: number, nav: NavGraph, cell: number, seed: number, nat
     nest: null,
     wake: -1,
     exitCell: -1,
+    arrive: -1,
   }
   a.visits.set(bucket(a.pos), 4)
   return a

@@ -58,3 +58,12 @@ export const TEMPER_TEXT: Record<Temper, string> = {
   cautious: 'Cautious — keeps near what it knows, and takes its time with anything new.',
   easygoing: 'Easygoing — neither in a hurry to explore nor shy of it.',
 }
+
+/**
+ * A resident's name: the one its world keeps (homes.ts — the originals' designs' names, a settler's
+ * generated one, or whatever the player renamed it), else, in a world saved before names were kept,
+ * its seeded one from the list above.
+ */
+export function residentName(game: { seed: number; residents: readonly { id: number; name?: string }[] }, id: number): string {
+  return game.residents.find((r) => r.id === id)?.name ?? nameFor(game.seed, id)
+}

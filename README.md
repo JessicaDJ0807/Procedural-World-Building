@@ -197,9 +197,19 @@ The project is the app's **Project** section, nine pages:
   game's own model, close up or in a lineup, in any pose. It starts with four
   defaults, the coats' colours with their own eyes, crowns and blush, and
   **Reset to defaults** brings them back. A new creature gets Surprise me's random
-  colours and crown, and a random name from a list of forty, which you can change. The designs marked
-  *In the game* are who lives in a new world, each given room for its own
-  body, and saved with it. [`creature-design.md`](docs/project/creature-design.md)
+  colours and crown, and a random name from a list of 48, which you can change. Moss,
+  Lichen, Blossom and Bark are the originals every new world begins with; the
+  other designs marked *In the game* are worn by newcomers. [`creature-design.md`](docs/project/creature-design.md)
+- **Procedural population** — a world begins with its four originals asleep,
+  and newcomers settle as it develops somewhere to live. Nothing is spawned by
+  the player: settlement scores every wall site by waking's own habitat check
+  plus spacing, crowding and room on the green (120 walkable cells a
+  resident), under a cap of 8, a 240-step cooldown and no moves in winter.
+  Each newcomer's look, name and nature come from one seed. Its seed pod comes
+  down and opens, and it lives by the same mind as everyone. Renamed and
+  restyled in the Journal, recorded once, saved with the world; a Debug
+  overlay and a studio experiment show why someone can't settle yet.
+  [`settlement.md`](docs/project/settlement.md)
 - **Site** — Wildform's environment logic at campus scale: Cornell Tech on
   Roosevelt Island from NYC Open Data, lit by the real sun through a simulated
   year. [`roosevelt-island.md`](docs/project/roosevelt-island.md)
@@ -519,10 +529,14 @@ src/
 │   ├── agent.ts              One inhabitant and its state machine — the transition table every change is checked against
 │   ├── inhabitantMesh.ts     The model and its animations, built from a look
 │   ├── look.ts               A look: colours, eyes, crown; the four coats and the four defaults; new names; reading one back safely
-│   ├── lookStore.ts          Designs kept in the browser
+│   ├── lookStore.ts          Designs kept in the browser; which four are the originals
 │   ├── LookViewport.tsx      Creature Design's view: close up or a lineup, in any pose
 │   ├── CreatureDesignPage.tsx  Project Creature Design: colours, eyes, crowns
-│   ├── population.ts         Play's and the Lab's inhabitants: the residents, and who wakes when
+│   ├── population.ts         Play's and the Lab's inhabitants: the residents, who wakes and who settles when
+│   ├── settlement.ts         Settlement: every site scored, whether someone can move in, their pod
+│   ├── newcomers.ts          A settler's look, name and nature from one seed, most distinct of 16
+│   ├── SettlementPanel.tsx   The studio's Settlement experiment: rules on sliders, verdict, roster
+│   ├── LookControls.tsx      Creature Design's colour, eye and crown controls, shared with the Journal
 │   ├── homes.ts              Homes, nests and waking: home buildings, nest placement, the habitat check
 │   ├── nestMesh.ts           The nests, drawn; their leaves green up with the habitat
 │   ├── HomePanel.tsx         The studio's home card and the life strip above the state graph

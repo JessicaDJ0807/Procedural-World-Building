@@ -1,7 +1,7 @@
 import type { Inhabitant } from './agent'
 import { CHECK_NAMES, LIFE_NAMES, habitat, nestWords, type HabitatCheck, type Life } from './homes'
 import type { StudioSim } from './scenarios'
-import { nameFor } from '../journal/names'
+import { residentName } from '../journal/names'
 
 const STAGES: Life[] = ['dormant', 'waking', 'awake']
 const CHECKS: HabitatCheck[] = ['greenery', 'mature', 'surface', 'clearance', 'region', 'room']
@@ -32,11 +32,11 @@ export function HomeCard({ sim, a }: { sim: StudioSim; a: Inhabitant }) {
   const r = sim.game.residents.find((x) => x.id === a.id)
   const others = sim.agents.filter((x) => x !== a && x.life !== 'dormant').map((x) => x.pos)
   const h = a.life === 'dormant' && a.nest ? (sim.population?.habitats.get(a.id) ?? habitat(sim.game, sim.nav, a.nest, others)) : null
-  const words = nestWords(nameFor(sim.game.seed, a.id), a.life, h)
+  const words = nestWords(residentName(sim.game, a.id), a.life, h)
   return (
     <section className="home-card" aria-label="Its home">
       <p className="home-title">
-        <strong>{nameFor(sim.game.seed, a.id)}</strong> · {LIFE_NAMES[a.life].toLowerCase()}
+        <strong>{residentName(sim.game, a.id)}</strong> · {LIFE_NAMES[a.life].toLowerCase()}
       </p>
       <dl className="studio-facts">
         <dt>Home</dt>

@@ -38,6 +38,8 @@ export type EventType =
   | 'rescue'
   /** An inhabitant woke in its nest for the first time and stepped out onto the green (inhabitants/homes.ts). */
   | 'inhabitant_awakened'
+  /** A new resident settled in the world: its pod came down and it stepped out (inhabitants/settlement.ts). */
+  | 'inhabitant_settled'
 
 export type WorldEvent = {
   /** `${world}|${key}`. */
@@ -54,7 +56,7 @@ export type WorldEvent = {
   inhabitant?: number
   /** The inhabitant's name then (names are seeded, so it is stable; kept for a journal that outlives its world). */
   name?: string
-  /** For a waking: its home building (by number, west to east) and its nest. */
+  /** For a waking or a settling: its home building (by number, west to east) and its nest or pod (the habitat's id). */
   home?: number
   nest?: string
   structure?: number

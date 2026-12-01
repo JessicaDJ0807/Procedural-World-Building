@@ -4,8 +4,9 @@
 inhabitants get a new look. Change their colours, their eyes, and what grows
 from their heads. The creature shown is the game's own model
 (`inhabitantMesh.ts`), so a design here is drawn by exactly the code that draws
-Play. The designs marked **In the game** are who lives in your next new
-world.
+Play. Moss, Lichen, Blossom and Bark are the **originals** every new world
+begins with; the other designs marked **In the game** are worn by newcomers
+who come to live there ([settlement.md](settlement.md)).
 
 
 <p><img src="../images/creature-design-page.png" width="100%" alt="The Creature Design page: on the left a pink creature with a cream flower on its head, standing on a patch of lawn, with Close up / Lineup and pose buttons under it and the line '1.55 tall · 0.98 wide, crown included: the room the game keeps around it (0.23 shorter than the original coats' 1.78)'; on the right the roster (Moss, Lichen, Blossom, Bark, + Copy, + New), the In the game box ticked and 'New worlds: 4 designs among the four inhabitants', the name, colour swatches for coat, belly, feet, eyes and cheeks with a blush slider, eye size, spacing and height sliders, the eight crown types with Flower chosen, its size and its petal, stem and centre colours, Start over as one of the four defaults, and Surprise me, Export, Import, Delete and Reset to defaults"></p>
@@ -118,20 +119,25 @@ is given the room its own design measures.
 
 ## In the game
 
-**Which designs.** Tick **In the game** on a design to let new worlds' residents
-wear it. The line under the box says what a new world will get. A world has
-four residents, two per home:
+**The originals.** Moss, Lichen, Blossom and Bark are marked as the four
+originals. Every new world begins with them, two to a building, as you have
+them here: renamed, recoloured, re-crowned. The world's seed shuffles which
+two live on which building. An original can't be deleted (Start over as puts
+one back), and a roster saved before originals existed is read by name: the
+first design called Moss is Moss.
 
-- **One design:** all four wear it.
-- **Two to four:** each appears, dealt in turn.
-- **More than four:** four of them, chosen by the world.
+**Newcomers.** Tick **In the game** on any other design and a newcomer who
+settles in a world wears it, under its name, before any look is generated
+from the grammar (Surprise me's). Each design is worn once per world. With
+none ticked, every newcomer's look is generated
+([settlement.md](settlement.md#3-creature-identity-and-appearance-generation)).
+Play and the Lab read the designs as each world is made, and as each newcomer
+settles (`BuildGame.originals`, `BuildGame.designs`). The tests and the studio
+use the four defaults.
 
-The designs are shuffled by the world's seed, so the same world is dressed the
-same way every time it is made. If the page has never been opened in this
-browser, new worlds wear the four defaults, the same four the page would show.
-With nothing ticked, new worlds use the game's original four coats. Play and the Lab both read
-the designs as each new world is made (`BuildGame.cast`). Every other game (the
-tests, the Inhabitants studio, Architecture's specimens) has no cast.
+**In a world.** A resident's name and look can be changed in Play's Journal
+(the inhabitant book's **Rename or restyle**), with these same controls
+(`LookControls.tsx`). That changes the world's resident, not the design here.
 
 **A world keeps its residents' looks.** Each resident's look is a copy, saved
 with the world (`ResidentRecord.look`) and checked field by field when the

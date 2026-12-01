@@ -1,5 +1,7 @@
 import { repairLook } from '../inhabitants/look'
-import type { ResidentRecord } from '../inhabitants/homes'
+import { copyResident, type Arrival, type ResidentRecord } from '../inhabitants/homes'
+import { DEFAULT_SETTLEMENT, type SettlementConfig, type SettlementState } from '../inhabitants/settlement'
+import type { Traits } from '../inhabitants/mind'
 import type { GrowthState } from '../wildform/growth'
 import type { Draper } from './draper'
 import type { BuildGame, Counters, Environment, GameEvent, LoadableWorld, StartRecord } from './game'
@@ -92,6 +94,11 @@ type BodyV1 = {
    */
   residents?: ResidentRecord[]
   /**
+   * Settlement (inhabitants/settlement.ts): the world's settings and the step its cooldown runs
+   * from. Optional: a world saved before settlement takes Play's settings, the cooldown from the load.
+   */
+  settlement?: SettlementState
+  /**
    * How its starting architecture was made (game.ts' StartRecord): its seed, generator version and
    * variant. Optional: a world saved before Guided Start has none, and is the lawn's. Only a record —
    * the blocks are `town` (and each starting block's role, home or intermediate, is its `locked`
@@ -178,7 +185,8 @@ export function serializeWorld(game: BuildGame): { head: WorldHead; body: string
     ...(game.rescues.length ? { rescues: game.rescues.map((r) => ({ ...r })) } : {}),
     // Still to be inferred (an older world, saved again before anyone looked at its nests): saved
     // without, so the next load infers them — rather than saving everyone asleep.
-    ...(game.residentsInferred ? {} : { residents: game.residents.map((r) => ({ ...r, nest: { ...r.nest }, ...(r.look ? { look: { ...r.look } } : {}) })) }),
+    ...(game.residentsInferred ? {} : { residents: game.residents.map(copyResident) }),
+    settlement: { config: { ...game.settlement.config }, since: game.settlement.since },
   }
   const head: WorldHead = { version: WORLD_VERSION, scenario: 'lawn', seed: game.seed, step: game.sim.step, env: { ...game.env }, summary: summarize(game) }
   return { head, body: JSON.stringify(body) }
@@ -335,6 +343,46 @@ export function deserializeWorld(rawHead: unknown, bodyText: string): LoadableWo
     start: startOf(body.start),
     rescues: rescuesOf(body.rescues),
     residents: residentsOf(body.residents),
+    settlement: settlementOf(body.settlement),
+  }
+}
+
+/** Saved settlement settings, each checked: anything missing or out of reason is Play's. */
+function settlementOf(v: unknown): SettlementState | undefined {
+  if (!isObject(v)) return undefined
+  const c = isObject(v.config) ? v.config : {}
+  const config = { ...DEFAULT_SETTLEMENT }
+  for (const k of Object.keys(DEFAULT_SETTLEMENT) as (keyof SettlementConfig)[]) {
+    const x = c[k]
+    if (typeof x === 'number' && Number.isFinite(x) && x >= 0) config[k] = x
+  }
+  config.maxPopulation = Math.min(64, Math.max(1, Math.round(config.maxPopulation)))
+  const since = Number(v.since)
+  return { config, since: Number.isFinite(since) && since >= 0 ? since : 0 }
+}
+
+/** A saved nature: three numbers 0–1, or none (a world saved before natures were kept). */
+function traitsOf(v: unknown): Traits | undefined {
+  if (!isObject(v)) return undefined
+  const t = [v.curiosity, v.caution, v.sociability].map(Number)
+  if (!t.every((x) => Number.isFinite(x) && x >= 0 && x <= 1)) return undefined
+  return { curiosity: t[0], caution: t[1], sociability: t[2] }
+}
+
+/** A saved arrival: complete, or none — a settler without one is still a settler. */
+function arrivalOf(v: unknown): Arrival | undefined {
+  if (!isObject(v) || !isObject(v.look)) return undefined
+  const step = Number(v.step)
+  const seed = Number(v.seed)
+  if (!Number.isFinite(step) || !Number.isFinite(seed)) return undefined
+  return {
+    step,
+    season: String(v.season ?? ''),
+    year: Number(v.year) || 1,
+    seed,
+    generator: Number(v.generator) || 1,
+    look: repairLook(v.look),
+    via: v.via === 'design' ? 'design' : 'generated',
   }
 }
 
@@ -360,10 +408,23 @@ function residentsOf(v: unknown): ResidentRecord[] | undefined {
     out.push({
       id,
       home,
-      nest: { id: String(r.nest.id ?? `nest-${home}-${id}`), home, pos, normal },
+      nest: {
+        id: String(r.nest.id ?? `nest-${home}-${id}`),
+        home,
+        pos,
+        normal,
+        ...(r.nest.kind === 'pod' || r.nest.kind === 'nest' ? { kind: r.nest.kind } : {}),
+        ...(Number.isFinite(Number(r.nest.seed)) && r.nest.seed !== undefined ? { seed: Number(r.nest.seed) } : {}),
+      },
       awakenedAt: at !== null && Number.isFinite(at) ? at : null,
       // Its designed look, checked field by field; a world saved before designs has none, and wears its coat.
       ...(isObject(r.look) ? { look: repairLook(r.look) } : {}),
+      ...(isObject(r.firstLook) ? { firstLook: repairLook(r.firstLook) } : {}),
+      // Its name as the player left it; none (older worlds): the seeded one (journal/names.ts).
+      ...(typeof r.name === 'string' && r.name.trim() ? { name: r.name.trim().slice(0, 32) } : {}),
+      ...(r.origin === 'settler' || r.origin === 'original' ? { origin: r.origin } : {}),
+      ...(traitsOf(r.traits) ? { traits: traitsOf(r.traits) } : {}),
+      ...(arrivalOf(r.arrival) ? { arrival: arrivalOf(r.arrival) } : {}),
     })
   }
   return out.length || !v.length ? out : undefined

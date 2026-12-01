@@ -14,6 +14,8 @@ import type { Temper } from './names'
 // An unknown kind (a journal written by a later version) reads as a plain structure rather than failing.
 const kindOf = (e: WorldEvent) => (e.kind && KIND_TITLES[e.kind] ? KIND_TITLES[e.kind].toLowerCase() : 'structure')
 const article = (w: string) => (/^[aeiou]/.test(w) ? 'an' : 'a')
+/** A home by number, as homes.ts names two: west to east. */
+export const homeName = (home: number | undefined) => (home === 0 ? 'the west building' : home === 1 ? 'the east building' : 'its home building')
 
 /** One line for an inhabitant's memory. */
 export function memoryLine(e: WorldEvent, temper: Temper): string {
@@ -30,6 +32,8 @@ export function memoryLine(e: WorldEvent, temper: Temper): string {
       return `${n} was stranded on the lawn, and walked home over the Spreader it was given.`
     case 'inhabitant_awakened':
       return `${n} woke up and discovered the world outside its nest.`
+    case 'inhabitant_settled':
+      return `${n} arrived in a seed pod and made a home on ${homeName(e.home)}. ${n} joined the community.`
     default:
       return ''
   }
@@ -48,7 +52,9 @@ export function worldLine(e: WorldEvent): string {
     case 'structure':
       return `${article(k)[0].toUpperCase()}${article(k).slice(1)} ${k} formed.`
     case 'inhabitant_awakened':
-      return `The first inhabitant woke up: ${e.name ?? 'one of them'}, on ${e.home === 0 ? 'the west building' : e.home === 1 ? 'the east building' : 'its home building'}.`
+      return `The first inhabitant woke up: ${e.name ?? 'one of them'}, on ${homeName(e.home)}.`
+    case 'inhabitant_settled':
+      return `Someone new moved in: ${e.name ?? 'a newcomer'}, on ${homeName(e.home)}.`
     default:
       return ''
   }

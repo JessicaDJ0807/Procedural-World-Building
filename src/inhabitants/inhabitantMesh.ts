@@ -3,6 +3,7 @@ import { setBody, type Body } from './space'
 import { ivyLeaf } from '../green/vegetation'
 import type { Behavior, Inhabitant } from './agent'
 import { COAT_LOOKS, type CrownType, type Look } from './look'
+import { ARRIVE_BEATS } from './homes'
 
 /**
  * An inhabitant, drawn — the one model and set of animations every page
@@ -32,7 +33,8 @@ export const POSE_NAMES: Record<Pose, string> = { idle: 'Idle', walk: 'Walk', di
 
 /** The pose of one in its nest: curled up asleep, or waking (homes.ts' `life`); null when awake. */
 export function lifePose(a: Inhabitant): Pose | null {
-  return a.life === 'dormant' ? 'sleep' : a.life === 'waking' ? 'wake' : null
+  // Arriving: waking's last beats once out of the pod (homes.ts' ARRIVE_BEATS; `wake` runs from its perk).
+  return a.life === 'dormant' ? 'sleep' : a.life === 'waking' || a.life === 'arriving' ? 'wake' : null
 }
 
 /** The pose a behavior shows: moving behaviors walk, the stuck ones puzzle, a planting one bows to the ground. */
@@ -567,7 +569,8 @@ export class InhabitantsView {
       }
       // Fallen ones are off the graph on purpose — on the lawn, getting up, planting, waiting.
       // Asleep or waking, it is in its nest, off the graph: drawn there.
-      m.group.visible = a.cell >= 0 || a.behavior === 'stranded' || !!a.fallen || a.life !== 'awake'
+      // Arriving, it is inside its closed pod until the pod opens: not drawn till it comes out.
+      m.group.visible = (a.cell >= 0 || a.behavior === 'stranded' || !!a.fallen || a.life !== 'awake') && !(a.life === 'arriving' && a.arrive < ARRIVE_BEATS.emerge)
       const needsHelp = !!a.fallen && a.behavior === 'stranded'
       let help = this.helps.get(a.id)
       if (needsHelp && !help) {

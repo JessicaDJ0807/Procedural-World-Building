@@ -10,7 +10,9 @@ import { COMBOS, COMBO_NAMES, KIND_TITLES, MATURE_AT, connects, findNode, living
 import { findDraperLiving, type CurtainReading } from './draperLiving'
 import type { Density, LandscapeSettings, PathSettings, StreamSettings } from './landscape'
 import { GUIDE, groundKey, groundPatch, progress, type RescueRecord } from './rescue'
-import { carryResidents, homesOf, residentsFor, type ResidentRecord } from '../inhabitants/homes'
+import { carryResidents, copyResident, homesOf, residentsFor, type ResidentRecord } from '../inhabitants/homes'
+import { freshSettlement, type SettlementState } from '../inhabitants/settlement'
+import { DEFAULT_LOOKS } from '../inhabitants/look'
 import type { Look } from '../inhabitants/look'
 
 /**
@@ -108,6 +110,8 @@ export type LoadableWorld = {
   rescues?: RescueRecord[]
   /** The inhabitants' homes, nests and waking (inhabitants/homes.ts). Absent in worlds saved before homes: inferred on load. */
   residents?: ResidentRecord[]
+  /** Settlement's settings and cooldown (inhabitants/settlement.ts). Absent in worlds saved before it: Play's, the cooldown from the load. */
+  settlement?: SettlementState
 }
 
 const TITLE = KIND_TITLES
@@ -207,11 +211,15 @@ export class BuildGame {
    */
   residents: ResidentRecord[] = []
   /**
-   * The designs new residents wear (Creature Design's "In the game"), read when they are made:
-   * Play and the Lab set it from the browser's designs; none here, so every other game — the
-   * tests, the studio, Architecture's specimens — has the four coats.
+   * The four originals' designs (Creature Design: Moss, Lichen, Blossom and Bark as the player
+   * has them), read when a world's residents are made. Play and the Lab set it from the browser's
+   * designs; the four defaults here, for the tests and the studio.
    */
-  cast: () => Look[] = () => []
+  originals: () => Look[] = () => DEFAULT_LOOKS
+  /** The player's other designs marked In the game: worn by settlers first (settlement.ts). None here. */
+  designs: () => Look[] = () => []
+  /** Settlement's settings and the step its cooldown runs from (inhabitants/settlement.ts); saved. */
+  settlement: SettlementState = freshSettlement()
   /**
    * True for a world saved before homes existed, until its inhabitants have been placed: those
    * whose nest already has a habitat round it are awake at once (its inhabitants were already out
@@ -298,6 +306,7 @@ export class BuildGame {
     this.seedsComplete = true
     this.rescues = []
     this.residentsInferred = false
+    this.settlement = { config: { ...this.settlement.config }, since: 0 }
     this.rebuild(false)
     this.residents = residentsFor(this)
   }
@@ -436,7 +445,10 @@ export class BuildGame {
     this.seedsComplete = !!w.counters.seeds && !w.counters.seedsPartial
     // Its inhabitants as saved; or, saved before homes, made now — asleep, until the population
     // has looked at their nests (residentsInferred). Before the rebuild, which carries them over.
-    this.residents = w.residents ? w.residents.map((r) => ({ ...r, nest: { ...r.nest, pos: [...r.nest.pos], normal: [...r.nest.normal] }, ...(r.look ? { look: { ...r.look } } : {}) })) : []
+    this.residents = w.residents ? w.residents.map(copyResident) : []
+    // A world saved before settlement: Play's settings, the cooldown running from now — opening it
+    // never brings anyone at once.
+    this.settlement = w.settlement ? { config: { ...w.settlement.config }, since: w.settlement.since } : freshSettlement(w.growth.step)
     this.residentsInferred = !w.residents
     this.rebuild(false)
     if (!w.residents) this.residents = residentsFor(this)

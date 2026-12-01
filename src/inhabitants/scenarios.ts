@@ -11,6 +11,8 @@ import { settle } from './space'
 import { FRAME, GLASS } from '../green/building'
 import { BuildGame } from '../build/game'
 import { Population } from './population'
+import { blockCentre, homesOf } from './homes'
+import type { SettlementConfig } from './settlement'
 
 /**
  * The Inhabitants studio's test scenes: each a real Build game, set up from
@@ -46,6 +48,8 @@ export type Scenario = {
    * studio's agents. The recipe and starts are unused.
    */
   homes?: { seed: number }
+  /** The settlement experiment: a homes world whose population scores every site, and controls for its rules. */
+  settle?: boolean
 }
 
 /**
@@ -192,6 +196,24 @@ export const HOMES: Scenario = {
   homes: { seed: 7 },
 }
 
+/**
+ * Settlement: Play's world from its first step, and Play's population, settling included — the
+ * same evaluator, the same rules (settlement.ts), here with their numbers on sliders and every
+ * site scored. Plant by one building or both, change the cap, the cooldown, how much green each
+ * resident needs, and watch who comes, where, and why not.
+ */
+export const SETTLE: Scenario = {
+  id: 'settle',
+  name: 'Settlement',
+  blurb: 'Play’s world, Play’s population and Play’s settlement rules. Grow by one building or both, change the rules, and watch newcomers arrive where a habitat has developed — or read why nobody can.',
+  recipe: TOWER,
+  growTo: 0,
+  growth: { rate: 24, until: 6000 },
+  starts: [],
+  homes: { seed: 7 },
+  settle: true,
+}
+
 /** How often the graph is rebuilt while growth runs, seconds. */
 const REBUILD_SECONDS = 0.25
 
@@ -221,6 +243,9 @@ export class StudioSim {
       this.game = new BuildGame()
       this.game.newWorld(scenario.homes.seed)
       this.population = new Population()
+      // The settlement plate shows every site; the homes plate is about waking, so nobody settles there.
+      this.population.detail = !!scenario.settle
+      this.population.settling = !!scenario.settle
       this.population.update(this.game, 0)
       this.nav = this.population.nav!
       this.navStep = this.game.sim.step
@@ -376,6 +401,39 @@ export class StudioSim {
     if (feet.length < 2) return false
     const ok = feet.slice(0, 4).map((c, k) => this.game.plant(k % 2, c))
     return ok.some(Boolean)
+  }
+
+  /**
+   * Settlement: plants at the foot of one home's walls (or every home's, for −1) — a Climber and a
+   * Spreader by turns, every fourth foot clear of doors and frames — as a player would plant to
+   * green one building. False if there was nowhere.
+   */
+  growHome(home: number): boolean {
+    const b = this.game.building
+    const homes = homesOf(this.game.town)
+    const near = (c: number) => homes.some((h) => (home < 0 || h.id === home) && [...h.blocks].some((i) => {
+      const p = blockCentre(i)
+      return Math.abs(p[0] - b.px[c]) < 2.2 && Math.abs(p[2] - b.pz[c]) < 2.2
+    }))
+    const feet = [...b.ground].filter((c) => !(b.flags[c] & (GLASS | FRAME)) && near(c))
+    const ok = feet.filter((_, k) => k % 4 === 0).map((c, k) => this.game.plant(k % 2, c))
+    return ok.some(Boolean)
+  }
+
+  /** Settlement: one of its rules changed, on this scene's game only — looked at again at once. */
+  setRule(key: keyof SettlementConfig, value: number) {
+    this.game.settlement.config = { ...this.game.settlement.config, [key]: value }
+    this.population!.recheck()
+  }
+
+  /** Settlement: the same experiment on another world seed — new nests, new tie-breaks, rules kept. */
+  reseed(seed: number) {
+    const config = { ...this.game.settlement.config }
+    this.game.newWorld(seed)
+    this.game.settlement.config = config
+    this.population!.update(this.game, 0)
+    this.nav = this.population!.nav!
+    this.agents = this.population!.agents
   }
 
   /** Advances by `dt` seconds: the growth, if this scenario grows; the graph, when the world changed; the inhabitants. */

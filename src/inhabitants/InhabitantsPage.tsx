@@ -9,16 +9,19 @@ import { SEASONS } from '../game/seasons'
 import { StateGraph } from './StateGraph'
 import { GoalCard, History, NeedsAndNature, Utilities } from './MindPanel'
 import { POSES, POSE_NAMES, HEIGHT, type Pose } from './inhabitantMesh'
-import { HOMES, RESCUES, SCENARIOS, StudioSim } from './scenarios'
+import { HOMES, RESCUES, SCENARIOS, SETTLE, StudioSim } from './scenarios'
+import { SettlementPanel } from './SettlementPanel'
+import { residentName } from '../journal/names'
 import { HomeCard, LifeStrip } from './HomePanel'
 import { StudioViewport, type Overlays } from './StudioViewport'
 import { RescueCard } from './RescuePanel'
 import { RESCUE_COLOURS, giveCheck } from './rescue'
+import { SETTLEMENT_COLOURS } from '../build/reviewOverlays'
 import './inhabitants.css'
 
 type Plate = { id: string; name: string; blurb: string }
-const PLATES: Plate[] = [{ id: 'portrait', name: 'Portrait', blurb: 'One inhabitant on a plinth: its proportions, colours and every animation.' }, ...SCENARIOS, ...RESCUES, HOMES]
-const ALL_SCENES = [...SCENARIOS, ...RESCUES, HOMES]
+const PLATES: Plate[] = [{ id: 'portrait', name: 'Portrait', blurb: 'One inhabitant on a plinth: its proportions, colours and every animation.' }, ...SCENARIOS, ...RESCUES, HOMES, SETTLE]
+const ALL_SCENES = [...SCENARIOS, ...RESCUES, HOMES, SETTLE]
 
 /** Natures to try on the selected inhabitant: the studio's comparison. */
 const NATURES = [
@@ -60,7 +63,7 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
   const [epoch, setEpoch] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [selected, setSelected] = useState(1)
-  const [overlays, setOverlays] = useState<Overlays>({ labels: false, path: false, walkable: false, rescue: true })
+  const [overlays, setOverlays] = useState<Overlays>({ labels: false, path: false, walkable: false, rescue: true, sites: true })
   const [coat, setCoat] = useState(0)
   const [pose, setPose] = useState<Pose>('idle')
   const [resetToken, setResetToken] = useState(0)
@@ -191,6 +194,7 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                     ['path', 'Route'],
                     ['walkable', 'Walkable'],
                     ...(sim.scenario.rescue ? ([['rescue', 'Rescue']] as const) : []),
+                    ...(sim.scenario.settle ? ([['sites', 'Sites']] as const) : []),
                   ] as const
                 ).map(([k, label]) => (
                   <button key={k} type="button" aria-pressed={overlays[k]} className={overlays[k] ? 'is-active' : ''} onClick={() => toggle(k)}>
@@ -212,6 +216,15 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                 <span><i style={{ background: RESCUE_COLOURS.elevated }} />Growth too high to reach</span>
               </div>
             )}
+            {overlays.sites && sim?.scenario.settle && (
+              <div className="studio-legend">
+                <span><i style={{ background: SETTLEMENT_COLOURS.best }} />Best site, its exit and crowd radius</span>
+                <span><i style={{ background: SETTLEMENT_COLOURS.valid }} />Valid</span>
+                <span><i style={{ background: SETTLEMENT_COLOURS.green }} />Not enough green</span>
+                <span><i style={{ background: SETTLEMENT_COLOURS.walk }} />Nowhere to step out</span>
+                <span><i style={{ background: SETTLEMENT_COLOURS.space }} />Too close, crowded, or no room on its green</span>
+              </div>
+            )}
             {overlays.walkable && sim && (
               <div className="studio-legend">
                 <span><i style={{ background: '#5aa05a' }} />Reachable from where {agent ? `#${agent.id}` : 'it'} stands</span>
@@ -230,7 +243,8 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
                   <span className="studio-chips" role="radiogroup" aria-label="Inhabitant">
                     {sim.agents.map((a) => (
                       <button key={a.id} type="button" role="radio" aria-checked={agent?.id === a.id} className={agent?.id === a.id ? 'is-active' : ''} onClick={() => setSelected(a.id)}>
-                        <i style={{ background: COATS[a.coat].body }} />#{a.id}
+                        <i style={{ background: a.look?.body ?? COATS[a.coat].body }} />
+                        {a.look ? residentName(sim.game, a.id) : `#${a.id}`}
                       </button>
                     ))}
                   </span>
@@ -309,8 +323,13 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
             {sim && agent ? (
               <>
                 <p className="studio-who">
-                  <i style={{ background: COATS[agent.coat].body }} />
-                  Inhabitant #{agent.id} <span>· {COATS[agent.coat].name}</span>
+                  <i style={{ background: agent.look?.body ?? COATS[agent.coat].body }} />
+                  {agent.look ? residentName(sim.game, agent.id) : `Inhabitant #${agent.id}`}{' '}
+                  <span>
+                    · #{agent.id}
+                    {agent.look ? '' : ` · ${COATS[agent.coat].name}`}
+                    {sim.game.residents.find((r) => r.id === agent.id)?.origin === 'settler' ? ' · a newcomer' : ''}
+                  </span>
                 </p>
                 {sim.scenario.rescue && <RescueCard sim={sim} a={agent} plan={plan} onChange={tick} />}
                 {agent.nest && <HomeCard sim={sim} a={agent} />}
@@ -385,6 +404,7 @@ export function InhabitantsPage({ navigate }: { navigate: (route: Route) => void
           </aside>
         </div>
 
+        {sim?.scenario.settle && <SettlementPanel sim={sim} onChange={tick} />}
         {sim && agent && (
           <div className="studio-mind" aria-label="How it decides">
             <section className="mind-card mind-graph">

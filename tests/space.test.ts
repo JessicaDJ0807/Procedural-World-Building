@@ -194,7 +194,9 @@ test('on the surface: leaves keep their clearance only where there is relief, an
 
 /** How far a body (a capsule along its up) reaches into the nearest of the terraces' parapets. */
 function inParapet(a: Inhabitant, nav: NavGraph): number {
-  const { radius: r, height: h } = DEFAULT_BODY
+  // Its own body, as settle() keeps it clear (a look's measured body, else the default): measured
+  // with the default's radius, the narrower defaults' bodies (0.49 against 0.53) read as inside.
+  const { radius: r, height: h } = a.body ?? DEFAULT_BODY
   const o = [0, 1, 2].map((i) => a.pos[i] + a.offset[i] + a.exit[i] + a.up[i] * a.stand)
   let worst = 0
   for (let s = 0; s <= 8; s++) {

@@ -5,7 +5,7 @@ import { sunDirection } from '../green/fields'
 import { WILD_SPECIES } from '../wildform/species'
 import { BuildViewport, DRAPER, type GameReport, type SurfaceView, type Tool } from './BuildViewport'
 import { DRAPER_SWATCH } from './draperMesh'
-import { castForGame } from '../inhabitants/lookStore'
+import { designsForGame, originalsForGame } from '../inhabitants/lookStore'
 import { BuildGame } from './game'
 import { WorldMenu, type WorldSession } from './WorldMenu'
 import { useShowInhabitants } from '../inhabitants/visibility'
@@ -143,7 +143,8 @@ export function BuildPage() {
   const game = useMemo(() => {
     const g = new BuildGame()
     // New worlds' residents wear the player's designs (Creature Design), read as each world is made.
-    g.cast = castForGame
+    g.originals = originalsForGame
+    g.designs = designsForGame
     return g
   }, [])
   const [tool, setTool] = useState<Tool>('build')

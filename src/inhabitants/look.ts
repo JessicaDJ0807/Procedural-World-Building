@@ -147,12 +147,13 @@ export const CREATURE_NAMES = [
   'Fern', 'Clover', 'Sorrel', 'Thistle', 'Bramble', 'Pebble', 'Acorn', 'Willow', 'Hazel', 'Juniper',
   'Poppy', 'Sage', 'Tansy', 'Yarrow', 'Nettle', 'Bracken', 'Heather', 'Rowan', 'Sedge', 'Mallow',
   'Briar', 'Thyme', 'Marigold', 'Daisy', 'Primrose', 'Bluebell', 'Cedar', 'Birch', 'Alder', 'Aspen',
-  'Hawthorn', 'Truffle', 'Morel', 'Pinecone', 'Twig', 'Petal', 'Sprout', 'Loam', 'Dewdrop', 'Pollen',
+  'Hawthorn', 'Truffle', 'Morel', 'Pinecone', 'Twig', 'Petal', 'Sprout', 'Loam', 'Dew', 'Pollen',
+  'Sprig', 'Bud', 'Maple', 'Nori', 'Wisp', 'Reed', 'Bloom', 'Fennel',
 ]
 
 /**
- * A name from `CREATURE_NAMES` that no creature in `taken` has, chosen at random. All forty taken:
- * one of them again with a number, so a name is still never repeated.
+ * A name from `CREATURE_NAMES` that no creature in `taken` has, chosen at random (seeded, for a
+ * settler: settlement.ts). All of them taken: one again with a number, so a name is still never repeated.
  */
 export function pickName(taken: readonly string[], random: () => number = Math.random): string {
   const used = new Set(taken.map((n) => n.trim().toLowerCase()))
