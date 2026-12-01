@@ -38,7 +38,7 @@ for (const folder of dirs) {
 }
 // The R-series (additional-footage/): only takes marked recommended in its notes.json, each to the
 // Drive folder of the section it serves (the brief: “the appropriate Google Drive folders”).
-const R_FOLDER = { R01: 'H - Gameplay & Ending', R02: 'F - Inhabitants', R03: 'J - Postcards', R04: 'I - Seasons & Atmosphere', R05: 'I - Seasons & Atmosphere', R07: 'A - Intro & Cinematics', R08: 'A - Intro & Cinematics', R09: 'E - Living Architecture', R10: 'E - Living Architecture', R11: 'F - Inhabitants', R12: 'F - Inhabitants', R13: 'F - Inhabitants', R14: 'F - Inhabitants', R15: 'I - Seasons & Atmosphere', R16: 'F - Inhabitants' }
+const R_FOLDER = { R01: 'H - Gameplay & Ending', R02: 'F - Inhabitants', R03: 'J - Postcards', R04: 'I - Seasons & Atmosphere', R05: 'I - Seasons & Atmosphere', R07: 'A - Intro & Cinematics', R08: 'A - Intro & Cinematics', R09: 'E - Living Architecture', R10: 'E - Living Architecture', R11: 'F - Inhabitants', R12: 'F - Inhabitants', R13: 'F - Inhabitants', R14: 'F - Inhabitants', R15: 'I - Seasons & Atmosphere', R16: 'F - Inhabitants', R17: 'E - Living Architecture' }
 // Where a clip belongs elsewhere than its R number's folder: the winning world's bridge walk is the
 // gameplay act's Explore beat; the autumn two-shot is a seasonal shot.
 const CLIP_FOLDER = { 'R12_bridge-exploration_medium': 'H - Gameplay & Ending', 'R13_autumn-pair_two-shot': 'I - Seasons & Atmosphere' }

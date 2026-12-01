@@ -482,3 +482,33 @@ SHOTS.R09B = {
     },
   ],
 }
+
+// ---------------------------------------------------------------- R17: the plants meeting, seen
+
+// E01–E03 (V05's C22–C24) watch the bridge-gap world from the front, bearing 8–18°. Its node forms
+// at step 60 low on the right tower's *inner* face — the two species stacked on the face that looks
+// across the two-block gap — which from the front is edge-on: the meeting itself was out of view.
+// Probed (meet-probe.mjs, steps 50 / 60 / 360 × bearings 300–330°): from 330°, through the gap,
+// the inner face fills the right of the frame, the node's label appears where the plants stack, and
+// the grown bridge spans to the left tower. The same world and the same timelines as E01–E03 — their
+// own frame code, reused — so R17 cuts into that section without a change of world.
+const MEET = [-0.45, 0.85, -0.5]
+const meetPath = (t) => move(aim(MEET, { bearing: 332, elevation: 12, distance: 3.7 }), aim(MEET, { bearing: 326, elevation: 11, distance: 3.15 }), 0, 24, ease.inOutSine)(t)
+SHOTS.R17 = {
+  out: OUT, title: 'Two plants meet: the bridge-gap world seen through the gap', section: 'V05 Act II living architecture (C22–C24)', seconds: 40,
+  technique: SB.E_BRIDGE.technique,
+  takes: {
+    clean: { file: 'R17_plants-meet_through-gap', mode: 'closer', describe: 'Through the gap between two towers: Climber and Spreader climb the inner wall and overlap; where they stack a mutation node forms, and a bridge grows across to the other tower and matures; a slow push in' },
+    debug: { file: 'R17_plants-meet_through-gap_debug', mode: 'staged', describe: 'The same camera with E01–E03’s staged overlays: contacts and the 1.2 gather ring → paused, mutation points stepped to formation → skeleton through growth, new surfaces at maturity → clean' },
+  },
+  async setup(s, take) {
+    const w = await recipe(s, `RECIPES.bridge[0]`, 'Two-column gap')
+    await clean(s)
+    await s.run((r) => r.api.closeUps(true))
+    await s.set((r) => r.setSpeed(1))
+    await s.camera(meetPath(0))
+    await s.advance(4)
+    return { path: meetPath, mode: take.mode, config: { ...w, world: 'RECIPES.bridge[0] (preset 5, as E01–E03): two columns two apart, Climber + Spreader on both inner faces, seed 4, rain 0.55', camera: 'through the gap from 332° → 326°, 12° → 11° up, 3.7 → 3.15 units, eased over 24 s, aimed at the right tower’s inner face', timeline: take.mode === 'closer' ? '×1 to formation (step 60) + 2 s, ×4 to maturity (step 360), ×1 held 4.5 s' : 'contacts + gather ring (×1) → at step 50 paused, mutation points, single ticks to formation → skeleton, ×4 → maturity: new surfaces 3 s → all off, held 4 s' } }
+  },
+  frame: SB.E_BRIDGE.frame,
+}

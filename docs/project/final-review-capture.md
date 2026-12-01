@@ -163,6 +163,13 @@ to `<name>.rendering.mp4` and are renamed when ffmpeg finishes. The handoff file
   ran into winter. R10 uses `RECIPES.column[2]` instead (forms at 410, matures at 710).
 - **One specimen per browser.** Loading a second recipe world in the same session stalls, so R10's
   recipes are separate takes.
+- **R17: the meeting itself, from where it happens.** E01–E03 watched the bridge-gap world from the
+  front (bearing 8–18°). Its node forms at step 60 low on the right tower's *inner* wall, where Climber
+  and Spreader stack on the face that looks across the two-block gap, so from the front the meeting
+  was edge-on. A probe (`meet-probe.mjs`) photographed steps 50, 60 and 360 from 300–330°, and from
+  330°, through the gap, the wall fills the frame. R17 uses the same world and E01–E03's own frame code
+  (clean and staged), with only the camera changed. Also learned: a structure's `node` is in simulation
+  units, a third of the town's, and the first probe aimed at the roofs.
 - **A game bug, filmed around.** In H07 the pink resident vanishes and reappears. When the green
   under a waking resident's step withers, `advanceWaking` (homes.ts) settles it back into its nest
   in one frame, from three-quarters of the way out. It was not fixed for the video; R01 starts after
@@ -253,6 +260,7 @@ The files:
 | `scripts/capture/scout.mjs` | Replays a shot or world dry with every resident logged per frame |
 | `scripts/capture/motion.mjs` | The motion review: flags, clean windows (`--rank`), the replay check (`--check`), in-frame test |
 | `scripts/capture/framing-scout.mjs` | Photographs a resident from eight bearings at a scouted moment |
+| `scripts/capture/meet-probe.mjs` | R17's probe: the bridge-gap world photographed at chosen steps from chosen bearings |
 | `scripts/capture/pending-uploads.mjs` | What isn't on Drive yet, and what's too large for the connector |
 | `scripts/capture/run.mjs` | The command line: takes, previews, sidecars, validation |
 | `scripts/capture/validate.mjs` | ffprobe, black and freeze detection, timing and camera checks |
