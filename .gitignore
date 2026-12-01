@@ -42,3 +42,7 @@ firestore-debug.log
 *.njsproj
 *.sln
 *.sw?
+
+# Final review footage (scripts/capture): videos, preview frames, manifests and the local gallery.
+# Regenerated from the tracked capture scripts; never committed.
+final-review/

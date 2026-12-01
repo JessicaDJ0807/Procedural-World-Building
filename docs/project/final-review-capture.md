@@ -1,0 +1,212 @@
+# Final review: automated footage capture
+
+Jessica Hsiao · Procedural World Building
+
+*Footage for the final-review video, captured from Play itself, frame by frame, by scripts — so a
+clip can be made again, the same, after a change.* The recipes a person follows by hand are in the
+[recording guide](final-review-recording-guide.md); what each system really does is in
+[the audit](../analysis/final-review-procedural-systems.md). This chapter is the machine version of
+the first, and claims nothing the second doesn't.
+
+## Contents
+
+- [How it works](#how-it-works)
+- [The pilot clips](#the-pilot-clips)
+- [Running it](#running-it)
+- [Validation](#validation)
+- [What changed in the app](#what-changed-in-the-app)
+- [Limitations](#limitations)
+- [Notes](#notes)
+
+## How it works
+
+    headless Chrome (CDP) ── Play's dev build (/play)
+        │  page-clock.js, injected before the app: a virtual clock
+        │  window.__review: the Debug panel's own actions (GamePage, dev only)
+        ▼
+    per video frame:  shot script (camera, toggles, clicks) → tick 1/30 s → screenshot → ffmpeg stdin
+
+- **The real game, driven.** No recording build and no copy of any algorithm. A shot loads a
+  demonstration preset through the Debug panel's own `preset` action, sets overlays with the same
+  `setDebug` the panel calls, sows seeds through `BuildGame.plant`, and clicks the toolbar where a
+  player would. Growth, formation, maturity and the inhabitants are the simulation's.
+- **One time basis.** `page-clock.js` takes over `requestAnimationFrame`, `performance.now` and
+  `Date.now` once a take begins (and steps CSS animations through the Web Animations API). Each
+  video frame advances them by exactly 1/30 s and runs the game's frame callbacks once, so the
+  render loop sees a delta of 33.333 ms every frame however long the GPU and the screenshot take.
+  The simulation, the camera glides and the overlays all advance on that one clock.
+- **GPU rendering.** Headless Chrome renders with ANGLE on Metal: the same Apple GPU the
+  interactive game uses. SwiftShader is the fallback (`--gl swiftshader`).
+- **2× supersampling, then 1080p.** The page is 1920 × 1080 CSS pixels at device scale 2, so the
+  game renders 3840 × 2160 (its pixel ratio is capped at 2, as on a Retina screen). Every frame is
+  Lanczos-downscaled to 1920 × 1080 in ffmpeg. Downscaled, never up. `--scale 1` renders native
+  1080p, about twice as fast.
+- **Straight into ffmpeg.** Screenshots are piped to `libx264` (High profile, CRF 14, preset slow,
+  yuv420p, BT.709 tagged, faststart). No frame sequence is written to disk.
+- **Cameras are functions of time** (`camera.mjs`): fixed, isometric, top-down, low-angle and
+  close-up framings; eased moves, orbits about a pivot and dollies; framings saved by name. The
+  camera is placed every frame with `__buildCamera`, which applies the game's own limits, and its
+  actual pose is logged.
+- **Events, not timestamps.** A shot that waits for something (a structure forming, maturing)
+  reads `game.living` every frame and changes phase when it changes. The sim is deterministic per
+  frame under the fixed clock, so a clean and a debug take of the same run match frame for frame.
+
+## The pilot clips
+
+Five pilots, eight takes, each 1920 × 1080 at 30 fps, H.264 High. In the table, *Steps* is the
+growth step at the first frame and at the last.
+
+| Clip | Take | Length | Steps | What happens, as the simulation logged it |
+|---|---|---|---|---|
+| P01 cinematic orbit | isometric | 14 s | 2740 → 2852 | Preset 7 with every wall foot sown (104 seeds), grown 2,700 steps in Play: six matured structures (a scaffold helix, three balconies, a canopy, a bridge). 55° eased orbit, ×1 running, no overlays or UI |
+| | low-angle | 14 s | 2740 → 2852 | The same world from 8° up, 45° orbit |
+| P02 growth timelapse | close-to-mid | 18 s | 0 → 600 | One Climber on the sunlit wall chosen by trial. Close on the seed, one eased dolly out as growth starts, stopped at step 600 (13.7 s) and held |
+| | fixed-mid | 18 s | 0 → 600 | The same, camera fixed |
+| P03 debug reveal | nodes-direction | 15 s | 70 → 135 | P02's framing. Clean, then Growth nodes and Growth direction with Debug Pause, eight single ticks, running at 16 steps/s, then overlays off |
+| P04 mutation | debug | 22.9 s | 0 → 396 | Preset 5's two-column gap. Interaction radius and Mutation points from 1.5 s; the bridge forms at step 60 (7.5 s), skeleton on; ×4 from 9.5 s; matured at step 360 (18.4 s), New surfaces on; held 4.5 s |
+| | clean | 22.9 s | 0 → 396 | The same run with every overlay hidden: the same step on all 687 frames |
+| P05 gameplay | ui | 19 s | 0 → 1077 | Build, then a block on the lawn at the tutorial's suggested cell; then Climber, then a seed on the wall; then Play and 4× → 16×. Each click is confirmed in the log by the game's state |
+
+Known issues per take are in the gallery, from `final-review/manifests/known-issues.json`. The ones
+worth deciding on:
+- P05 reaches autumn at 16×, and a postcard card and a toast arrive.
+- P03's direction arrows are faint 1 px lines.
+- P01's isometric orbit lets the outer buildings drift to the frame edges near its end.
+
+## Running it
+
+```bash
+npm run dev -- --port 5199                     # optional: run.mjs starts one if none is up
+node scripts/capture/run.mjs P01               # every take of a clip
+node scripts/capture/run.mjs P04 clean         # one take
+node scripts/capture/run.mjs all               # the five pilots
+node scripts/capture/run.mjs P02 --scale 1     # native 1080p, faster
+node scripts/capture/compare.mjs               # capture vs the interactive game
+node scripts/capture/gallery.mjs               # rebuild the gallery and manifest
+```
+
+Output goes to `final-review/` (git-ignored):
+
+```
+final-review/
+├── index.html                 the review gallery: videos, thumbnails, metadata
+├── pilot/P0n_<slug>/          per take: .mp4, _begin/_middle/_end.jpg, .json, .frames.json
+├── previews/                  a contact sheet per take
+└── manifests/                 pilot-manifest.json, known-issues.json, render-comparison/
+```
+
+A take is never overwritten: each run of a variant is the next take number. The `.json` sidecar
+is the take's manifest entry (scenario, camera, speeds, overlays, method, validation, the command
+that regenerates it). The `.frames.json` file logs every frame: the camera's actual pose, the
+growth step, the virtual time and what the shot did.
+
+The files:
+
+| File | What it is |
+|---|---|
+| `scripts/capture/cdp.mjs` | Launches headless Chrome and speaks CDP over Node's own WebSocket |
+| `scripts/capture/page-clock.js` | The virtual clock and the drawn cursor, injected before the app loads |
+| `scripts/capture/session.mjs` | Opens Play, loads presets, places the camera, sends mouse events, records into ffmpeg |
+| `scripts/capture/camera.mjs` | Easing, framings, moves, orbits, dollies, saved framings |
+| `scripts/capture/sowing.ts` | Where developed worlds are sown, and the trial that picks a Climber's wall |
+| `scripts/capture/shots.mjs` | The five pilot shots |
+| `scripts/capture/run.mjs` | The command line: takes, previews, sidecars, validation |
+| `scripts/capture/validate.mjs` | ffprobe, black and freeze detection, timing and camera checks |
+| `scripts/capture/gallery.mjs` | The manifest and the local review page |
+| `scripts/capture/compare.mjs` | Capture against the interactive game, GPU against software |
+
+## Validation
+
+Every take passed the automatic checks. The numbers:
+- **Stream.** h264 High, yuv420p, BT.709, 30.000 fps. Every file holds exactly the frames
+  captured. The eight pilots total 67 MB.
+- **Time basis.** On every frame of every take, the virtual clock stepped 33.333 ms. The game's
+  own loop drew one frame, told exactly 1/30 s had passed: 0 frames off, from `__debugTiming`,
+  not assumed.
+- **Camera.** Read back from the page each frame, after the game's limits: no jolts. The largest
+  frame-to-frame change in velocity was 0.0072 units/frame² (P02's eased dolly), and 0.0004 on
+  the orbits.
+- **Black frames.** None.
+- **Low-motion spans.** These are not defects, and the gallery lists them. Holds show up as
+  expected. So do small changes over a still frame: P03's ticks and overlays read as one 8 s
+  span, because freezedetect averages over the whole frame. Looked at directly, the overlays and
+  the ticks are there.
+- **Determinism.** P04's clean and debug takes have the same growth step on all 687 frames. The
+  bridge forms at 7.5 s and matures at 18.4 s in both.
+
+**Capture against the interactive game** (`compare.mjs`). One world, one camera, one browser:
+- **Interactive frame.** The clock released, so native animation frames ran Play's loop for
+  2.5 s.
+- **Captured frame.** The clock frozen and the game stepped by ticks.
+
+They match at SSIM 0.99992 (PSNR 58.6 dB). Amplified ×12, the only pixels that differ are the two
+sleeping residents in their nests: they breathe with time, and 2.5 s passed between the frames.
+The software renderer against the GPU is SSIM 0.9934 (42.5 dB): close, not the same. That is why
+Metal is the default.
+
+**Cost.** 2.8–3.7 frames a second at 2× supersampling, so a 15 s take is two to four minutes. All
+eight took about 25 minutes.
+
+## What changed in the app
+
+Three changes, the first two dev only (`import.meta.env.DEV`, so a production build never reads
+them; checked: the built bundle has no `__review`, `__captureFps` or `__clock`):
+
+- **`window.__review`** (GamePage): the Debug panel's own actions, Play's state setters and the
+  viewport API, read through a ref. Nothing new is done through it; it's the panel's buttons
+  without the panel. It counts committed renders (`commits`), so a capture waits for a state
+  change to be committed rather than for a timer.
+- **`window.__captureFps`** (renderLoop.ts): while a capture runs, every loop draws every tick,
+  and every frame's delta is exactly 1/30 s.
+  - Play idles at 15 fps when paused with overlays on, and at 8 or 10 with only sleepers. At 30 fps
+    of video those caps would have repeated every second or third frame.
+  - A loop that had idled, and was woken by a press of Play, took the idle gap (clamped to 0.1 s)
+    as its first frame's time. Measured: P04's clean take ran two frames ahead of its debug twin,
+    because only the clean one, with nothing on screen moving, had idled.
+- **Debug markers sized for the screen** (debugLayer.ts). This one is not dev only.
+  - With `sizeAttenuation` off, a point's size is in drawing-buffer pixels, so every marker drew
+    at half size on a Retina screen. Point markers now scale by the pixel ratio.
+  - In recording mode the growth nodes get a floor of 5 px. At 3 px, pale green on green leaves,
+    they read as nothing at a medium framing.
+  - A first try doubled every marker in recording mode. The hundreds of 3 px contact points then
+    became a white wall over the tower, and the 13–14 px mutation markers became pink blocks.
+    Those already read at their own size and keep it.
+  - Lines stay 1 px: WebGL ignores `linewidth`.
+
+## Limitations
+
+- **Dev build only.** The bridge, the frame-rate switch and the clock hooks are stripped from
+  production builds by design, so captures run on `npm run dev`.
+- **A drawn cursor.** Headless Chrome has no system pointer. P05's cursor is a small arrow the
+  capture draws exactly where each mouse event goes. Hover styles are the browser's own.
+- **Rendered as a 2× screen.** The game sees a Retina-like display. At `--scale 1` it renders
+  native 1080p with smaller markers and labels in proportion, and nothing is upscaled either way.
+- **The inhabitants.** Their walks depend on frame timing, which is fixed here, so a retake
+  repeats them. They will not match a take recorded by hand.
+- **CSS animations are stepped by hand** through the Web Animations API. CSS that animates
+  without it (a GIF, a video element) would run in real time. Play has none on screen.
+- **Not done yet.** The full shot list and any editing wait for the pilot review.
+
+## Notes
+
+- **The setup race.** `/play` opens a new world's setup about 0.5 s after load, with a random
+  layout seed. A preset loaded before it is then replaced by it. Measured: two runs of preset 7
+  gave two different towns. The session now waits for that setup card, and the preset closes it.
+- **The clock is frozen before a preset loads.** Preset 5 runs at ×16. In the 1.5 s it takes to
+  load it would have grown about 190 steps in real time, a different start every take. Frozen
+  first, it starts at step 0; its own timers (overlays, view) are native and still fire.
+- **The brightest wall is not the best one.** The Climber's stage for P02 and P03 is chosen by
+  trial: ten sunlit outer wall feet, each planted on a copy of the world and grown 600 steps. The
+  seven sunniest (sun 0.87) grew 6 cells each. The winner, at sun 0.6, grew 646 cells, 9.5 growth
+  units up. Suitability and light alone would have picked a seed that never grows, as onboarding's
+  `firstSpot` notes found for its own search.
+- **The seasons change what grows.** Sowing every facing wall of preset 7 and growing 2,700 steps
+  made two bridges and a balcony in Node, and one bridge and a balcony in Play. Play's seasons set
+  the rain and sun as the steps pass, and a bare `BuildGame` keeps its start weather. The
+  developed world is therefore grown in Play, 25 steps at a time, so `applyWeather` runs as it
+  would.
+- **Rejected: Playwright and screen recording.** Playwright would drive the same CDP for a
+  100 MB download. Real-time screen recording ties the simulation to the machine's frame rate:
+  `__buildAdvanceFrame` exists because a headless GIF captured in real time showed the weather
+  barely moving. It also bypasses the debug layer's `prepare`, the glides and the orbit, so the
+  virtual clock runs the real frame instead.

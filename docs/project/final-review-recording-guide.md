@@ -15,7 +15,12 @@ narration, so that no line claims more than the code does.
   that was open. To get an identical retake, load the same preset again.
 - **Clean the frame.** Use **Presentation → Recording**:
   - **Hide game UI** removes the HUD, toolbar, goal and cards, and keeps the scene, the overlays and
-    the panel. The overlay labels go up a size for 1080p.
+    the panel. The overlay labels go up a size for 1080p, and the growth nodes go from 3 px to 5,
+    so they read against green leaves. The other markers keep their size: doubled, the contacts
+    covered a tower and the mutation points became blocks. Point markers are sized in CSS pixels
+    everywhere; on a Retina screen a 3 px node used to draw at 1.5.
+  - For footage made by script rather than by hand, see the
+    [automated capture](final-review-capture.md).
   - **Hide this panel** keeps the overlays. Press <kbd>`</kbd> (backquote) to bring the panel back.
   - **Hide all overlays** hides every overlay but keeps its setting, for a cinematic shot.
 - **Cameras.**

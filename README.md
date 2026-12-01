@@ -143,7 +143,9 @@ neighbours, each growth tip's eight scored neighbours, a structure's planned
 skeleton, the navigation graph's regions — with inspectors, a history, seeded
 temporary worlds, demonstration presets, a turntable orbit and a recording mode
 ([audit](docs/analysis/final-review-procedural-systems.md) ·
-[recording guide](docs/project/final-review-recording-guide.md)).
+[recording guide](docs/project/final-review-recording-guide.md)). Its footage can be
+captured by script, frame by frame at 30 fps from the real game
+([automated capture](docs/project/final-review-capture.md)).
 
 ![Play with the Debug panel open and paused at step 380: growth nodes and mutation points drawn on the stepping-stone tower and the east building, labelled with what met and how close each is to forming, a walkway 40% to mature, and two inhabitants tagged with their states](docs/images/play-debug.png)
 

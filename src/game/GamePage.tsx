@@ -1080,6 +1080,41 @@ export function GamePage({ navigate }: { navigate: (route: Route) => void }) {
     setOrbit,
   }
 
+  // Dev only: the Debug panel's own actions and Play's controls, for the final review's
+  // frame-by-frame capture (scripts/capture). The same functions the panel's buttons call — a
+  // capture loads a preset, sets overlays and hides the UI exactly as a person recording would.
+  // What changes every render is read through a ref, so the hook itself is set once.
+  // `commits` counts the renders committed (this effect runs after each, with the viewport's own
+  // effects): a capture waits for it to move after setting state, rather than for a timer. A
+  // zero-delay wait let a Play press land one frame late in one take and two in another.
+  const reviewLive = useRef<{ actions: DebugActions; api: ViewportApi | null; state: Record<string, unknown>; commits: number } | null>(null)
+  useEffect(() => {
+    reviewLive.current = { actions: debugActions, api: viewport.current, state: { debug, running, speed, tool, species, recording, orbit, setup: !!setup, story: !!story }, commits: (reviewLive.current?.commits ?? 0) + 1 }
+  })
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    ;(window as unknown as Record<string, unknown>).__review = {
+      game,
+      get actions() {
+        return reviewLive.current?.actions
+      },
+      get api() {
+        return reviewLive.current?.api
+      },
+      get state() {
+        return reviewLive.current?.state
+      },
+      get commits() {
+        return reviewLive.current?.commits ?? 0
+      },
+      setDebug: (patch: Partial<DebugOptions> | ((d: DebugOptions) => DebugOptions)) => setDebug((d) => (typeof patch === 'function' ? patch(d) : { ...d, ...patch })),
+      setRunning,
+      setSpeed,
+      setTool,
+      setSpecies,
+    }
+  }, [game])
+
   // F: the browser's full screen, in and out — Esc leaves it too, the browser's own way. Not while
   // typing (a postcard's caption, a world's name), where F is a letter.
   useEffect(() => {

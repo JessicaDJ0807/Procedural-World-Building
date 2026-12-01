@@ -40,6 +40,15 @@ export type RenderLoop = {
 
 const DEFAULT_FPS = 60
 
+/**
+ * Dev only: a frame-by-frame capture (scripts/capture) drives the clock itself, one video frame
+ * per tick, and sets `window.__captureFps` to its frame rate. Every loop then draws every tick:
+ * a view that would idle at 15 fps (paused with overlays on) or 8 would otherwise repeat frames
+ * in a 30 fps video. And every frame's delta is exactly 1 / fps (see `run`). A production
+ * build never reads it.
+ */
+const captureFps = (): number | undefined => (import.meta.env.DEV ? (window as unknown as { __captureFps?: number }).__captureFps : undefined)
+
 export function startRenderLoop(
   /** Advances and draws one frame. Returns true while the view is still moving. */
   frame: (delta: number) => boolean,
@@ -58,8 +67,12 @@ export function startRenderLoop(
 
   const run = (now: number) => {
     // Clamped so a tab resuming after minutes in the background does not
-    // advance a simulation by one enormous step.
-    const delta = last === 0 ? 1 / maxFps : Math.min((now - last) / 1000, 0.1)
+    // advance a simulation by one enormous step. In a capture, exactly one video
+    // frame: a loop that idled and was woken (a press of Play on a still world)
+    // otherwise took the idle gap, clamped to 0.1 s — three frames' worth in one,
+    // measured as a clean take running two frames ahead of its debug twin.
+    const forced = captureFps()
+    const delta = forced ? 1 / forced : last === 0 ? 1 / maxFps : Math.min((now - last) / 1000, 0.1)
     last = now
     // Not scheduling is the whole point: when the frame reports nothing is
     // moving, the chain ends here and `wake` is the only thing that restarts it.
@@ -69,7 +82,8 @@ export function startRenderLoop(
   const tick = (now: number) => {
     handle = 0
     if (disposed) return
-    if (last !== 0 && now - last < minInterval) {
+    const forced = captureFps()
+    if (last !== 0 && now - last < (forced ? 1000 / forced - 1 : minInterval)) {
       schedule()
       return
     }

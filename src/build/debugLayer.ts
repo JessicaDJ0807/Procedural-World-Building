@@ -211,8 +211,39 @@ export class DebugLayer {
   }
 
   private mat<T extends THREE.Material>(m: T): T {
+    if (m instanceof THREE.PointsMaterial) {
+      m.userData.baseSize = m.size
+      m.size = this.markerSize(m)
+    }
     this.materials.push(m)
     return m
+  }
+
+  /**
+   * Point markers are sized in CSS pixels. With sizeAttenuation off, a point's size is in
+   * drawing-buffer pixels, so on a Retina screen (ratio 2) every marker drew at half its size: the
+   * 3 px growth nodes were 1.5 CSS px. They now scale by the pixel ratio.
+   *
+   * Recording mode (the `.is-recording` class that already sets the labels a size up) gives the
+   * growth nodes a floor of 5 px: 3 px pale green on green leaves read as nothing at a medium
+   * framing in the final review's pilot capture. Only them: a first try doubled every marker, and
+   * the hundreds of 3 px contact points became a white wall over the tower, and the 13–14 px
+   * mutation markers pink blocks. Those already read at their own size.
+   */
+  private markerRatio = 1
+  private recording = false
+  private markerSize(m: THREE.PointsMaterial) {
+    const base = m.userData.baseSize as number
+    const floor = this.recording ? ((m.userData.recordingMin as number | undefined) ?? 0) : 0
+    return Math.max(base, floor) * this.markerRatio
+  }
+  private applyMarkerScale() {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2)
+    const recording = !!this.labelLayer.closest('.is-recording')
+    if (ratio === this.markerRatio && recording === this.recording) return
+    this.markerRatio = ratio
+    this.recording = recording
+    for (const m of this.materials) if (m instanceof THREE.PointsMaterial) m.size = this.markerSize(m)
   }
 
   // Drawn over the scene (no depth test), as debug views are: placed just off the surface, the
@@ -255,6 +286,7 @@ export class DebugLayer {
     // The growth's decisions are recorded only while something shows them: the candidates, a
     // selected tip, or the history. Otherwise the trace is off and `advance` records nothing.
     this.prepare(game, o)
+    this.applyMarkerScale()
     if (o.events) this.history.observe(game, population, o.paused)
     this.population = population
     this.game = game
@@ -679,7 +711,9 @@ export class DebugLayer {
     const pg = new THREE.BufferGeometry()
     pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
     pg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-    const pm = this.pointsMaterial ?? (this.pointsMaterial = this.mat(new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false })))
+    const pm =
+      this.pointsMaterial ??
+      (this.pointsMaterial = this.mat(new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false, userData: { recordingMin: 5 } })))
     group.add(new THREE.Points(pg, pm))
     const lg = new THREE.BufferGeometry()
     lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3))
