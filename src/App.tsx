@@ -11,6 +11,7 @@ import { CityPage } from './pages/CityPage'
 import { CreaturesPage } from './pages/CreaturesPage'
 import { ShaderPage } from './pages/ShaderPage'
 import { VoxelPage } from './pages/VoxelPage'
+import { PlaygroundHome } from './pages/PlaygroundHome'
 import { WildformPage } from './wildform/WildformPage'
 import { BuildPage } from './build/BuildPage'
 import { GamePage } from './game/GamePage'
@@ -102,8 +103,8 @@ function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Each section remembers nothing: Playground opens on its newest topic and
-  // the Project on its Overview. A remembered sub-page would mean the same
+  // Each section remembers nothing: Playground opens on its front page of topic
+  // cards and the Project on its Overview. A remembered sub-page would mean the same
   // click leading somewhere different depending on history, and these two are
   // front doors rather than places you were in the middle of.
   const enter = (section: (typeof SECTIONS)[number]['id']) =>
@@ -114,12 +115,16 @@ function App() {
 
   const sub =
     route.section === 'playground'
-      ? PLAYGROUND.map((entry) => ({
-          route: { section: 'playground', page: entry.id } as Route,
-          label: entry.topic,
-          title: entry.title,
-          hint: undefined as string | undefined,
-        }))
+      ? [
+          // The front page of cards first, so it is one click from inside any topic.
+          { route: DEFAULT_PLAYGROUND, label: undefined as string | undefined, title: 'All topics', hint: 'Every topic, as a card' as string | undefined },
+          ...PLAYGROUND.map((entry) => ({
+            route: { section: 'playground', page: entry.id } as Route,
+            label: entry.topic as string | undefined,
+            title: entry.title,
+            hint: entry.blurb as string | undefined,
+          })),
+        ]
       : PROJECT.map((entry) => ({
           route: { section: 'project', page: entry.id } as Route,
           // Project pages carry no topic number — the project is not a topic.
@@ -175,7 +180,9 @@ function App() {
 
       <main className="app-page">
         {route.section === 'playground'
-          ? PLAYGROUND_PAGES[route.page]()
+          ? route.page === 'home'
+            ? <PlaygroundHome navigate={navigate} />
+            : PLAYGROUND_PAGES[route.page]()
           : PROJECT_PAGES[route.page](navigate)}
       </main>
 

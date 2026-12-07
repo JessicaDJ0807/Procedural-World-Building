@@ -1,0 +1,124 @@
+/*
+ * The Playground's front page: a grid of topic cards in the Project's reading
+ * shell. Prefixed `playground-` so nothing here can collide with the topics'
+ * global classes (the `.world-name` lesson in docs/project/app-structure.md).
+ */
+
+.playground-home-note {
+  color: var(--text-muted);
+  font-size: 16px;
+}
+
+.playground-home-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.playground-home-link:hover {
+  color: var(--text-primary);
+}
+
+/* Three across at the wide page's 1240px, two on a laptop half-screen, one on a phone. */
+.playground-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playground-cards > li {
+  display: flex;
+}
+
+/* The whole card is the button: one target, and keyboard focus lands on it. */
+.playground-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-1);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms, background-color 120ms;
+}
+
+.playground-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.playground-card:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* The viewport's own ground behind the image, so a frame still loading reads as the page it came from. */
+.playground-card-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--viewport-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.playground-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px 18px;
+}
+
+.playground-card-topic {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--label-weight);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+}
+
+.playground-card-title {
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.playground-card:hover .playground-card-title {
+  color: var(--accent-strong);
+}
+
+.playground-card-blurb {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* Pushed to the card's foot so the lines align across a row whatever the blurb's length. */
+.playground-card-wildform {
+  margin-top: auto;
+  padding-top: 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.playground-card-wildform-label {
+  color: var(--success);
+  font-weight: var(--weight-strong);
+}

@@ -82,9 +82,13 @@ docs/
 ## Adding a topic
 
 One page component in `src/pages/`, one entry in the `PLAYGROUND` array in
-`routes.ts` (the Playground opens on the last entry), one line in
-`PLAYGROUND_PAGES` in `App.tsx`, one `docs/topics/topic-N-*.md`, and a row for
-it in `docs/README.md` and the root `README.md`.
+`routes.ts`, one line in `PLAYGROUND_PAGES` in `App.tsx`, one
+`docs/topics/topic-N-*.md`, and a row for it in `docs/README.md` and the root
+`README.md`. The `PLAYGROUND` entry is also the topic's card on the
+Playground's front page: a one-sentence `blurb`, a 640 × 360 JPEG `image` in
+`public/playground/` captured from the running page (focus mode, `H`), its
+`alt` text, and a `wildform` line only if the game really uses the same
+technique — say which technique, never claim shared code that isn't there.
 Don't modify or fold away earlier topics.
 
 **Topics go in the Playground.** The app has two top-level sections — Playground

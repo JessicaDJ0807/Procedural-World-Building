@@ -68,21 +68,23 @@ which is what it was before. Switching section never shows both sets at once.
 | `/project/explore` | Project Explore — archived, out of the tabs |
 | `/project/progress` | Project Progress |
 | `/project/decisions` | Project Decisions |
+| `/playground` | The Playground's front page: every topic as a card |
 | `/playground/objects` | Topic 1 |
 | `/playground/maps` | Topic 2 |
 | `/playground/voxels` | Topic 3 |
 | `/playground/shaders` | Topic 4 |
 
 Anything unrecognised falls back rather than erroring: an unknown project page
-lands on Overview, an unknown topic on the newest one, and anything else on `/`.
+lands on Overview, an unknown topic on the Playground's cards, and anything else on `/`.
 The address bar is corrected to the page shown, with `replaceState` so Back
 does not return to the dead path — which is what `/project/demo` does now that
 the Demo page is gone.
 
-Entering a section always lands on its own front door — Playground on its newest
-topic, the Project on Overview. Neither remembers where you were last, because a
-button that leads somewhere different depending on history is worse than one
-that is predictable.
+Entering a section always lands on its own front door — the Playground on its
+page of topic cards, the Project on Overview. Neither remembers where you were
+last, because a button that leads somewhere different depending on history is
+worse than one that is predictable. The topic row starts with **All topics**,
+so the cards are one click from inside any topic.
 
 ## Why no router
 
@@ -271,6 +273,25 @@ What it proved — that the heightfield can be read as a distance field and cut
 with CSG — still holds.
 
 ## Notes
+
+**The Playground opens on cards, not on its newest topic.** It used to land in
+Topic 11, mid-instrument: three columns of controls for a technique the visitor
+hadn't chosen, and no way to see the other ten without clicking through them.
+The front page (`src/pages/PlaygroundHome.tsx`) shows each topic as a card — a
+frame from the page, its number and title, one sentence, and where the same
+technique shows up in Wildform. It sits in the Project's reading shell rather
+than a workspace, because it is read, not driven. The "In Wildform" line is
+deliberately sparse: the game imports almost nothing from the topics — Topic 2's
+seeded generator, the shared render loop and camera controls — and Topics 9–11
+keep themselves independent on purpose, so the line names a technique the game
+uses (Perlin terrain, jittered scatter, A* and Chaikin paths, a state machine)
+and is left off Topics 1 and 7, where there is no honest one. The thumbnails
+are frames from the running pages in focus mode, the View button and focus
+reminder hidden — four set first through the page's own controls (Topic 1's
+torus knot, Topic 3's gyroid ball, Topic 4's stylised contour shading, Topic
+8's oak forest; Topic 4's reaction–diffusion was tried and does not advance in
+headless Chrome); City and Creatures are crops of their README figures, which
+show more than the pages' opening states; all eleven come to 328 KB.
 
 *The first note is from the three-worlds Overview.*
 

@@ -36,8 +36,11 @@ export type PlaygroundId =
   | 'creatures'
 export type ProjectId = 'overview' | 'play' | 'explore' | 'build' | 'how' | 'architecture' | 'inhabitants' | 'creatures' | 'site' | 'progress' | 'decisions'
 
+/** A Playground address: a topic, or the section's front page of cards. */
+export type PlaygroundPage = PlaygroundId | 'home'
+
 export type Route =
-  | { section: 'playground'; page: PlaygroundId }
+  | { section: 'playground'; page: PlaygroundPage }
   | { section: 'project'; page: ProjectId }
   /** The game, full-screen at /play, outside both sections' navigation. */
   | { section: 'game'; page: 'play' }
@@ -51,19 +54,79 @@ export const GAME: Route = { section: 'game', page: 'play' }
  * produces a page — some are lectures — so a "Week 3" label would drift
  * further from the calendar with every gap, and numbering it honestly would
  * mean leaving holes. A topic is the unit of work, and it never has gaps.
+ *
+ * Each entry is also its card on the Playground's front page: a sentence on
+ * what the topic takes apart (`blurb`), a frame captured from the running page
+ * (`image`, in public/playground/), and — only where the game really uses the
+ * same technique — where it shows up in Wildform (`wildform`). The game shares
+ * almost no code with the topics (Topics 9–11 keep themselves independent on
+ * purpose), so that line names a technique, not an import.
  */
-export const PLAYGROUND: { id: PlaygroundId; topic: string; title: string }[] = [
-  { id: 'objects', topic: 'Topic 1', title: 'Objects' },
-  { id: 'maps', topic: 'Topic 2', title: 'Maps' },
-  { id: 'voxels', topic: 'Topic 3', title: 'Voxels' },
-  { id: 'shaders', topic: 'Topic 4', title: 'Shaders' },
-  { id: 'distributions', topic: 'Topic 5', title: 'Distributions' },
-  { id: 'paths', topic: 'Topic 6', title: 'Paths' },
-  { id: 'flow', topic: 'Topic 7', title: 'Vector Fields' },
-  { id: 'branching', topic: 'Topic 8', title: 'Branching' },
-  { id: 'agents', topic: 'Topic 9', title: 'Agent Systems' },
-  { id: 'city', topic: 'Topic 10', title: 'City' },
-  { id: 'creatures', topic: 'Topic 11', title: 'Creatures' },
+export const PLAYGROUND: { id: PlaygroundId; topic: string; title: string; blurb: string; image: string; alt: string; wildform?: string }[] = [
+  {
+    id: 'objects', topic: 'Topic 1', title: 'Objects', image: '/playground/objects.jpg',
+    alt: 'A blue torus knot, glossy and lightly metallic, in the object viewer',
+    blurb: 'A WebGL object viewer: five primitives, materials lit by a generated environment, and a quaternion gizmo that never gimbal-locks.',
+  },
+  {
+    id: 'maps', topic: 'Topic 2', title: 'Maps', image: '/playground/maps.jpg',
+    alt: 'The Noise tab: a green-and-sand noise map beside the terrain it makes, with its profile underneath',
+    blurb: 'Noise into ground: white, Perlin and cellular noise layered, shaped and warped into terrain, then a cellular automaton and droplet erosion.',
+    wildform: 'The land round the town: masked, warped Perlin hills and a ridged ridge',
+  },
+  {
+    id: 'voxels', topic: 'Topic 3', title: 'Voxels', image: '/playground/voxels.jpg',
+    alt: 'A sphere carved by a gyroid, its tunnels opening all over the surface',
+    blurb: 'Solids as distance fields joined by CSG, then turned back into triangles four ways — from blocks to dual contouring.',
+    wildform: 'The town is a 14 × 14 × 8 grid of blocks',
+  },
+  {
+    id: 'shaders', topic: 'Topic 4', title: 'Shaders', image: '/playground/shaders.jpg',
+    alt: 'An eroded terrain shaded as a stylised contour map in greens and chalk',
+    blurb: 'One eroded terrain shaded eight ways, and four simulations on the GPU: ripples, reaction–diffusion, erosion and fish schooling.',
+    wildform: 'Leaves a shader opens with age, and the seasons’ tint',
+  },
+  {
+    id: 'distributions', topic: 'Topic 5', title: 'Distributions', image: '/playground/distributions.jpg',
+    alt: 'A terrain round a lake with trees, bushes and rocks scattered over it by their rules',
+    blurb: 'Trees, bushes and rocks placed by per-layer rules — elevation, slope, water, clustering — that a hover probe explains point by point.',
+    wildform: 'The forest and the meadow, scattered on a jittered grid by rules',
+  },
+  {
+    id: 'paths', topic: 'Topic 6', title: 'Paths', image: '/playground/paths.jpg',
+    alt: 'Roads and rivers over a terrain round a lake, the spline handles showing',
+    blurb: 'Roads graded into the terrain and rivers carved by it: one spline, and opposite answers to who gives way.',
+    wildform: 'The stream and the footpaths: routed by A*, smoothed by Chaikin',
+  },
+  {
+    id: 'flow', topic: 'Topic 7', title: 'Vector Fields', image: '/playground/flow.jpg',
+    alt: 'Particle trails curling round six vortices in a current',
+    blurb: 'Eighteen thousand particles following a divergence-free field of current, vortices and curl noise, their trails left to fade.',
+  },
+  {
+    id: 'branching', topic: 'Topic 8', title: 'Branching', image: '/playground/branching.jpg',
+    alt: 'An oak forest seen from among the trees, the level-of-detail rings drawn on the ground',
+    blurb: 'From an L-system grammar to an instanced forest, with four levels of detail chosen per tree by distance.',
+    wildform: 'The forest round the clearing, drawn as instanced trees',
+  },
+  {
+    id: 'agents', topic: 'Topic 9', title: 'Agent Systems', image: '/playground/agents.jpg',
+    alt: 'Amber trails worn by agents across a walled field between their two goals',
+    blurb: 'Agents that only know which way their goal is and how worn the ground is — and the paths they wear together.',
+    wildform: 'The inhabitants: a state machine choosing, A* routes walking',
+  },
+  {
+    id: 'city', topic: 'Topic 10', title: 'City', image: '/playground/city.jpg',
+    alt: 'A generated town beside a lake: towers in the centre, houses at the edges, roads and countryside round it',
+    blurb: 'A city grown from one junction: roads, blocks, plots and zoning by continuous maps — then set running, with inhabitants, water and energy.',
+    wildform: 'Guided Start: town layouts generated, checked and scored',
+  },
+  {
+    id: 'creatures', topic: 'Topic 11', title: 'Creatures', image: '/playground/creatures.jpg',
+    alt: 'Six creatures rolled from seeds, each a different body: legged walkers, spines, antennae and tails',
+    blurb: 'A creature lab — a genome grows a skinned body, gaits are tables of phases with IK — and a Design Lab for Wildform’s inhabitants.',
+    wildform: 'The inhabitants’ look, studied at the game’s own camera',
+  },
 ]
 
 /**
@@ -102,11 +165,12 @@ export const SECTIONS: { id: Section; title: string; hint: string }[] = [
   { id: 'project', title: 'Project', hint: 'Put the techniques together' },
 ]
 
-/** Clicking "Playground" opens its newest topic, matching the old shell. */
-export const DEFAULT_PLAYGROUND: Route = {
-  section: 'playground',
-  page: PLAYGROUND[PLAYGROUND.length - 1].id,
-}
+/**
+ * Clicking "Playground" opens its front page: every topic as a card, so a
+ * visitor chooses by title, picture and a sentence instead of landing in the
+ * newest topic's controls. (Until December 2026 it opened Topic 11 directly.)
+ */
+export const DEFAULT_PLAYGROUND: Route = { section: 'playground', page: 'home' }
 
 export const DEFAULT_PROJECT: Route = { section: 'project', page: 'overview' }
 
@@ -120,7 +184,7 @@ export const DEFAULT_PROJECT: Route = { section: 'project', page: 'overview' }
 export const HOME: Route = DEFAULT_PROJECT
 
 export function toPath(route: Route): string {
-  if (route.section === 'playground') return `/playground/${route.page}`
+  if (route.section === 'playground') return route.page === 'home' ? '/playground' : `/playground/${route.page}`
   if (route.section === 'game') return '/play'
   // Overview is the section root, so /project is a real address rather than a
   // redirect to /project/overview.
@@ -132,6 +196,7 @@ export function parsePath(pathname: string): Route {
   const parts = pathname.split('/').filter(Boolean)
   if (parts[0] === 'play') return GAME
   if (parts[0] === 'playground') {
+    if (parts.length === 1) return DEFAULT_PLAYGROUND
     const page = PLAYGROUND.find((entry) => entry.id === parts[1])
     return page ? { section: 'playground', page: page.id } : DEFAULT_PLAYGROUND
   }
