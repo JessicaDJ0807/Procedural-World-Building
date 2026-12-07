@@ -55,17 +55,20 @@ docs/
 ```
 
 - **Each topic has its own chapter**: `docs/topics/topic-N-<name>.md`. The root
-  `README.md` is the entry point — a table of contents, per-topic summaries
-  with a screenshot each, Keyboard, Getting started, Project structure,
-  Conventions, Built with. Keep it short; depth belongs in `docs/`.
+  `README.md` is the front page for sharing Wildform: the game first (a Play
+  link, how it plays, how it works, the app's pages), then the Playground's
+  per-topic summaries with a screenshot each, Study notebook, Getting started,
+  Keyboard, a short Project structure and Conventions, Built with. Keep it
+  short; depth belongs in `docs/` — the full source tree is
+  `docs/project/source-tree.md`, the full conventions `docs/project/conventions.md`.
 - **Docs ship with the change, unprompted.** A feature is not done until the
   README or its topic's chapter describes it.
 - **A new document gets an index entry.** `docs/README.md` lists every file
   with a one-line description of what it covers; a document missing from it is
   a document nobody will find.
 - **A decision goes next to the feature it explains** — in that topic's
-  `## Notes` section. Only genuinely cross-cutting notes belong in the root
-  README's Conventions.
+  `## Notes` section. Only genuinely cross-cutting notes belong in
+  `docs/project/conventions.md`, with a one-line summary in the README's Conventions.
 - **A report that outgrows its chapter moves to `analysis/`** and is linked
   from both directions. Don't split a chapter into subject folders; the
   algorithm material is only legible next to what motivates it.
