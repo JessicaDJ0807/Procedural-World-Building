@@ -8,12 +8,30 @@ project itself; this page indexes everything below `docs/`.
 
 ## Contents
 
+- [Start here](#start-here) — the reading path, one line per page
 - [Wildform](#wildform) — the final project, page by page
 - [Topics](#topics) — one chapter per body of work
 - [Analysis](#analysis) — measurement and comparison reports
 - [The app](#the-app) — how it is put together, and infrastructure
 - [Images](#images)
 - [How this is organised](#how-this-is-organised)
+
+## Start here
+
+A path through the notebook for a first reading, each page in a line. The
+tables further down index every document in full.
+
+| | Document | In one line |
+| --- | --- | --- |
+| 1 | [Learning journey](project/learning-journey.md) | Where I started, the four phases, what went wrong and what each cost, what I learned, where I ended up. |
+| 2 | [How Wildform works](project/how-it-works.md) | Every mechanism in the order the data flows, with its formulas and key parameters. |
+| 3 | [Play](project/play.md) | The game: its interface, seasons, goal and the Debug layer. |
+| 4 | [Debug layers](project/debug-layers.md) | Every debug view in the app — Play, the studios, the Site, the topics — what each reads, and why none can change the simulation. |
+| 5 | [Design position and precedents](project/design-position.md) | What Wildform argues, what it took from Townscaper and a real campus, the familiar moves it left behind, and where the position is weakest. |
+| 6 | [The procedural systems, audited](analysis/final-review-procedural-systems.md) | Every system on Play read from the code: inputs, parameters, randomness and what each decides. |
+| 7 | [Final project ideas](project/final-project-ideas.md) | The starting point: four candidate directions, compared before choosing. |
+| 8 | [Topics 1–11](#topics) | One chapter per technique study, each with its measurements and the decisions behind it. |
+| 9 | [Disclosure](project/disclosure.md) | Downloaded data, fonts and libraries; no downloaded models, textures or images; how AI was used. |
 
 ## Wildform
 

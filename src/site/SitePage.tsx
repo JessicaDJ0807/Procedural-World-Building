@@ -935,7 +935,12 @@ export function SitePage() {
               <h3 className="control-group">Sources</h3>
               <p className="hint">
                 NYC Open Data: Building Footprints for outlines and roof heights; the planimetric Open Space, Roadbed,
-                Sidewalk, Parking Lot and Median layers for the ground; the clipped borough boundary for the shoreline.
+                Sidewalk, Parking Lot and Median layers for the ground; the clipped borough boundary for the shoreline;
+                Forestry Tree Points and Elevation Points for the south&rsquo;s trees and relief.
+              </p>
+              <p className="hint">
+                The south&rsquo;s lawns, beds, woods, shore and footpaths: map data &copy; OpenStreetMap contributors,
+                available under the Open Database License (openstreetmap.org/copyright).
               </p>
               <p className="hint">
                 The island&rsquo;s parks are run by the state, not NYC Parks, so the Parks Properties layer has none of

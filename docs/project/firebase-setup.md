@@ -8,9 +8,10 @@ Sign-in, saved worlds and hosting. Every topic saves its own worlds. This
 file tracks the integration as it is built; the survey that preceded it is
 [`firebase-integration-report.md`](firebase-integration-report.md).
 
-**Status:** Stage 2 — configuration, authentication and Firestore saved
-configurations. Storage is written but not switched on (see
-[Storage is off](#storage-is-off)); Hosting is not wired up yet.
+**Status:** configuration, authentication, Firestore saved configurations
+and Hosting — the app is live at
+<https://procedural-world-buildin-df6c4.web.app>. Storage is written but not
+switched on (see [Storage is off](#storage-is-off)).
 
 ## Setting it up
 
@@ -52,6 +53,18 @@ gitignored for the same reason `.env` is. Create it locally, or pass
 `--project <project-id>` on each deploy. Note that `firebase.json` also declares
 a `storage` rules target, so a bare `firebase deploy` fails until Storage
 exists — deploy with `--only` while it is off.
+
+### Deploying the site
+
+Hosting serves `dist/` with every path rewritten to `index.html`, so the
+app's own routes (`/play`, `/playground/paths`) load directly. Build first —
+the build reads `.env`, so the deployed app has sign-in only if `.env` was
+present:
+
+```bash
+npm run build
+npx firebase-tools deploy --only hosting
+```
 
 `.env` is gitignored. `.gitignore` previously had only `*.local`, which does not
 match a plain `.env`, so the rule was added explicitly along with `.env.*` and a
