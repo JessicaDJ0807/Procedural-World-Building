@@ -27,9 +27,9 @@ flowchart LR
     B --> C["<b>02 Site simulation</b><br/>14 Oct<br/>plants on buildings,<br/>then a real campus"]
     C --> D["<b>03 Living architecture</b><br/>21 Oct · midterm<br/>plants that build"]
     D --> E["<b>04 Wildform</b><br/>28 Oct – Dec<br/>a game"]
-    B -. "lesson: no goal" .-> C
-    C -. "lesson: interesting ≠ engaging" .-> D
-    D -. "lesson: a grammar, not a prop" .-> E
+    B -.->|"lesson: no goal"| C
+    C -.->|"lesson: interesting ≠ engaging"| D
+    D -.->|"lesson: a grammar, not a prop"| E
 ```
 
 Each phase ended with a lesson, and the lesson is why the next phase exists.
