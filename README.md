@@ -36,7 +36,7 @@ links to the depth behind it.
 | 3 | [Learning journey](docs/project/learning-journey.md) | Where I started, the four phases, what went wrong (with what each cost), what I learned, where I ended up. |
 | 4 | [How Wildform works](docs/project/how-it-works.md) | Every mechanism in the order the data flows, with its formulas and key parameters. |
 | 5 | [Debug layers](docs/project/debug-layers.md) | How the simulations are kept track of: every debug view in the app, what it reads, and the rules that keep it honest. |
-| 6 | [Design position and precedents](docs/project/design-position.md) | What Wildform argues, what it learned from Townscaper and a real campus, and the familiar moves it left behind. |
+| 6 | [Design position and precedents](docs/project/design-position.md) | What Wildform argues, what it learned from Townscaper and a real campus, how it compares with living root bridges, Baubotanik and Clément's Garden in Movement, and the familiar moves it left behind. |
 | 7 | [The Playground](#the-playground) | The course, topic by topic: eleven technique studies, each still running, with where the game uses each. |
 | 8 | [Study notebook](docs/README.md) | The index of every document: one chapter per topic, one per game system, and the measurement reports. |
 | 9 | [Disclosure](docs/project/disclosure.md) | Downloaded data, fonts and libraries, and how AI was used to build the project. |
@@ -179,7 +179,9 @@ Wildform is about the process: the environment decides *where* plants grow,
 not just how fast; the player designs conditions, not outcomes; and the
 connection between the buildings has to be living — no block may join the two
 homes. What it took from Townscaper and from a real campus, what it changed,
-and the moves it tried and left behind:
+how it holds up against grown architecture in the world — Meghalaya's living
+root bridges, Baubotanik's Plane-Tree-Cube, Gilles Clément's Garden in
+Movement — and the moves it tried and left behind:
 **[Design position and precedents](docs/project/design-position.md)**. The
 decisions themselves, each with its evidence and the question still open, are
 on **Project → Decisions** in the app.

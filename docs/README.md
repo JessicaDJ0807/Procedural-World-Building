@@ -27,7 +27,7 @@ tables further down index every document in full.
 | 2 | [How Wildform works](project/how-it-works.md) | Every mechanism in the order the data flows, with its formulas and key parameters. |
 | 3 | [Play](project/play.md) | The game: its interface, seasons, goal and the Debug layer. |
 | 4 | [Debug layers](project/debug-layers.md) | Every debug view in the app — Play, the studios, the Site, the topics — what each reads, and why none can change the simulation. |
-| 5 | [Design position and precedents](project/design-position.md) | What Wildform argues, what it took from Townscaper and a real campus, the familiar moves it left behind, and where the position is weakest. |
+| 5 | [Design position and precedents](project/design-position.md) | What Wildform argues, what it took from Townscaper and a real campus, how it compares with living root bridges, Baubotanik and the Garden in Movement (read in retrospect, with sources), the familiar moves it left behind, and where the position is weakest. |
 | 6 | [The procedural systems, audited](analysis/final-review-procedural-systems.md) | Every system on Play read from the code: inputs, parameters, randomness and what each decides. |
 | 7 | [Final project ideas](project/final-project-ideas.md) | The starting point: four candidate directions, compared before choosing. |
 | 8 | [Topics 1–11](#topics) | One chapter per technique study, each with its measurements and the decisions behind it. |
