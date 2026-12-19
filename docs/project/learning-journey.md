@@ -23,13 +23,10 @@ Jessica Hsiao · Procedural World Building · September – December 2026
 
 ```mermaid
 flowchart LR
-    A["<b>Start</b><br/>2 Sep<br/>a 3D object viewer"] --> B["<b>01 Foundations</b><br/>Sep – Oct<br/>technique studies,<br/>three generated worlds"]
-    B --> C["<b>02 Site simulation</b><br/>14 Oct<br/>plants on buildings,<br/>then a real campus"]
-    C --> D["<b>03 Living architecture</b><br/>21 Oct · midterm<br/>plants that build"]
-    D --> E["<b>04 Wildform</b><br/>28 Oct – Dec<br/>a game"]
-    B -.->|"lesson: no goal"| C
-    C -.->|"lesson: interesting ≠ engaging"| D
-    D -.->|"lesson: a grammar, not a prop"| E
+    A["<b>Start</b><br/>2 Sep<br/>a 3D object viewer"] --> B["<b>01 Foundations</b><br/>Sep to Oct<br/>technique studies,<br/>three generated worlds"]
+    B -- "no player goal" --> C["<b>02 Site simulation</b><br/>14 Oct<br/>plants on buildings,<br/>then a real campus"]
+    C -- "interesting ≠ engaging" --> D["<b>03 Living architecture</b><br/>21 Oct, the midterm<br/>plants that build"]
+    D -- "a grammar, not a prop" --> E["<b>04 Wildform</b><br/>28 Oct to Dec<br/>a game"]
 ```
 
 Each phase ended with a lesson, and the lesson is why the next phase exists.
