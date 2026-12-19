@@ -13,6 +13,12 @@ simulated year with plants that die back where they can't live — and the
 roadside study, the same plants on the island's ground.
 The growth model itself is in [the phase-02 growth model](green-architecture.md); how the Site relates to Build is [below](#wildform-at-campus-scale).
 
+**Archived, December 2026.** The Site is out of the Project's tabs, still at
+`/project/site` and reached from Progress (phase 02), Decisions and the
+Overview: it runs the phase-02 model rather than the game's plants, so among
+the game's tabs it read as a different simulation with no explanation. A
+banner on the page now says what it is. Nothing in it changed.
+
 ![Roosevelt Island from the east-south-east at golden hour: stone-coloured buildings extruded from their footprints, sage lawns, roads and sidewalks, and at the south end the campus lawn and the parks, green and wooded, on a slate river between the real buildings of Manhattan and Queens](../images/project-site-island.jpg)
 
 ## Contents
@@ -101,7 +107,7 @@ mutation system, reused, rather than a second one written for the Site.
 
 ## The page
 
-**Project → Site** shows the island from the snapshot, with two studies of
+**The Site** (`/project/site`, archived) shows the island from the snapshot, with two studies of
 the same three species from Explore: **Buildings**, on the Cornell Tech
 walls and roofs, and **Roadside**, on the island's ground. The Study switch at
 the top of the sidebar chooses which one Play, Planting and the readouts

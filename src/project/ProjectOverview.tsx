@@ -62,8 +62,8 @@ export function ProjectOverview({ navigate }: ProjectOverviewProps) {
             <button type="button" className="project-button is-primary" onClick={go('play')}>
               Play
             </button>
-            <button type="button" className="project-button" onClick={go('site')}>
-              See it at campus scale
+            <button type="button" className="project-button" onClick={go('progress')}>
+              How it got here
             </button>
             <button type="button" className="project-button" onClick={go('decisions')}>
               The design decisions
@@ -180,15 +180,16 @@ export function ProjectOverview({ navigate }: ProjectOverviewProps) {
         </section>
 
         <section className="project-section" aria-labelledby="scale-heading">
-          <h2 id="scale-heading">At campus scale</h2>
+          <h2 id="scale-heading">Before the game: a real campus</h2>
           <p>
-            <strong>Site</strong> takes the same environment rules — moisture, the geometry of every wall — to a real place:
-            the six Cornell Tech buildings on Roosevelt Island, from NYC Open Data, with procedural façades, the real sun
-            and a simulated year. The game’s behaviors and living architecture are the next step there.
+            Before Wildform was a game, its growth model was tested on a real place: the six Cornell Tech buildings on
+            Roosevelt Island, from NYC Open Data, with procedural façades, the real sun and a simulated year. That study —
+            the <strong>Site</strong> — is archived now, out of the tabs: it runs the earlier ivy, moss and vine model,
+            not the game’s plants. It is still here, and on Progress, as the research behind the rules.
           </p>
           <div className="project-actions">
             <button type="button" className="project-button" onClick={go('site')}>
-              Open the Site
+              Open the Site (archived)
             </button>
             <button type="button" className="project-button" onClick={go('progress')}>
               How it got here

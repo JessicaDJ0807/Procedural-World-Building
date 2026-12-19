@@ -131,8 +131,8 @@ export const PLAYGROUND: { id: PlaygroundId; topic: string; title: string; blurb
 
 /**
  * The Project's tabs, in reading order: what Wildform is, the playable
- * prototype, the structures it grows, the same idea on a real site, how it
- * evolved, and why.
+ * prototype, the structures it grows and who lives on them, how it evolved,
+ * and why.
  * Project pages carry no topic number — the project is not a topic.
  */
 export const PROJECT: { id: ProjectId; title: string; blurb: string }[] = [
@@ -144,7 +144,6 @@ export const PROJECT: { id: ProjectId; title: string; blurb: string }[] = [
   { id: 'architecture', title: 'Architecture', blurb: 'Living Architecture: an atlas of the eight structures the plants grow' },
   { id: 'inhabitants', title: 'Inhabitants', blurb: 'The Little Lives of Wildform: a studio for the creatures that live on the green' },
   { id: 'creatures', title: 'Creature Design', blurb: 'Design the inhabitants: their colours, their eyes, what grows from their heads' },
-  { id: 'site', title: 'Site', blurb: 'Wildform at campus scale: Cornell Tech on Roosevelt Island' },
   { id: 'progress', title: 'Progress', blurb: 'How the project evolved, phase by phase' },
   { id: 'decisions', title: 'Decisions', blurb: 'The design decisions behind the pivots' },
 ]
@@ -155,9 +154,17 @@ export const PROJECT: { id: ProjectId; title: string; blurb: string }[] = [
  * does everything it did, on architecture the player makes. Its address still
  * works, from Progress, with a banner saying what it is; its simulation code
  * is the one Build runs, so nothing of it is deleted.
+ *
+ * The Site joined it in December 2026. Every other tab is Wildform as it plays;
+ * the Site runs the phase-02 model (ivy, moss and vine on fixed campus
+ * buildings), so a visitor clicking along the tabs met a different simulation
+ * with nothing saying why. It stays at its address as the project's research
+ * evidence — real data, the real sun, façades — reached from Progress's phase
+ * 02 and the Decisions it supports, which frame it better than a tab did.
  */
 export const ARCHIVE: { id: ProjectId; title: string; blurb: string }[] = [
   { id: 'explore', title: 'Explore (archived)', blurb: 'The midterm prototype: two species meet on an invented building and grow a Living Platform' },
+  { id: 'site', title: 'Site (archived)', blurb: 'Phase 02: the growth model on a real campus — Cornell Tech on Roosevelt Island' },
 ]
 
 export const SECTIONS: { id: Section; title: string; hint: string }[] = [

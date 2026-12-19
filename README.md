@@ -199,8 +199,14 @@ The app has two halves. **Project** is Wildform:
 | **Architecture** | An atlas of the eight structures, each grown in a real game. [`architecture.md`](docs/project/architecture.md) |
 | **Inhabitants** | A studio for the creatures: test scenes, their goals scored, their state machine, settlement and rescue experiments. [`inhabitants.md`](docs/project/inhabitants.md) |
 | **Creature Design** | Design the inhabitants' colours, eyes and crowns on the game's own model. [`creature-design.md`](docs/project/creature-design.md) |
-| **Site** | The same growth model on a real campus: Cornell Tech on Roosevelt Island, under the real sun. [`roosevelt-island.md`](docs/project/roosevelt-island.md) |
 | **Progress · Decisions** | How the project evolved, and the design decisions behind its pivots. |
+
+Two earlier stages are archived out of the tabs, still at their addresses and
+linked from Progress: the **[Site](https://procedural-world-buildin-df6c4.web.app/project/site)**,
+phase 02's growth model on a real campus — Cornell Tech on Roosevelt Island,
+from NYC Open Data under the real sun
+([`roosevelt-island.md`](docs/project/roosevelt-island.md)) — and **Explore**,
+the midterm prototype ([`wildform.md`](docs/project/wildform.md)).
 
 **[Playground](https://procedural-world-buildin-df6c4.web.app/playground)** is
 the other half: the course itself.

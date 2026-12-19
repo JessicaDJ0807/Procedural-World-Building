@@ -77,7 +77,23 @@ const PROJECT_PAGES: Record<ProjectId, (navigate: (route: Route) => void) => Rea
   architecture: (navigate) => <ArchitecturePage navigate={navigate} />,
   inhabitants: (navigate) => <InhabitantsPage navigate={navigate} />,
   creatures: (navigate) => <CreatureDesignPage navigate={navigate} />,
-  site: () => <SitePage />,
+  site: (navigate) => (
+    <div className="archive-page">
+      <div className="archive-banner" role="note">
+        <span>
+          <strong>Archived:</strong> phase 02 — the growth model tested on a real campus, from NYC Open Data under the real
+          sun, before Wildform became a game. It runs the earlier ivy, moss and vine model, not the game&rsquo;s plants.
+        </span>
+        <button type="button" onClick={() => navigate({ section: 'project', page: 'play' })}>
+          Play
+        </button>
+        <button type="button" onClick={() => navigate({ section: 'project', page: 'progress' })}>
+          Back to Progress
+        </button>
+      </div>
+      <SitePage />
+    </div>
+  ),
   progress: (navigate) => <ProjectProgress navigate={navigate} />,
   decisions: (navigate) => <ProjectDecisions navigate={navigate} />,
 }

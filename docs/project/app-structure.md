@@ -64,7 +64,7 @@ which is what it was before. Switching section never shows both sets at once.
 | `/project/architecture` | Project Architecture |
 | `/project/inhabitants` | Project Inhabitants |
 | `/project/creatures` | Project Creature Design |
-| `/project/site` | Project Site |
+| `/project/site` | Project Site — archived, out of the tabs |
 | `/project/explore` | Project Explore — archived, out of the tabs |
 | `/project/progress` | Project Progress |
 | `/project/decisions` | Project Decisions |
@@ -119,7 +119,7 @@ to reconsider — and swapping a library in would touch one file.
 
 ## What the Project pages are
 
-Ten tabs, in the order a reviewer should read them:
+Nine tabs, in the order a reviewer should read them:
 
 | Page | Question it answers |
 | --- | --- |
@@ -130,7 +130,6 @@ Ten tabs, in the order a reviewer should read them:
 | Architecture | What does the system grow? — an atlas of the eight structures |
 | Inhabitants | Who lives in it? — the creatures on the green, and a studio to test them |
 | Creature Design | What could they look like? — their colours, eyes and crowns, on the game's own model |
-| Site | How does the same idea scale to a real place? |
 | Progress | How did the project evolve? |
 | Decisions | Why were these design choices made? |
 
@@ -145,11 +144,11 @@ pages under its own heading rather than being deleted.
 `ProjectLayout`'s wide variant. The title, *Wildform*, and the tagline — *grow
 architecture by shaping how plants behave* — then the longer description and
 the principle (*the player controls the conditions, but not the exact final
-form*), with buttons to Play, the Site and Decisions. Then a hero capture
+form*), with buttons to Play, Progress and Decisions. Then a hero capture
 from Build, the loop as a chain (build → plant → grow → interact → mutate →
 adapt), the growth behaviors as four cards (Climber, Spreader, Draper, and
 Layered — dashed, as a derived state rather than a species), living
-architecture with a close-up, the current challenge, campus scale, and future
+architecture with a close-up, the current challenge, the real campus that came before the game (with a way into the archived Site), and future
 environments under a heading tagged *Not built*.
 
 ### Play
@@ -243,10 +242,23 @@ is and points to Build. It is the one exception to keeping earlier directions
 in the history only: its simulation (`src/wildform/`) is the one Build runs,
 and the page is the midterm's record. See [Wildform midterm](wildform.md).
 
+### Site (archived)
+
+Cornell Tech on Roosevelt Island — the phase-02 growth model on real data,
+the real sun and procedural façades — was a tab until December 2026. Every
+other tab is Wildform as it plays; the Site runs the earlier ivy, moss and
+vine model on fixed campus buildings, so a visitor clicking along the tabs
+met a different simulation with nothing saying why. It moved out of the tabs
+the way Explore did: its address still works, under a banner saying it is
+phase 02 and runs the earlier model, and it is reached from Progress's phase
+02, the five Decisions it supports, and the Overview's section on the real
+campus. It stays because it is the project's research evidence, not a
+superseded draft. See [Roosevelt Island](roosevelt-island.md).
+
 ## Earlier Project directions
 
 The Project has changed direction twice. Both earlier versions are in the git
-history rather than in the tree — nothing is kept hidden "for reference", with the one exception of the archived Explore above.
+history rather than in the tree — nothing is kept hidden "for reference", with the two exceptions archived above, Explore and the Site.
 
 **Three worlds** (Volcanic Caldera, Frozen Archipelago, Verdant Valley): one
 chunked terrain generator, three specs, walkable in the browser. Retired when
